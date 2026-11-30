@@ -1486,6 +1486,69 @@ app.delete('/api/admin/gov-support/items/:id', adminAuth, async (c) => {
   }
 })
 
+// 2026-11-30 사용자 지시 — 사용자가 지원사업 도우미 위저드에 작성한 내용(answers)을
+// 관리자가 볼 수 있게 저장/노출해달라는 요청. gov_support_projects는 이미 답변을
+// 저장하고 있었지만(/api/gov-support/projects/* — 전부 WHERE user_id = ? 로 사용자
+// 본인 것만 조회) 관리자가 "전체 사용자" 기준으로 훑어볼 수 있는 경로가 없었다 —
+// 새 테이블이 아니라 기존 테이블을 관리자 관점(전체 목록+상세)으로 노출하는 두 개
+// 엔드포인트만 추가한다. generated_content(섹션 전체)는 응답에 포함하되, process_image_b64/
+// visual_images_b64(수백KB대 base64 이미지)는 전체 목록은 물론 상세 조회에도 포함하지
+// 않는다 — 관리자가 보려는 건 "사용자가 작성한 답변"이지 이미지 바이트가 아니고,
+// 포함시키면 응답이 과도하게 커진다.
+app.get('/api/admin/gov-support/projects', adminAuth, async (c) => {
+  try {
+    const db: D1Database = c.env.LOOKBOOK_DB
+    const page = Math.max(1, parseInt(c.req.query('page') || '1'))
+    const limit = Math.max(1, Math.min(100, parseInt(c.req.query('limit') || '20')))
+    const programId = c.req.query('programId') || ''
+    const status = c.req.query('status') || ''
+    const search = c.req.query('search') || ''
+    const offset = (page - 1) * limit
+
+    let where = 'WHERE 1=1'
+    const params: any[] = []
+    if (programId) { where += ` AND p.program_id = ?`; params.push(programId) }
+    if (status) { where += ` AND p.status = ?`; params.push(status) }
+    if (search) { where += ` AND (u.name LIKE ? OR u.email LIKE ?)`; params.push(`%${search}%`, `%${search}%`) }
+
+    const total: any = await db.prepare(
+      `SELECT COUNT(*) as cnt FROM gov_support_projects p JOIN users u ON u.id = p.user_id ${where}`
+    ).bind(...params).first()
+    const projects = await db.prepare(
+      `SELECT p.id, p.program_id, p.program_name, p.status, p.created_at, p.updated_at, p.generated_at,
+              u.id as user_id, u.name as user_name, u.email as user_email
+       FROM gov_support_projects p JOIN users u ON u.id = p.user_id ${where}
+       ORDER BY p.updated_at DESC LIMIT ? OFFSET ?`
+    ).bind(...params, limit, offset).all()
+
+    return c.json({ success: true, projects: projects.results, total: total?.cnt || 0, page, limit })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// GET /api/admin/gov-support/projects/:id — 관리자용 프로젝트 상세(작성한 답변 전체 +
+// 생성된 섹션 텍스트). 이미지 바이트(process_image_b64/visual_images_b64)는 위와
+// 같은 이유로 제외.
+app.get('/api/admin/gov-support/projects/:id', adminAuth, async (c) => {
+  try {
+    const db: D1Database = c.env.LOOKBOOK_DB
+    const project: any = await db.prepare(
+      `SELECT p.id, p.program_id, p.program_name, p.status, p.answers, p.finance, p.generated_content,
+              p.created_at, p.updated_at, p.generated_at,
+              u.id as user_id, u.name as user_name, u.email as user_email
+       FROM gov_support_projects p JOIN users u ON u.id = p.user_id WHERE p.id = ?`
+    ).bind(c.req.param('id')).first()
+    if (!project) return c.json({ success: false, message: '존재하지 않는 프로젝트입니다.' }, 404)
+    project.answers = JSON.parse(project.answers || '{}')
+    project.finance = project.finance ? JSON.parse(project.finance) : null
+    project.generated_content = project.generated_content ? JSON.parse(project.generated_content) : null
+    return c.json({ success: true, project })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
 // ────────────────────────────────────────────────────
 // 지원사업 구조 — 모듈 빌더 개편 P0: 2단계(섹션/항목) → 3단계 단일 트리 이관
 // (기획서 "정부지원사업 사업계획서 자동화 — 어드민 모듈 빌더 개편" §12-1)
@@ -20741,6 +20804,54 @@ app.get('/admin02', (c) => {
         <button type="button" class="btn-sm btn-primary-sm" style="margin-top:10px;" onclick="gsOpenBuilder()">🧩 구조 빌더 열기</button>
         <div class="section-desc" style="margin-top:6px;">드래그로 카드를 조립하는 구조 빌더입니다(대분류/중분류/소분류/소소분류 4단계).</div>
       </div>
+
+      <div class="page-title" style="margin-top:28px;">📝 사용자가 작성한 사업계획서</div>
+      <div class="page-sub">사용자가 위저드에 입력한 답변과 AI 생성 상태를 사업·회원 기준으로 확인합니다.</div>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+        <select id="gsProjProgramFilter" class="form-input" style="width:220px;" onchange="goGsProjectsPage(1)">
+          <option value="">전체 사업</option>
+        </select>
+        <select id="gsProjStatusFilter" class="form-input" style="width:160px;" onchange="goGsProjectsPage(1)">
+          <option value="">전체 상태</option>
+          <option value="draft">작성중(draft)</option>
+          <option value="generated">생성완료(generated)</option>
+        </select>
+        <input type="text" id="gsProjSearch" class="form-input" style="width:220px;" placeholder="이름/이메일 검색" onkeydown="if(event.key==='Enter')goGsProjectsPage(1)" />
+        <button class="btn-sm btn-primary-sm" onclick="goGsProjectsPage(1)">🔍 검색</button>
+      </div>
+
+      <div class="section-card" style="padding:0;overflow:hidden;">
+        <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;min-width:640px;">
+          <thead>
+            <tr style="background:#0f0f1a;border-bottom:1px solid #2e2e50;">
+              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">작성자</th>
+              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">지원사업</th>
+              <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">상태</th>
+              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">최종수정</th>
+              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">생성일</th>
+              <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">관리</th>
+            </tr>
+          </thead>
+          <tbody id="gsProjectsTableBody">
+            <tr><td colspan="6" style="text-align:center;padding:40px;color:#8b8ba0;font-size:13px;">로딩 중...</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+      <div id="gsProjectsPagination" style="display:flex;justify-content:center;align-items:center;gap:8px;margin-top:16px;"></div>
+    </div>
+  </div>
+
+  <!-- 사업계획서 상세 모달 -->
+  <div class="modal-overlay" id="gsProjectDetailModal" style="z-index:5000;">
+    <div class="modal-box" style="max-width:640px;max-height:80vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h3 style="margin:0;font-size:17px;">작성 내용 상세</h3>
+        <button onclick="closeModal('gsProjectDetailModal')" style="background:none;border:none;color:#8b8ba0;font-size:27px;cursor:pointer;">×</button>
+      </div>
+      <div id="gsProjectDetailBody" style="font-size:13px;color:#c8c8dc;line-height:1.8;white-space:pre-wrap;word-break:break-all;"></div>
     </div>
   </div>
 
@@ -20813,7 +20924,7 @@ function switchTab(name) {
   if (name === 'ghostcut') ghostCutInit()
   if (name === 'contentdigest') digestInit()
   if (name === 'errors') loadErrors()
-  if (name === 'govsupport') gsAdminInit()
+  if (name === 'govsupport') { gsAdminInit(); loadGsProjects() }
 }
 
 // ─── 배경 관리 내부 서브탭(커스텀 배경 / 가방 배경) 전환 ───
@@ -22957,7 +23068,93 @@ async function gsAdminInit() {
   sel.innerHTML = '<option value="">사업을 선택하세요</option>' + data.programs.map(function (p) {
     return '<option value="' + p.id + '">' + p.name + (p.generationReady ? ' ✅ 생성가능' : ' (미설정)') + '</option>'
   }).join('')
+  const projFilter = document.getElementById('gsProjProgramFilter')
+  if (projFilter) {
+    projFilter.innerHTML = '<option value="">전체 사업</option>' + data.programs.map(function (p) {
+      return '<option value="' + p.id + '">' + p.name + '</option>'
+    }).join('')
+  }
 }
+
+let gsProjectsPage = 1
+const GS_PROJECTS_PER_PAGE = 20
+let gsProjectsCache = []
+
+async function loadGsProjects() {
+  const programId = document.getElementById('gsProjProgramFilter')?.value || ''
+  const status = document.getElementById('gsProjStatusFilter')?.value || ''
+  const search = document.getElementById('gsProjSearch')?.value || ''
+  try {
+    const params = new URLSearchParams({ page: gsProjectsPage, limit: GS_PROJECTS_PER_PAGE })
+    if (programId) params.set('programId', programId)
+    if (status) params.set('status', status)
+    if (search) params.set('search', search)
+    const data = await gsAdminApi('/projects?' + params.toString())
+    if (!data.success) { renderGsProjectsTable([]); return }
+    renderGsProjectsTable(data.projects || [])
+    renderGsProjectsPagination(data.total || 0, data.page || 1, data.limit || GS_PROJECTS_PER_PAGE)
+  } catch (e) {
+    document.getElementById('gsProjectsTableBody').innerHTML =
+      '<tr><td colspan="6" style="text-align:center;padding:40px;color:#ef4444;font-size:13px;">⚠️ 로딩 실패</td></tr>'
+  }
+}
+
+const GS_PROJ_STATUS_BADGE = {
+  draft:     '<span style="font-size:11px;background:#3a3a60;color:#e0e0f0;padding:2px 8px;border-radius:10px;">작성중</span>',
+  generated: '<span style="font-size:11px;background:#22c55e22;color:#22c55e;padding:2px 8px;border-radius:10px;border:1px solid #22c55e44;">생성완료</span>',
+}
+
+function renderGsProjectsTable(projects) {
+  gsProjectsCache = projects
+  const tbody = document.getElementById('gsProjectsTableBody')
+  if (!projects.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:40px;color:#8b8ba0;font-size:13px;">조건에 맞는 작성 내역이 없습니다</td></tr>'
+    return
+  }
+  tbody.innerHTML = projects.map(function(p) {
+    return '<tr style="border-bottom:1px solid #1e1e3a;">'
+      + '<td style="padding:12px 16px;font-size:12px;color:#c8c8dc;">' + escHtml(p.user_name || '-') + '<br/><span style="color:#8b8ba0;">' + escHtml(p.user_email || '') + '</span></td>'
+      + '<td style="padding:12px 16px;font-size:12px;color:#e0e0f0;">' + escHtml(p.program_name || p.program_id || '') + '</td>'
+      + '<td style="padding:12px 16px;text-align:center;">' + (GS_PROJ_STATUS_BADGE[p.status] || escHtml(p.status || '')) + '</td>'
+      + '<td style="padding:12px 16px;font-size:12px;color:#8b8ba0;white-space:nowrap;">' + (p.updated_at || '').replace('T',' ').slice(0,16) + '</td>'
+      + '<td style="padding:12px 16px;font-size:12px;color:#8b8ba0;white-space:nowrap;">' + (p.generated_at ? (p.generated_at || '').replace('T',' ').slice(0,16) : '-') + '</td>'
+      + '<td style="padding:12px 16px;text-align:center;"><button class="btn-sm" style="font-size:12px;padding:4px 10px;" onclick="showGsProjectDetail(\\'' + p.id + '\\')">상세</button></td>'
+      + '</tr>'
+  }).join('')
+}
+
+async function showGsProjectDetail(id) {
+  const body = document.getElementById('gsProjectDetailBody')
+  body.textContent = '불러오는 중...'
+  document.getElementById('gsProjectDetailModal').classList.add('open')
+  try {
+    const data = await gsAdminApi('/projects/' + id)
+    if (!data.success) { body.textContent = '불러오기 실패: ' + (data.message || ''); return }
+    const p = data.project
+    let html = '<b>작성자</b> ' + escHtml(p.user_name || '-') + ' (' + escHtml(p.user_email || '') + ')<br/>'
+      + '<b>지원사업</b> ' + escHtml(p.program_name || p.program_id || '') + '<br/>'
+      + '<b>상태</b> ' + escHtml(p.status || '') + '<br/>'
+      + '<b>최종수정</b> ' + escHtml((p.updated_at || '').replace('T',' ').slice(0,16)) + '<br/>'
+      + '<b>생성일</b> ' + escHtml(p.generated_at ? (p.generated_at || '').replace('T',' ').slice(0,16) : '-') + '<br/><br/>'
+      + '<b>── 답변(answers) ──</b><br/>' + escHtml(JSON.stringify(p.answers || {}, null, 2))
+    if (p.finance) html += '<br/><br/><b>── 재무(finance) ──</b><br/>' + escHtml(JSON.stringify(p.finance, null, 2))
+    if (p.generated_content) html += '<br/><br/><b>── AI 생성 내용(generated_content) ──</b><br/>' + escHtml(JSON.stringify(p.generated_content, null, 2))
+    body.innerHTML = html
+  } catch (e) {
+    body.textContent = '네트워크 오류'
+  }
+}
+
+function renderGsProjectsPagination(total, page, limit) {
+  const wrap = document.getElementById('gsProjectsPagination')
+  const totalPages = Math.max(1, Math.ceil(total / limit))
+  if (totalPages <= 1) { wrap.innerHTML = ''; return }
+  let html = '<button class="btn-sm" ' + (page <= 1 ? 'disabled' : '') + ' onclick="goGsProjectsPage(' + (page-1) + ')">‹</button>'
+  html += '<span style="font-size:12px;color:#8b8ba0;">' + page + ' / ' + totalPages + '</span>'
+  html += '<button class="btn-sm" ' + (page >= totalPages ? 'disabled' : '') + ' onclick="goGsProjectsPage(' + (page+1) + ')">›</button>'
+  wrap.innerHTML = html
+}
+function goGsProjectsPage(p) { gsProjectsPage = p; loadGsProjects() }
 
 // sessionStorage는 window.open이 같은 출처 새 탭에 그대로 물려주는 걸 전제로
 // 했었는데 브라우저별로 신뢰성이 떨어져(복제가 안 되는 경우가 실제로 보고됨),
