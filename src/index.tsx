@@ -2714,10 +2714,17 @@ async function atlasGenerateAndWaitDetailed(params: {
     output_format: 'jpeg',
   }
   if (Array.isArray(images) && images.length > 0) requestBody.images = images
+  // 2026-12-01: 이 아래 fetch들에 원래 signal(타임아웃)이 전혀 없었다 — Claude 호출
+  // (gsCallClaudeWithSchema)은 이미 AbortSignal.timeout으로 막아뒀는데 Atlas Cloud
+  // 호출은 빠져있었다. Atlas가 응답을 끝내 보내지도 연결을 끊지도 않으면 이 await가
+  // 영원히 멈추고, 아무 예외도 안 던지니 catch도 못 타서 호출부(runGovSupportGeneration)가
+  // 영원히 'generating' 상태로 멈춘 채 끝나지 않는다 — 실사용자 리포트(어드민 예시 생성이
+  // 30분 넘게 'generating'에 멈춰있고 error_logs에는 아무 기록도 없음)로 확인됨.
   const startRes = await fetch(`${ATLAS_API_BASE}/api/v1/model/generateImage`, {
     method: 'POST',
     headers: atlasHeaders(apiKey),
     body: JSON.stringify(requestBody),
+    signal: AbortSignal.timeout(20000),
   })
   const startData: any = await startRes.json()
   if (startData.code !== 200 || !startData.data?.id) {
@@ -2741,6 +2748,7 @@ async function atlasGenerateAndWaitDetailed(params: {
     await new Promise(r => setTimeout(r, 5000))
     const pollRes: any = await fetch(`${ATLAS_API_BASE}/api/v1/model/prediction/${jobId}`, {
       headers: { 'Authorization': `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(15000),
     }).then(r => r.json())
 
     const status = pollRes.data?.status
@@ -2773,7 +2781,7 @@ async function atlasGenerateAndWaitDetailed(params: {
 // ────────────────────────────────────────────────────
 async function urlToBase64(url: string): Promise<string | null> {
   try {
-    const res = await fetch(url)
+    const res = await fetch(url, { signal: AbortSignal.timeout(30000) })
     if (!res.ok) { console.error('urlToBase64 fetch failed:', res.status, url); return null }
     const arrayBuffer = await res.arrayBuffer()
     const bytes = new Uint8Array(arrayBuffer)
