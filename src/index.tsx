@@ -1225,7 +1225,7 @@ async function findOrCreateGithubIssue(
     // 2026-12-01: 이 fetch에 타임아웃이 없었다 — logError()가 error_logs에 INSERT하기
     // 전에 이 함수부터 먼저 await하므로, GitHub API가 응답/연결종료 없이 멈추면 로깅
     // 자체가 멈추고(그래서 error_logs에 아무 기록도 안 남고) logError를 호출한 쪽
-    // (예: runGovSupportGeneration의 시각화 생성 실패 처리)까지 영원히 멈춘다 — 실사용자
+    // (예: gsAdvanceGeneration의 시각화 생성 실패 처리)까지 영원히 멈춘다 — 실사용자
     // 리포트(어드민 예시 생성이 멈춘 채 끝나지 않고 error_logs도 비어있음)로 확인됨.
     const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/issues`, {
       method: 'POST',
@@ -1350,7 +1350,7 @@ app.patch('/api/admin/errors/:id', errorsAuth, async (c) => {
 // 2026-10-22: "프롬프트로 설명하면 한계가 있다"는 사용자 피드백에 따라, 예비창업패키지
 // 하드코딩(GS_YEBI_SECTIONS/STRUCTURE)을 사용자가 직접 추가·삭제·보완할 수 있게
 // gov_support_sections/gov_support_items 테이블 + 이 CRUD API로 이관했다.
-// generateGovSupportSections()가 이 데이터를 읽어 프롬프트를 조립한다(gsLoadProgramStructure).
+// gsInitGenerationProgress()/gsAdvanceGeneration()가 이 데이터를 읽어 프롬프트를 조립한다(gsLoadProgramStructure).
 // ────────────────────────────────────────────────────
 const GS_EXPRESSION_TYPES = ['headlineBox', 'subhead', 'subhead2', 'paragraph', 'bullets', 'table', 'visual', 'iconStats']
 
@@ -2721,15 +2721,16 @@ async function atlasGenerateAndWaitDetailed(params: {
   if (Array.isArray(images) && images.length > 0) requestBody.images = images
   // 2026-12-01: 이 아래 fetch들에 원래 signal(타임아웃)이 전혀 없었다 — Claude 호출
   // (gsCallClaudeWithSchema)은 이미 AbortSignal.timeout으로 막아뒀는데 Atlas Cloud
-  // 호출은 빠져있었다. Atlas가 응답을 끝내 보내지도 연결을 끊지도 않으면 이 await가
-  // 영원히 멈추고, 아무 예외도 안 던지니 catch도 못 타서 호출부(runGovSupportGeneration)가
-  // 영원히 'generating' 상태로 멈춘 채 끝나지 않는다 — 실사용자 리포트(어드민 예시 생성이
-  // 30분 넘게 'generating'에 멈춰있고 error_logs에는 아무 기록도 없음)로 확인됨.
+  // 호출은 빠져있었다. 타임아웃을 더해도 Atlas가 응답/연결종료를 안 하면 이 await가
+  // 영원히 멈춘다는 사실 자체는 바뀌지 않으므로, 이 함수가 생성 단계 머신
+  // (gsAdvanceGeneration)의 한 단계로 호출될 때 Cloudflare 엣지 응답 대기 한계(약
+  // 100초)를 넘기지 않도록 타임아웃 값을 작게 잡았다 — 시작(15초)+폴링(48초)+다운로드
+  // (urlToBase64, 20초) 합계 83초.
   const startRes = await fetch(`${ATLAS_API_BASE}/api/v1/model/generateImage`, {
     method: 'POST',
     headers: atlasHeaders(apiKey),
     body: JSON.stringify(requestBody),
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(15000),
   })
   const startData: any = await startRes.json()
   if (startData.code !== 200 || !startData.data?.id) {
@@ -2740,20 +2741,22 @@ async function atlasGenerateAndWaitDetailed(params: {
   const jobId = startData.data.id
   console.log('atlasGenerateAndWait jobId:', jobId)
 
-  // 2) 폴링 (최대 18회 × 5초 = 90초)
-  // 2026-11-04: 초기창업패키지(시각화 슬롯 7개)에서 "Too many subrequests by single
-  // Worker invocation" 실패가 실사용자 리포트로 확인됨 — 이미지 1개당 시작 1회+폴링
-  // 최대 30회+다운로드 1회(최대 32 서브리퀘스트)를 한 요청(생성 라우트) 안에서 순차로
-  // 여러 이미지에 반복하다 보니, 이미지 슬롯이 많은 프로그램일수록 Cloudflare의
-  // 요청당 서브리퀘스트 상한에 걸릴 위험이 커진다. 총 대기 시간(90초)은 그대로
-  // 유지하면서 폴링 간격을 3초→5초로 늘려 이미지당 최대 서브리퀘스트 수를 32→20으로
-  // 줄인다(완료까지 걸리는 실제 시간은 바뀌지 않음 — 단지 더 적은 횟수로 확인할 뿐).
+  // 2) 폴링 (최대 12회 × 4초 = 48초)
+  // 2026-12-01: 이 함수는 이제 generate 단계 하나하나를 클라이언트 폴링에 맞춰 "한
+  // 단계씩" 동기적으로 실행하는 생성 단계 머신(gsAdvanceGeneration) 안에서 호출된다 —
+  // 즉 이 함수가 오래 걸릴수록 그 요청/응답 자체가 느려진다. Cloudflare 엣지가 응답을
+  // 기다려주는 한계(약 100초, 524 Origin Time-out)를 절대 넘기면 안 되므로, 시작(15초)
+  // + 폴링(48초) + 다운로드(urlToBase64, 20초) 합계가 83초를 넘지 않도록 맞췄다 —
+  // 이전엔 최대 18회×5초=90초까지 기다렸지만(그때는 waitUntil 백그라운드였음), 지금은
+  // 그 여유가 없다. 실제 생성은 보통 10~15초 안에 끝나는 것으로 확인됨(Atlas Cloud
+  // 대시보드 실측) — 48초면 충분하고, 그래도 못 끝나면 이 단계는 실패로 처리되고
+  // 다음 폴링에서 똑같은 단계를 다시 시도한다(상위 상태 머신이 재시도를 담당).
   const terminalStatuses = new Set(['completed', 'succeeded', 'failed', 'timeout', 'canceled', 'error'])
-  for (let i = 0; i < 18; i++) {
-    await new Promise(r => setTimeout(r, 5000))
+  for (let i = 0; i < 12; i++) {
+    await new Promise(r => setTimeout(r, 4000))
     const pollRes: any = await fetch(`${ATLAS_API_BASE}/api/v1/model/prediction/${jobId}`, {
       headers: { 'Authorization': `Bearer ${apiKey}` },
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(10000),
     }).then(r => r.json())
 
     const status = pollRes.data?.status
@@ -2777,8 +2780,8 @@ async function atlasGenerateAndWaitDetailed(params: {
     }
   }
 
-  console.error('atlasGenerateAndWait timeout after 90s')
-  return { url: null, error: '90초 내에 생성이 끝나지 않음(timeout)' }
+  console.error('atlasGenerateAndWait timeout after 48s')
+  return { url: null, error: '48초 내에 생성이 끝나지 않음(timeout)' }
 }
 
 // ────────────────────────────────────────────────────
@@ -2786,7 +2789,7 @@ async function atlasGenerateAndWaitDetailed(params: {
 // ────────────────────────────────────────────────────
 async function urlToBase64(url: string): Promise<string | null> {
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(30000) })
+    const res = await fetch(url, { signal: AbortSignal.timeout(20000) })
     if (!res.ok) { console.error('urlToBase64 fetch failed:', res.status, url); return null }
     const arrayBuffer = await res.arrayBuffer()
     const bytes = new Uint8Array(arrayBuffer)
@@ -8719,7 +8722,7 @@ const GS_GENERATION_READY_IDS = ['yebi']
 // 항상 생성 가능하고, 그 외 프로그램은 어드민에서 gov_support_sections에 섹션을 하나라도
 // 등록하면(코드 배포 없이) 바로 생성 가능해진다.
 // 2026-10-23(P4, 모듈 빌더 생성 파이프라인 전환): gov_support_nodes가 게시(published)
-// 상태이고 검증 오류가 0건이면 그것도 생성 가능으로 본다 — 실제 generateGovSupportSections()가
+// 상태이고 검증 오류가 0건이면 그것도 생성 가능으로 본다 — 실제 gsInitGenerationProgress()가
 // 이 조건일 때 새 노드 트리 경로를 타기 때문에(§11-1), "생성 가능" 표시가 실제 동작과
 // 어긋나지 않게 하려면 여기서도 같은 조건(게시 + 검증 통과)을 확인해야 한다. yebi처럼
 // 하드코딩 폴백이 있는 프로그램은 노드 쪽에 오류가 있어도 어차피 폴백으로 생성되므로
@@ -9894,69 +9897,213 @@ ${GS_NODES_JSON_FORMAT}`
   return [...mainSections, summarySection]
 }
 
-async function generateGovSupportSections(
-  apiKey: string | undefined, programId: string, programName: string, answers: any, finance: any,
-  competitorTable: any, selfMallExcerpt: string | null, env?: { LOOKBOOK_DB: D1Database; GITHUB_TOKEN?: string; ANTHROPIC_RELAY_URL?: string; ANTHROPIC_RELAY_SECRET?: string }
-): Promise<any[]> {
+// ────────────────────────────────────────────────────
+// 2026-12-01: 사업계획서 생성 "단계 머신" — AI 섹션 생성 + 이미지 생성을 하나의
+// 거대한 백그라운드 작업(waitUntil)으로 돌렸더니, Cloudflare가 "waitUntil() tasks
+// did not complete within the allowed time after invocation end and have been
+// cancelled"로 응답 전송 약 30초 뒤 통째로 죽이는 게 Workers 실시간 로그로 직접
+// 확인됨(https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil)
+// — 응답을 보낸 뒤 이어지는 백그라운드 실행은 이 플랫폼에서 신뢰할 수 없다.
+//
+// 그래서 접수 즉시 응답하고 나머지를 몰래 돌리는 방식을 버리고, 생성 전체를
+// "한 번에 Cloudflare 엣지 응답 대기 한계(약 100초) 안에 끝나는 작은 단계"들로
+// 쪼갠 뒤, 클라이언트가 이미 하고 있는 폴링(3초 간격) 요청 자체가 "다음 단계 하나를
+// 실행하고 바로 응답"하게 만든다 — waitUntil에 전혀 기대지 않는다. 각 단계의 진행
+// 상태(어디까지 끝났는지, 지금까지 만든 부분 결과)는 gov_support_projects.
+// generation_progress(JSON, 마이그레이션 0060)에 매 단계마다 저장해, 중간에 요청이
+// 524로 끊기거나 Worker가 재시작돼도 다음 폴링이 정확히 이어받아 계속 진행할 수 있다.
+// ────────────────────────────────────────────────────
+
+type GsGenStep =
+  | { kind: 'process_image' }
+  | { kind: 'sections_group'; groupIds: string[] }
+  | { kind: 'sections_summary' }
+  | { kind: 'sections_from_nodes'; categories: CategoryTree[] }
+  | { kind: 'compute_visual_targets' }
+  | { kind: 'visual'; visualId: string; tiles: any[]; themeHint: string; style: 'icon' | 'photo'; layout: 'grid' | 'row'; aspect: string }
+  | { kind: 'caption_visual'; visualId: string; caption: string; alt?: string; brandContext: string }
+  | { kind: 'finalize' }
+
+type GsGenProgress = {
+  steps: GsGenStep[]
+  stepIndex: number
+  lockedAt: string | null
+  anyGroupFailed: boolean
+  attempts: Record<number, number>
+  partial: {
+    finance: any
+    competitorTable: any
+    selfMallExcerpt: string | null
+    sectionsMeta: GsSectionMeta[]
+    structureText: Record<string, string>
+    sectionsById: Record<string, any>
+    sections?: any[]
+    processImageResult?: { url: string | null; error: string | null }
+    visualImagesMap: Record<string, string>
+    captionVisualImagesMap: Record<string, string>
+  }
+}
+
+// 한 단계 실행 예산(가장 긴 경우도 atlasGenerateAndWaitDetailed+urlToBase64 ≈ 83초,
+// Claude 호출 timeoutMs ≈ 80초)보다 살짝 여유를 둬서, 죽은 락이 다음 폴링에서 바로
+// 풀리게 한다.
+const GS_GEN_STEP_LOCK_MS = 95000
+// 같은 단계를 이 횟수만큼 재시도해도 안 되면 폴백으로 대체하고 다음 단계로 넘어간다
+// — 외부 API가 계속 안 되더라도 전체가 영원히 안 멈추게 하는 안전장치.
+const GS_GEN_STEP_MAX_ATTEMPTS = 3
+
+function gsGenIntro(programName: string): string {
+  return `당신은 한국 정부지원사업(${programName}) 심사 경험이 10년 이상인 패션 제조 전문 컨설턴트다. 실제로 선정된 사업계획서를 여러 건 써온 사람처럼, 자연스럽고 전문적인 문장으로 아래 소상공인의 답변을 바탕으로 공식 사업계획서 양식의 섹션을 작성한다.`
+}
+
+// 2026-10-28: 1-1 필요성/나.문제점/다.해결방안/3-2 사업화 전략 — iconStats로만
+// 보여주던 4개 요약 슬롯을 AI가 채운 tiles(icon/value/label)를 재료 삼아 AtlasCloud
+// 인포그래픽 이미지로 바꾸기 위한 패널 설명(과거 runGovSupportGeneration 내부에
+// 있던 것을 그대로 옮김).
+const GS_VISUAL_THEME_HINTS: Record<string, string> = {
+  'vis-1-1-necessity': '창업 아이템의 배경과 필요성(왜 이 사업이 필요한가)을 요약하는 패널',
+  'vis-problem': '고객이 겪고 있는 문제점을 요약하는 패널',
+  'vis-solution': '그 문제에 대한 해결방안을 요약하는 패널',
+  'vis-scaleup': '창업 아이템의 사업화 추진 전략과 목표시장을 요약하는 패널',
+  'icp-problem': '고객이 겪고 있는 문제점을 요약하는 패널',
+  'icp-solution': '그 문제에 대한 해결방안을 요약하는 패널',
+  'icp-target-market': '목표시장 현황(타깃 특징과 기회)을 요약하는 패널',
+  'icp-item-status': '아이템 개발 현황을 요약하는 패널',
+  'icp-customer-acquisition': '고객 확보 방안을 요약하는 패널',
+  'icp-diff': '우리 업체의 차별점을 요약하는 실사 이미지 패널',
+  'icp-background': '창업 아이템의 배경과 필요성을 요약하는 실사 이미지 패널',
+  'hr-customer-type': '주요 고객 특성을 요약하는 패널',
+  'hr-store': '현재 또는 계획되어 있는 사업장(매장) 현황을 요약하는 패널',
+  'hr-sales-diff': '판매 전략 차별화 포인트를 요약하는 패널',
+}
+
+async function gsInitGenerationProgress(
+  env: { LOOKBOOK_DB: D1Database; GITHUB_TOKEN?: string; ANTHROPIC_RELAY_URL?: string; ANTHROPIC_RELAY_SECRET?: string },
+  project: { id: string; program_id: string; program_name: string; answers: any }
+): Promise<GsGenProgress> {
+  const answers = project.answers
+  const finance = calcGovSupportFinance(answers)
+  const competitorTable = buildGsCompetitorTable(answers)
+  const selfMallExcerpt = await fetchSelfMallExcerpt(answers.selfMallUrl)
+
+  const steps: GsGenStep[] = [{ kind: 'process_image' }]
+  let initialSections: any[] | undefined
+  let sectionsMeta: GsSectionMeta[] = []
+  let structureText: Record<string, string> = {}
+
   // 2026-10-23(P4, 모듈 빌더 생성 파이프라인 전환): 새 3단계 노드 트리(gov_support_nodes,
-  // P0~P3)가 게시+검증통과 상태면 최우선으로 그걸 쓴다. 안 되면(미게시/오류/노드없음)
-  // 아래 기존 경로(gov_support_sections/items → yebi 하드코딩)로 그대로 내려간다 —
-  // gsLoadPublishedNodesTree 주석 참고, 의도적으로 스펙보다 보수적인 폴백 체인이다.
-  if (apiKey && env) {
-    const categories = await gsLoadPublishedNodesTree(env.LOOKBOOK_DB, programId).catch(() => null)
-    if (categories) {
-      return generateGovSupportSectionsFromNodes(apiKey, programName, categories, answers, finance, competitorTable, selfMallExcerpt, env)
+  // P0~P3)가 게시+검증통과 상태면 최우선으로 그걸 쓴다 — 단, 이 경로는 아직 어떤
+  // 프로그램도 실제로 쓰고 있지 않아(yebi도 검증 오류가 남아 계속 null) 세분화하지
+  // 않고 기존 방식 그대로 통째로 한 단계에 묶는다(generateGovSupportSectionsFromNodes
+  // 참고 — 내부적으로 Promise.all 그룹 병렬 호출을 하므로, 이 경로를 실제로 쓰는
+  // 프로그램이 생기면 똑같이 세분화해야 한다. gsLoadPublishedNodesTree 주석 참고).
+  const categories = await gsLoadPublishedNodesTree(env.LOOKBOOK_DB, project.program_id).catch(() => null)
+  if (categories) {
+    steps.push({ kind: 'sections_from_nodes', categories })
+    steps.push({ kind: 'compute_visual_targets' })
+  } else {
+    // 2026-10-22(어드민 구조 관리): program_id의 구조를 DB(gov_support_sections/items,
+    // 어드민에서 직접 편집)에서 먼저 읽고, 없으면 예비창업패키지 하드코딩(GS_YEBI_SECTIONS/
+    // STRUCTURE)으로 폴백한다 — 마이그레이션 직후나 관리자가 아직 설정하지 않은 프로그램도
+    // 깨지지 않게 하는 안전장치다.
+    const loaded = await gsLoadProgramStructure(env.LOOKBOOK_DB, project.program_id).catch(() => null)
+    sectionsMeta = loaded?.sections?.length ? loaded.sections : (project.program_id === 'yebi' ? GS_YEBI_SECTIONS : [])
+    structureText = loaded?.structureText && Object.keys(loaded.structureText).length ? loaded.structureText : (project.program_id === 'yebi' ? GS_YEBI_STRUCTURE : {})
+    if (!sectionsMeta.length) {
+      initialSections = gsBuildFallbackSections([{ id: 'notice', title: '안내', targetChars: 0 }], '이 사업은 아직 AI 초안 생성 구조가 설정되지 않았습니다 — 관리자에게 문의해주세요.')
+      steps.push({ kind: 'finalize' })
+    } else {
+      // 2026-10-22: 섹션을 한 번에 전부 생성했더니(7개) 응답이 길어져 JSON이 중간에
+      // 잘리거나 모델이 설명 문장을 먼저 쓰다 전체 파싱이 깨지는 사례가 반복 재현됨 —
+      // summary를 제외한 섹션을 2개씩 묶어 각각 별도 단계로 처리하고, summary는 다른
+      // 섹션이 전부 끝난 뒤 그 내용을 요약하는 마지막 단계로 별도 생성한다(한 그룹이
+      // 실패해도 그 부분만 fallback으로 대체되고 나머지는 살아있게 함).
+      const summaryMeta = sectionsMeta.find((s) => s.id === 'summary')
+      const mainMeta = sectionsMeta.filter((s) => s.id !== 'summary')
+      for (const g of gsChunk(mainMeta, 2)) steps.push({ kind: 'sections_group', groupIds: g.map((s) => s.id) })
+      if (summaryMeta) steps.push({ kind: 'sections_summary' })
+      steps.push({ kind: 'compute_visual_targets' })
     }
   }
 
-  // 2026-10-22(어드민 구조 관리): program_id의 구조를 DB(gov_support_sections/items,
-  // 어드민에서 직접 편집)에서 먼저 읽고, 없으면 예비창업패키지 하드코딩(GS_YEBI_SECTIONS/
-  // STRUCTURE)으로 폴백한다 — 마이그레이션 직후나 관리자가 아직 설정하지 않은 프로그램도
-  // 깨지지 않게 하는 안전장치다. 새 지원사업은 코드 배포 없이 어드민에서 구조를 등록하면
-  // 바로 생성 가능해진다.
-  const loaded = env ? await gsLoadProgramStructure(env.LOOKBOOK_DB, programId).catch(() => null) : null
-  const sectionsMeta: GsSectionMeta[] = loaded?.sections?.length ? loaded.sections : (programId === 'yebi' ? GS_YEBI_SECTIONS : [])
-  const structureText: Record<string, string> = loaded?.structureText && Object.keys(loaded.structureText).length ? loaded.structureText : (programId === 'yebi' ? GS_YEBI_STRUCTURE : {})
+  return {
+    steps, stepIndex: 0, lockedAt: null, anyGroupFailed: false, attempts: {},
+    partial: { finance, competitorTable, selfMallExcerpt, sectionsMeta, structureText, sectionsById: {}, sections: initialSections, visualImagesMap: {}, captionVisualImagesMap: {} },
+  }
+}
 
-  if (!sectionsMeta.length) return gsBuildFallbackSections([{ id: 'notice', title: '안내', targetChars: 0 }], '이 사업은 아직 AI 초안 생성 구조가 설정되지 않았습니다 — 관리자에게 문의해주세요.')
+async function gsSaveGenerationProgress(db: D1Database, projectId: string, progress: GsGenProgress) {
+  await db.prepare(
+    `UPDATE gov_support_projects SET generation_progress = ?, updated_at = datetime('now') WHERE id = ?`
+  ).bind(JSON.stringify(progress), projectId).run()
+}
 
-  // 실패 사유별로 다른 안내 문구를 남긴다 — 전부 "ANTHROPIC_API_KEY 미설정"으로 뭉뚱그리면
-  // 키가 실제로는 바인딩돼 있는데 API 호출 자체가 실패(401/429/모델명 오류 등)하거나 응답
-  // 파싱이 깨진 경우도 똑같이 "키가 없다"는 오진단 메시지가 떠서, 서버 로그 없이는
-  // 화면만 보고 원인을 구분할 방법이 없어진다(실제로 이 문제로 운영 디버깅이 막혔던 사례 있음).
-  if (!apiKey) return gsBuildFallbackSections(sectionsMeta, 'ANTHROPIC_API_KEY 미설정 — 관리자에게 문의해주세요.')
+// 생성 "단계 머신"의 실행기 — 매 폴링마다 이걸 한 번 호출해서 다음 단계 하나만
+// 실행하고 바로 리턴한다. 각 단계는 Cloudflare 엣지 응답 대기 한계(약 100초) 안에
+// 끝나도록 맞춰져 있다(atlasGenerateAndWaitDetailed/urlToBase64 축소, Claude 호출
+// timeoutMs 축소 참고) — waitUntil을 전혀 쓰지 않으므로, 이 함수가 리턴할 때까지
+// 호출부의 응답이 안 나가는 게 정상이고, 그 요청이 곧 "한 단계만큼의 작업 시간"이 된다.
+async function gsAdvanceGeneration(
+  c: any,
+  project: { id: string; program_id: string; program_name: string; answers: any }
+): Promise<void> {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  const row = await db.prepare(`SELECT generation_progress FROM gov_support_projects WHERE id = ?`).bind(project.id).first() as any
+  let progress: GsGenProgress | null = row?.generation_progress ? JSON.parse(row.generation_progress) : null
+  if (!progress) progress = await gsInitGenerationProgress(c.env, project)
 
-  const sharedContext = gsBuildSharedContext(answers, finance, competitorTable, selfMallExcerpt)
-  const intro = `당신은 한국 정부지원사업(${programName}) 심사 경험이 10년 이상인 패션 제조 전문 컨설턴트다. 실제로 선정된 사업계획서를 여러 건 써온 사람처럼, 자연스럽고 전문적인 문장으로 아래 소상공인의 답변을 바탕으로 공식 사업계획서 양식의 섹션을 작성한다.`
+  if (progress.lockedAt && (Date.now() - new Date(progress.lockedAt).getTime()) < GS_GEN_STEP_LOCK_MS) {
+    return // 다른 폴링이 이미 이 단계를 처리 중 — 중복 실행 방지
+  }
+  if (progress.stepIndex >= progress.steps.length) return // 이미 끝남(finalize가 처리했을 것)
 
-  // 2026-10-22: 섹션을 한 번에 전부 생성했더니(7개) 응답이 길어져 max_tokens를 8000→16000으로
-  // 올려도 JSON이 중간에 잘리거나(truncation) 모델이 설명 문장을 먼저 쓰다 전체 파싱이 깨지는
-  // 사례가 반복 재현됨. 지금 구조는 섹션당 박스형 헤드카피·아이콘 도식화·표가 훨씬 많아 응답이
-  // 더 길어지므로, 한 번에 전부 요청하는 대신 "summary" 섹션을 제외한 나머지를 2개씩 묶어
-  // 병렬 호출하고, summary는 다른 섹션이 전부 끝난 뒤 그 내용을 요약하는 마지막 호출로 별도
-  // 생성한다(한 그룹이 실패해도 그 부분만 fallback으로 대체되고 나머지는 살아있게 함). 섹션
-  // 구성은 어드민에서 자유롭게 바뀌므로 "problem+solution/scaleup+team" 같은 고정 분할이
-  // 아니라 summary를 제외한 섹션을 2개씩 자동으로 나눈다.
-  const summaryMeta = sectionsMeta.find((s) => s.id === 'summary')
-  const mainMeta = sectionsMeta.filter((s) => s.id !== 'summary')
-  const groups = gsChunk(mainMeta, 2)
+  progress.lockedAt = new Date().toISOString()
+  await gsSaveGenerationProgress(db, project.id, progress)
 
-  const groupResults = await Promise.all(groups.map((g) => {
-    const ids = g.map((s) => s.id)
-    const prompt = gsBuildGroupPrompt(ids, sharedContext, intro, sectionsMeta, structureText)
-    return gsCallClaudeSections(apiKey, prompt, ids, 16000, 100000, env, `${g.map((s) => s.title).join('·')}`)
-  }))
-
-  const mainSections = groups.flatMap((g, i) => {
-    const ids = g.map((s) => s.id)
-    return groupResults[i] || gsBuildFallbackSections(sectionsMeta, `AI 초안 생성 실패(${g.map((s) => s.title).join('·')}) — 관리자에게 문의해주세요.`, ids)
-  })
-
-  if (!summaryMeta) return mainSections
-
-  let summarySection: any
-  if (groupResults.every((r) => r !== null)) {
-    const promptC = `${intro}
+  const step = progress.steps[progress.stepIndex]
+  let advance = true
+  try {
+    if (step.kind === 'process_image') {
+      const a = project.answers
+      const r = await generateGovSupportProcessImage(c.env.ATLAS_API_KEY, a.processSteps, a.processNote, a.category, a.differentiationTypes, [a.diffReason, a.diffStubborn].filter(Boolean).join(' / '))
+      progress.partial.processImageResult = r
+      // 2026-10-26: 공정 순서도 생성 실패가 사용자 리포트로만 발견됨 — generateGovSupportProcessImage()가
+      // 실패를 자기 안에서 {url:null, error}로 삼켜서 error_logs/자동 GitHub 이슈 생성 경로를
+      // 전혀 안 탔다(사용자 답변이 비어있는 통상적인 경우는 제외하고 실제 API/생성 실패만 기록).
+      if (r.error && a.processSteps?.length) {
+        await logError(c.env, {
+          source: 'server', message: `공정 순서도 이미지 생성 실패: ${r.error}`,
+          route: '/api/gov-support/projects/:id/generate (processImage)',
+          extra: { programId: project.program_id, projectId: project.id },
+        })
+      }
+    } else if (step.kind === 'sections_group') {
+      const { sectionsMeta, structureText, finance, competitorTable, selfMallExcerpt } = progress.partial
+      const sharedContext = gsBuildSharedContext(project.answers, finance, competitorTable, selfMallExcerpt)
+      const intro = gsGenIntro(project.program_name)
+      const label = sectionsMeta.filter((s) => step.groupIds.includes(s.id)).map((s) => s.title).join('·')
+      const prompt = gsBuildGroupPrompt(step.groupIds, sharedContext, intro, sectionsMeta, structureText)
+      const result = await gsCallClaudeSections(c.env.ANTHROPIC_API_KEY, prompt, step.groupIds, 16000, 80000, c.env, label)
+      if (result) {
+        for (const sec of result) progress.partial.sectionsById[sec.sectionId] = sec
+      } else {
+        const n = (progress.attempts[progress.stepIndex] = (progress.attempts[progress.stepIndex] || 0) + 1)
+        if (n < GS_GEN_STEP_MAX_ATTEMPTS) advance = false
+        else {
+          progress.anyGroupFailed = true
+          for (const id of step.groupIds) progress.partial.sectionsById[id] = gsBuildFallbackSections(sectionsMeta, `AI 초안 생성 실패(${label}) — 관리자에게 문의해주세요.`, [id])[0]
+        }
+      }
+    } else if (step.kind === 'sections_summary') {
+      const { sectionsMeta, structureText, finance, competitorTable, selfMallExcerpt, sectionsById } = progress.partial
+      const summaryMeta = sectionsMeta.find((s) => s.id === 'summary')!
+      if (progress.anyGroupFailed) {
+        progress.partial.sectionsById.summary = gsBuildFallbackSections(sectionsMeta, '다른 섹션 생성이 실패해 요약을 만들 수 없습니다 — 관리자에게 문의해주세요.', ['summary'])[0]
+      } else {
+        const mainSections = sectionsMeta.filter((s) => s.id !== 'summary').map((s) => sectionsById[s.id]).filter(Boolean)
+        const sharedContext = gsBuildSharedContext(project.answers, finance, competitorTable, selfMallExcerpt)
+        const intro = gsGenIntro(project.program_name)
+        const promptC = `${intro}
 
 ${GS_WRITING_PRINCIPLES}
 
@@ -9968,204 +10115,135 @@ ${JSON.stringify(mainSections)}
 [summary] ${structureText.summary || ''}
 
 응답 형식은 JSON 스키마로 강제되므로 형식 걱정 없이 내용에 집중할 것.`
-    const groupC = await gsCallClaudeSections(apiKey, promptC, ['summary'], 4000, 60000, env, summaryMeta.title)
-    summarySection = (groupC && groupC[0]) || gsBuildFallbackSections(sectionsMeta, 'AI 초안 생성 실패(요약) — 관리자에게 문의해주세요.', ['summary'])[0]
-  } else {
-    summarySection = gsBuildFallbackSections(sectionsMeta, '다른 섹션 생성이 실패해 요약을 만들 수 없습니다 — 관리자에게 문의해주세요.', ['summary'])[0]
-  }
-
-  return [...mainSections, summarySection]
-}
-
-// 2026-12-01: "결과물 예시보기"(설문 전 미리보기) 기능을 위해, 실제 사용자 프로젝트
-// 생성(app.post('/api/gov-support/projects/:id/generate', ...))과 관리자가 만드는
-// 예시 생성(app.post('/api/admin/gov-support/examples/:programId/generate', ...))이
-// 동일한 생성 파이프라인(AI 섹션 생성 + 공정도/시각화 인포그래픽 생성 + 결과 저장)을
-// 공유하도록 분리했다 — 인증/프로젝트 조회 방식만 다르고 그 이후 로직은 완전히 같다.
-async function runGovSupportGeneration(
-  c: any,
-  project: { id: string; program_id: string; program_name: string; answers: any },
-): Promise<{ success: boolean; message?: string }> {
-  const db: D1Database = c.env.LOOKBOOK_DB
-  try {
-    const answers = project.answers
-    const finance = calcGovSupportFinance(answers)
-    const competitorTable = buildGsCompetitorTable(answers)
-    const selfMallExcerpt = await fetchSelfMallExcerpt(answers.selfMallUrl)
-
-    const [sections, processImageResult] = await Promise.all([
-      generateGovSupportSections(c.env.ANTHROPIC_API_KEY, project.program_id, project.program_name, answers, finance, competitorTable, selfMallExcerpt, c.env),
-      generateGovSupportProcessImage(c.env.ATLAS_API_KEY, answers.processSteps, answers.processNote, answers.category, answers.differentiationTypes, [answers.diffReason, answers.diffStubborn].filter(Boolean).join(' / ')),
-    ])
-
-    // 2026-10-28: 1-1 필요성/나.문제점/다.해결방안/3-2 사업화 전략 — iconStats로만
-    // 보여주던 4개 요약 슬롯을 AI가 채운 tiles(icon/value/label)를 재료 삼아
-    // AtlasCloud 인포그래픽 이미지로 바꾼다("시각화가 다 동일해서 단조롭다"는
-    // 리포트의 연장 — 아이콘 카드 대신 실제 이미지로). sections가 나와야 tiles
-    // 데이터가 있으므로 processImage와 달리 동시에 시작할 수 없다. 생성 실패 시
-    // 원래 iconStats 블록을 그대로 둔다(콘텐츠 유실 없이 우아하게 폴백).
-    const VISUAL_THEME_HINTS: Record<string, string> = {
-      'vis-1-1-necessity': '창업 아이템의 배경과 필요성(왜 이 사업이 필요한가)을 요약하는 패널',
-      'vis-problem': '고객이 겪고 있는 문제점을 요약하는 패널',
-      'vis-solution': '그 문제에 대한 해결방안을 요약하는 패널',
-      'vis-scaleup': '창업 아이템의 사업화 추진 전략과 목표시장을 요약하는 패널',
-      // 2026-11-04: 초기창업패키지(choi) — yebi와 동일한 2x2 그리드 아이콘 인포그래픽 5슬롯
-      // (고객 확보 현황/해외 판매채널 확보현황은 2026-11-05 사용자 지시로 시각화 자체를
-      // 삭제 — 아래 icp-customer-status/icp-sales-channel 제거 참고).
-      'icp-problem': '고객이 겪고 있는 문제점을 요약하는 패널',
-      'icp-solution': '그 문제에 대한 해결방안을 요약하는 패널',
-      'icp-target-market': '목표시장 현황(타깃 특징과 기회)을 요약하는 패널',
-      'icp-item-status': '아이템 개발 현황을 요약하는 패널',
-      'icp-customer-acquisition': '고객 확보 방안을 요약하는 패널',
-      // 2026-11-05: 사용자 지시 — "1-1.아이템 배경 및 필요성"·"2-2.차별점" 시각화를
-      // 기존 단일 캡션 기반 아이콘 인포그래픽(generateGovSupportCaptionInfographic)에서
-      // 이 2x2(3슬롯) 그리드 파이프라인으로 옮기고, 아이콘이 아닌 실사(photo) 스타일로
-      // 바꿨다 — D1 payload.visualStyle='photo'가 바로 아래 dispatch에서 읽힌다.
-      'icp-diff': '우리 업체의 차별점을 요약하는 실사 이미지 패널',
-      'icp-background': '창업 아이템의 배경과 필요성을 요약하는 실사 이미지 패널',
-      // 2026-11-06: 희망리턴패키지(hope-return) — icon 스타일 2x2 그리드 2슬롯(고객 특성/
-      // 사업장 현황)과 icon 스타일 가로 1줄 3슬롯(판매 차별화).
-      'hr-customer-type': '주요 고객 특성을 요약하는 패널',
-      'hr-store': '현재 또는 계획되어 있는 사업장(매장) 현황을 요약하는 패널',
-      'hr-sales-diff': '판매 전략 차별화 포인트를 요약하는 패널',
-    }
-    const visualTargets: Array<{ sIdx: number; bIdx: number; block: any }> = []
-    ;(sections as any[]).forEach((s: any, sIdx: number) => {
-      (s.blocks || []).forEach((b: any, bIdx: number) => {
-        if (b?.type === 'iconStats' && b.visualId && VISUAL_THEME_HINTS[b.visualId]) {
-          visualTargets.push({ sIdx, bIdx, block: b })
+        const result = await gsCallClaudeSections(c.env.ANTHROPIC_API_KEY, promptC, ['summary'], 4000, 50000, c.env, summaryMeta.title)
+        if (result && result[0]) progress.partial.sectionsById.summary = result[0]
+        else {
+          const n = (progress.attempts[progress.stepIndex] = (progress.attempts[progress.stepIndex] || 0) + 1)
+          if (n < GS_GEN_STEP_MAX_ATTEMPTS) advance = false
+          else progress.partial.sectionsById.summary = gsBuildFallbackSections(sectionsMeta, 'AI 초안 생성 실패(요약) — 관리자에게 문의해주세요.', ['summary'])[0]
         }
-      })
-    })
-    const visualResults = await Promise.all(visualTargets.map((t) =>
-      generateGovSupportVisualInfographic(
-        c.env.ATLAS_API_KEY,
-        t.block.tiles,
-        VISUAL_THEME_HINTS[t.block.visualId],
-        t.block.visualStyle === 'photo' ? 'photo' : 'icon',
-        t.block.visualLayout === 'row' ? 'row' : 'grid',
-        t.block.visualAspect || '21:9'
+      }
+    } else if (step.kind === 'sections_from_nodes') {
+      const sections = await generateGovSupportSectionsFromNodes(
+        c.env.ANTHROPIC_API_KEY!, project.program_name, step.categories, project.answers,
+        progress.partial.finance, progress.partial.competitorTable, progress.partial.selfMallExcerpt, c.env
       )
-    ))
-    const visualImagesMap: Record<string, string> = {}
-    for (let vi = 0; vi < visualTargets.length; vi++) {
-      const t = visualTargets[vi]
-      const r = visualResults[vi]
-      const isVisData = typeof r.url === 'string' && r.url.startsWith('data:')
-      if (isVisData) {
-        visualImagesMap[t.block.visualId] = r.url as string
-        ;(sections as any[])[t.sIdx].blocks[t.bIdx] = {
-          type: 'visual',
-          visualId: t.block.visualId,
-          visualUrl: `/api/gov-support/projects/${project.id}/visual-image/${t.block.visualId}`,
-          caption: VISUAL_THEME_HINTS[t.block.visualId],
-          alt: VISUAL_THEME_HINTS[t.block.visualId],
+      progress.partial.sectionsMeta = sections.map((s: any) => ({ id: s.sectionId, title: s.headline, targetChars: 0 }))
+      for (const sec of sections) progress.partial.sectionsById[sec.sectionId] = sec
+    } else if (step.kind === 'compute_visual_targets') {
+      const sections = progress.partial.sectionsMeta.map((sm) => progress.partial.sectionsById[sm.id]).filter(Boolean)
+      progress.partial.sections = sections
+      const brandContext = [project.answers.companyName, project.answers.mainProduct].filter(Boolean).join(' · ')
+      const newSteps: GsGenStep[] = []
+      for (const s of sections as any[]) {
+        for (const b of (s.blocks || [])) {
+          if (b?.type === 'iconStats' && b.visualId && GS_VISUAL_THEME_HINTS[b.visualId]) {
+            newSteps.push({
+              kind: 'visual', visualId: b.visualId, tiles: b.tiles, themeHint: GS_VISUAL_THEME_HINTS[b.visualId],
+              style: b.visualStyle === 'photo' ? 'photo' : 'icon', layout: b.visualLayout === 'row' ? 'row' : 'grid',
+              aspect: b.visualAspect || '21:9',
+            })
+          } else if (b?.type === 'visual' && b.kind === 'placeholder' && b.visualId) {
+            // 2026-11-03: iconStats(타일 4개) 기반 시각화와 별개로, 어드민이 visual 노드
+            // payload에 kind:'placeholder' + visualId를 직접 설정해둔 "캡션 한 줄짜리"
+            // 시각화 슬롯(예: 수출바우처의 수출 필요성 요약)도 같은 방식으로 이미지를
+            // 생성한다 — AI가 이미 써둔 b.caption을 그대로 인포그래픽 설명으로 쓴다.
+            newSteps.push({ kind: 'caption_visual', visualId: b.visualId, caption: b.caption, alt: b.alt, brandContext })
+          }
         }
-      } else if (r.error) {
-        await logError(c.env, {
-          source: 'server',
-          message: `시각화 인포그래픽 생성 실패(${t.block.visualId}): ${r.error}`,
-          route: '/api/gov-support/projects/:id/generate (visualImage)',
-          extra: { programId: project.program_id, projectId: project.id, visualId: t.block.visualId },
-        })
       }
-    }
-
-    // 2026-11-03: iconStats(타일 4개) 기반 시각화와 별개로, 어드민이 visual 노드
-    // payload에 kind:'placeholder' + visualId를 직접 설정해둔 "캡션 한 줄짜리"
-    // 시각화 슬롯(예: 수출바우처의 수출 필요성 요약/목표고객군 선정사유/수출인프라
-    // 구축도)도 같은 방식으로 실제 이미지를 생성한다 — AI가 이미 써둔 b.caption을
-    // 그대로 인포그래픽 설명으로 쓴다(generateGovSupportCaptionInfographic). 성공한
-    // 슬롯만 같은 visualImagesMap에 합쳐 저장하고(키 충돌 없음 — iconStats 쪽은
-    // 'vis-*', 이쪽은 어드민이 지정한 별도 visualId), 실패 시 원래 placeholder
-    // 블록을 그대로 둔다(콘텐츠 유실 없이 우아하게 폴백 — iconStats 경로와 동일 원칙).
-    const brandContext = [answers.companyName, answers.mainProduct].filter(Boolean).join(' · ')
-    const captionVisualTargets: Array<{ sIdx: number; bIdx: number; block: any }> = []
-    ;(sections as any[]).forEach((s: any, sIdx: number) => {
-      (s.blocks || []).forEach((b: any, bIdx: number) => {
-        if (b?.type === 'visual' && b.kind === 'placeholder' && b.visualId) {
-          captionVisualTargets.push({ sIdx, bIdx, block: b })
-        }
-      })
-    })
-    const captionVisualResults = await Promise.all(captionVisualTargets.map((t) =>
-      generateGovSupportCaptionInfographic(c.env.ATLAS_API_KEY, t.block.caption, brandContext, '21:9')
-    ))
-    for (let vi = 0; vi < captionVisualTargets.length; vi++) {
-      const t = captionVisualTargets[vi]
-      const r = captionVisualResults[vi]
-      const isVisData = typeof r.url === 'string' && r.url.startsWith('data:')
-      if (isVisData) {
-        visualImagesMap[t.block.visualId] = r.url as string
-        ;(sections as any[])[t.sIdx].blocks[t.bIdx] = {
-          type: 'visual',
-          visualId: t.block.visualId,
-          visualUrl: `/api/gov-support/projects/${project.id}/visual-image/${t.block.visualId}`,
-          caption: t.block.caption,
-          alt: t.block.alt || t.block.caption,
-        }
+      progress.steps.splice(progress.stepIndex + 1, 0, ...newSteps, { kind: 'finalize' })
+    } else if (step.kind === 'visual') {
+      const r = await generateGovSupportVisualInfographic(c.env.ATLAS_API_KEY, step.tiles, step.themeHint, step.style, step.layout, step.aspect)
+      if (typeof r.url === 'string' && r.url.startsWith('data:')) {
+        progress.partial.visualImagesMap[step.visualId] = r.url
       } else if (r.error) {
-        await logError(c.env, {
-          source: 'server',
-          message: `시각화 인포그래픽 생성 실패(${t.block.visualId}): ${r.error}`,
-          route: '/api/gov-support/projects/:id/generate (captionVisualImage)',
-          extra: { programId: project.program_id, projectId: project.id, visualId: t.block.visualId },
-        })
+        const n = (progress.attempts[progress.stepIndex] = (progress.attempts[progress.stepIndex] || 0) + 1)
+        if (n < GS_GEN_STEP_MAX_ATTEMPTS) advance = false
+        else {
+          // 실패해도 원래 iconStats 블록을 그대로 두면 되므로(콘텐츠 유실 없이 우아하게
+          // 폴백) 그냥 다음 단계로 넘어간다 — 진단용 기록만 남긴다.
+          await logError(c.env, {
+            source: 'server', message: `시각화 인포그래픽 생성 실패(${step.visualId}): ${r.error}`,
+            route: '/api/gov-support/projects/:id/generate (visualImage)',
+            extra: { programId: project.program_id, projectId: project.id, visualId: step.visualId },
+          })
+        }
       }
+    } else if (step.kind === 'caption_visual') {
+      const r = await generateGovSupportCaptionInfographic(c.env.ATLAS_API_KEY, step.caption, step.brandContext, '21:9')
+      if (typeof r.url === 'string' && r.url.startsWith('data:')) {
+        progress.partial.captionVisualImagesMap[step.visualId] = r.url
+      } else if (r.error) {
+        const n = (progress.attempts[progress.stepIndex] = (progress.attempts[progress.stepIndex] || 0) + 1)
+        if (n < GS_GEN_STEP_MAX_ATTEMPTS) advance = false
+        else {
+          await logError(c.env, {
+            source: 'server', message: `시각화 인포그래픽 생성 실패(${step.visualId}): ${r.error}`,
+            route: '/api/gov-support/projects/:id/generate (captionVisualImage)',
+            extra: { programId: project.program_id, projectId: project.id, visualId: step.visualId },
+          })
+        }
+      }
+    } else if (step.kind === 'finalize') {
+      // 2026-10-28: 공정 흐름도 이미지를 base64 data URI로 변환해 generatedContent JSON
+      // 안에 그대로 박아넣었더니 이미지 하나가 600~700KB대라 결과 페이지가 그 JSON 전체를
+      // 한 번에 fetch+parse하면서 "불러오는 중"에서 멈추는 사례가 확인됨 — 이미지는 별도
+      // 컬럼(process_image_b64)에 저장하고, generatedContent.processImageUrl에는 전용
+      // 엔드포인트 경로만 남겨 본문 JSON을 가볍게 유지한다.
+      const visualImagesMap = { ...progress.partial.visualImagesMap, ...progress.partial.captionVisualImagesMap }
+      const sections = (progress.partial.sections || []).map((s: any) => ({
+        ...s,
+        blocks: (s.blocks || []).map((b: any) => {
+          if (b?.type === 'iconStats' && b.visualId && visualImagesMap[b.visualId]) {
+            return { type: 'visual', visualId: b.visualId, visualUrl: `/api/gov-support/projects/${project.id}/visual-image/${b.visualId}`, caption: GS_VISUAL_THEME_HINTS[b.visualId] || '', alt: GS_VISUAL_THEME_HINTS[b.visualId] || '' }
+          }
+          if (b?.type === 'visual' && b.kind === 'placeholder' && b.visualId && visualImagesMap[b.visualId]) {
+            return { type: 'visual', visualId: b.visualId, visualUrl: `/api/gov-support/projects/${project.id}/visual-image/${b.visualId}`, caption: b.caption, alt: b.alt || b.caption }
+          }
+          return b
+        }),
+      }))
+      const processImageResult = progress.partial.processImageResult || { url: null, error: null }
+      const isDataUri = typeof processImageResult.url === 'string' && processImageResult.url.startsWith('data:')
+      const processImageB64 = isDataUri ? processImageResult.url : null
+      const processImageUrlForContent = isDataUri ? `/api/gov-support/projects/${project.id}/process-image` : processImageResult.url
+      const generatedContent = {
+        sections, finance: progress.partial.finance, competitorTable: progress.partial.competitorTable,
+        processImageUrl: processImageUrlForContent, processImageError: processImageResult.error,
+      }
+      const visualImagesB64 = Object.keys(visualImagesMap).length > 0 ? JSON.stringify(visualImagesMap) : null
+      await db.prepare(
+        `UPDATE gov_support_projects SET finance = ?, generated_content = ?, process_image_b64 = ?, visual_images_b64 = ?, status = 'generated', generated_at = datetime('now'), updated_at = datetime('now'), generation_progress = NULL WHERE id = ?`
+      ).bind(JSON.stringify(progress.partial.finance), JSON.stringify(generatedContent), processImageB64, visualImagesB64, project.id).run()
+      return // finalize는 결과를 바로 써버리므로 아래 공통 저장 로직을 타지 않는다.
     }
-
-    // 2026-10-28: 공정 흐름도 이미지를 base64 data URI로 변환해 generatedContent
-    // JSON 안에 그대로 박아넣었더니(2026-10-26 핫링크 깨짐 수정), 이미지 하나가
-    // 600~700KB대라 결과 페이지가 그 JSON 전체를 한 번에 fetch+parse하면서 "불러오는
-    // 중"에서 멈추는 사례가 실사용자 리포트로 확인됨(여러 프로젝트에서 재현). 이미지는
-    // 별도 컬럼(process_image_b64)에 저장하고, generatedContent.processImageUrl에는
-    // 전용 엔드포인트 경로만 남겨 본문 JSON을 가볍게 유지한다 — <img>가 그 경로를 따로
-    // 요청해서 받아오므로 브라우저가 알아서 병렬로 처리한다.
-    const isDataUri = typeof processImageResult.url === 'string' && processImageResult.url.startsWith('data:')
-    const processImageB64 = isDataUri ? processImageResult.url : null
-    const processImageUrlForContent = isDataUri ? `/api/gov-support/projects/${project.id}/process-image` : processImageResult.url
-
-    const generatedContent = {
-      sections, finance, competitorTable,
-      processImageUrl: processImageUrlForContent,
-      processImageError: processImageResult.error,
-    }
-
-    // 2026-10-26: 공정 순서도 생성 실패가 사용자 리포트로만 발견됨 — generateGovSupportProcessImage()가
-    // 실패를 자기 안에서 {url:null, error}로 삼켜서 error_logs/자동 GitHub 이슈 생성 경로를 전혀
-    // 안 탔다(사용자 답변이 비어있는 통상적인 경우는 제외하고 실제 API/생성 실패만 기록).
-    if (processImageResult.error && answers.processSteps?.length) {
-      await logError(c.env, {
-        source: 'server',
-        message: `공정 순서도 이미지 생성 실패: ${processImageResult.error}`,
-        route: '/api/gov-support/projects/:id/generate (processImage)',
-        extra: { programId: project.program_id, projectId: project.id },
-      })
-    }
-
-    const visualImagesB64 = Object.keys(visualImagesMap).length > 0 ? JSON.stringify(visualImagesMap) : null
-
-    await db.prepare(
-      `UPDATE gov_support_projects SET finance = ?, generated_content = ?, process_image_b64 = ?, visual_images_b64 = ?, status = 'generated', generated_at = datetime('now'), updated_at = datetime('now') WHERE id = ?`
-    ).bind(JSON.stringify(finance), JSON.stringify(generatedContent), processImageB64, visualImagesB64, project.id).run()
-
-    return { success: true }
   } catch (err: any) {
-    // 2026-12-01: 이 함수는 이제 호출부가 await 없이 백그라운드(waitUntil)로 돌리므로,
-    // 실패해도 호출부에 바로 알릴 방법이 없다 — 상태를 'failed'로 직접 남겨서
-    // 폴링하는 클라이언트가 실패를 감지할 수 있게 한다.
-    await db.prepare(
-      `UPDATE gov_support_projects SET status = 'failed', generation_error = ?, updated_at = datetime('now') WHERE id = ?`
-    ).bind(err.message || '알 수 없는 오류', project.id).run()
-    return { success: false, message: err.message }
+    await logError(c.env, {
+      source: 'server', message: `gov-support 생성 단계(${step.kind}) 실패: ` + (err.message || String(err)),
+      route: '/api/gov-support/projects/:id/generate',
+      extra: { programId: project.program_id, projectId: project.id, stepIndex: progress.stepIndex },
+    })
+    const n = (progress.attempts[progress.stepIndex] = (progress.attempts[progress.stepIndex] || 0) + 1)
+    if (n < GS_GEN_STEP_MAX_ATTEMPTS) {
+      advance = false
+    } else if (step.kind === 'sections_group') {
+      progress.anyGroupFailed = true
+      for (const id of (step as any).groupIds) progress.partial.sectionsById[id] = gsBuildFallbackSections(progress.partial.sectionsMeta, 'AI 초안 생성 중 예기치 못한 오류 — 관리자에게 문의해주세요.', [id])[0]
+    } else if (step.kind === 'sections_summary') {
+      progress.partial.sectionsById.summary = gsBuildFallbackSections(progress.partial.sectionsMeta, 'AI 초안 생성 중 예기치 못한 오류(요약) — 관리자에게 문의해주세요.', ['summary'])[0]
+    } else if (step.kind === 'sections_from_nodes') {
+      progress.partial.sectionsMeta = []
+    }
+    // process_image/visual/caption_visual은 최대 시도 후에도 그냥 다음 단계로 넘어간다
+    // (원래부터 실패 시 우아하게 생략되는 보조 자료라 전체를 막을 이유가 없다).
   }
+
+  if (advance) progress.stepIndex++
+  progress.lockedAt = null
+  await gsSaveGenerationProgress(db, project.id, progress)
 }
 
-// 2026-12-01 사용자 지시 — AI 섹션 생성 + 이미지 생성이 Cloudflare 엣지의 고정
-// 응답 대기시간(약 100초)을 넘겨 524 Origin Time-out으로 끊기는 문제가 실사용자
-// 리포트(+Cloudflare 실시간 로그로 직접 확인)로 드러났다 — 응답을 기다리지 않고
-// 바로 접수한 뒤 c.executionCtx.waitUntil()로 백그라운드에서 계속 돌리고, 클라이언트는
-// GET .../generation-status를 주기적으로 조회해 완료/실패를 알아낸다.
 app.post('/api/gov-support/projects/:id/generate', async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
@@ -10184,13 +10262,8 @@ app.post('/api/gov-support/projects/:id/generate', async (c) => {
     }
 
     await db.prepare(
-      `UPDATE gov_support_projects SET status = 'generating', generation_error = NULL, updated_at = datetime('now') WHERE id = ?`
+      `UPDATE gov_support_projects SET status = 'generating', generation_error = NULL, generation_progress = NULL, updated_at = datetime('now') WHERE id = ?`
     ).bind(project.id).run()
-
-    c.executionCtx.waitUntil(runGovSupportGeneration(c, {
-      id: project.id, program_id: project.program_id, program_name: project.program_name,
-      answers: JSON.parse(project.answers || '{}'),
-    }))
 
     return c.json({ success: true, status: 'generating' })
   } catch (err: any) {
@@ -10198,8 +10271,10 @@ app.post('/api/gov-support/projects/:id/generate', async (c) => {
   }
 })
 
-// GET /api/gov-support/projects/:id/generation-status — 위 생성 요청이 백그라운드에서
-// 어디까지 진행됐는지 클라이언트가 주기적으로 묻는 전용 엔드포인트(가볍게 status만 조회).
+// GET /api/gov-support/projects/:id/generation-status — 클라이언트가 주기적으로
+// 묻는 폴링 엔드포인트. 2026-12-01: waitUntil 백그라운드 방식을 버렸으므로(위 주석
+// 참고), 이제 이 요청 자체가 status가 'generating'이면 생성 단계 머신(gsAdvanceGeneration)을
+// 한 단계 진행시킨 뒤에 응답한다 — 그래서 이 호출은 때때로 몇십 초가 걸릴 수 있다(정상).
 app.get('/api/gov-support/projects/:id/generation-status', async (c) => {
   c.header('Cache-Control', 'no-store')
   const db: D1Database = c.env.LOOKBOOK_DB
@@ -10211,9 +10286,15 @@ app.get('/api/gov-support/projects/:id/generation-status', async (c) => {
     if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
 
     const project = await db.prepare(
-      `SELECT status, generation_error FROM gov_support_projects WHERE id = ? AND user_id = ?`
+      `SELECT id, program_id, program_name, answers, status, generation_error FROM gov_support_projects WHERE id = ? AND user_id = ?`
     ).bind(c.req.param('id'), sess.user_id).first() as any
     if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
+
+    if (project.status === 'generating') {
+      await gsAdvanceGeneration(c, { id: project.id, program_id: project.program_id, program_name: project.program_name, answers: JSON.parse(project.answers || '{}') })
+      const fresh = await db.prepare(`SELECT status, generation_error FROM gov_support_projects WHERE id = ?`).bind(project.id).first() as any
+      return c.json({ success: true, status: fresh.status, message: fresh.generation_error || null })
+    }
 
     return c.json({ success: true, status: project.status, message: project.generation_error || null })
   } catch (err: any) {
@@ -10222,9 +10303,8 @@ app.get('/api/gov-support/projects/:id/generation-status', async (c) => {
 })
 
 // POST /api/admin/gov-support/examples/:programId/generate — "결과물 예시보기"용
-// 예시를 (재)생성한다. 실제 사용자 프로젝트와 같은 파이프라인(runGovSupportGeneration)을
-// 그대로 타되, system-gov-examples 계정 소유의 전용 프로젝트(is_example=1, 프로그램당
-// 1건만 — 0058 마이그레이션의 부분 유니크 인덱스로 보장)에 저장한다.
+// 예시를 (재)생성한다. system-gov-examples 계정 소유의 전용 프로젝트(is_example=1,
+// 프로그램당 1건만 — 0058 마이그레이션의 부분 유니크 인덱스로 보장)에 저장한다.
 app.post('/api/admin/gov-support/examples/:programId/generate', adminAuth, async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
@@ -10242,14 +10322,11 @@ app.post('/api/admin/gov-support/examples/:programId/generate', adminAuth, async
       `SELECT id FROM gov_support_projects WHERE program_id = ? AND is_example = 1`
     ).bind(programId).first() as any
 
-    // 2026-12-01: 실제 사용자 생성과 동일한 이유로 — 응답을 기다리지 않고 바로
-    // 접수한 뒤 백그라운드(waitUntil)에서 계속 돌린다. 어드민 화면은
-    // GET /api/admin/gov-support/examples를 주기적으로 다시 불러 status를 확인한다.
     let projectId: string
     if (existing?.id) {
       projectId = existing.id
       await db.prepare(
-        `UPDATE gov_support_projects SET answers = ?, status = 'generating', generation_error = NULL, updated_at = datetime('now') WHERE id = ?`
+        `UPDATE gov_support_projects SET answers = ?, status = 'generating', generation_error = NULL, generation_progress = NULL, updated_at = datetime('now') WHERE id = ?`
       ).bind(JSON.stringify(answers), projectId).run()
     } else {
       projectId = crypto.randomUUID()
@@ -10259,23 +10336,32 @@ app.post('/api/admin/gov-support/examples/:programId/generate', adminAuth, async
       ).bind(projectId, programId, programMeta.name, JSON.stringify(answers)).run()
     }
 
-    c.executionCtx.waitUntil(runGovSupportGeneration(c, { id: projectId, program_id: programId, program_name: programMeta.name, answers }))
-
     return c.json({ success: true, status: 'generating', projectId })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
 })
 
-// GET /api/admin/gov-support/examples — 프로그램별 예시 존재 여부/생성일 목록
+// GET /api/admin/gov-support/examples — 프로그램별 예시 존재 여부/생성일 목록.
+// 2026-12-01: 생성 중(status='generating')인 예시가 있으면, 목록을 돌려주기 전에
+// 생성 단계 머신(gsAdvanceGeneration)을 한 단계씩 진행시킨다 — 어드민 화면의
+// 폴링이 그대로 생성 엔진 역할도 겸한다(위 generation-status 엔드포인트와 같은 이유).
 app.get('/api/admin/gov-support/examples', adminAuth, async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
     const { results } = await db.prepare(
-      `SELECT program_id, id, status, generation_error, generated_at, updated_at, answers FROM gov_support_projects WHERE is_example = 1`
+      `SELECT program_id, id, program_name, status, generation_error, generated_at, updated_at, answers FROM gov_support_projects WHERE is_example = 1`
     ).all()
+    const generatingRows = ((results || []) as any[]).filter((r) => r.status === 'generating')
+    for (const r of generatingRows) {
+      await gsAdvanceGeneration(c, { id: r.id, program_id: r.program_id, program_name: r.program_name, answers: JSON.parse(r.answers || '{}') })
+    }
+
+    const freshResults = generatingRows.length
+      ? (await db.prepare(`SELECT program_id, id, status, generation_error, generated_at, updated_at, answers FROM gov_support_projects WHERE is_example = 1`).all()).results
+      : results
     const byProgram: Record<string, any> = {}
-    for (const r of (results || []) as any[]) byProgram[r.program_id] = r
+    for (const r of (freshResults || []) as any[]) byProgram[r.program_id] = r
     const examples = GOV_SUPPORT_PROGRAMS.map((p) => {
       const row = byProgram[p.id]
       return {
@@ -23903,8 +23989,8 @@ function renderGsProjectsPagination(total, page, limit) {
 function goGsProjectsPage(p) { gsProjectsPage = p; loadGsProjects() }
 
 // 2026-12-01 사용자 지시 — 지원사업별 "결과물 예시보기" 관리. 샘플 답변(JSON)을
-// 입력하면 실제 생성 파이프라인(runGovSupportGeneration)을 그대로 태워 프로그램당
-// 1건의 예시(is_example=1)를 만든다/덮어쓴다.
+// 입력하면 실제 생성 파이프라인(gsAdvanceGeneration 단계 머신)을 그대로 태워
+// 프로그램당 1건의 예시(is_example=1)를 만든다/덮어쓴다.
 let gsExamplesCache = []
 
 async function loadGsExamples() {
