@@ -5225,35 +5225,53 @@ app.get('/api/gov-support/projects/:id/result', async (c) => {
 // 넣었더니 응답이 700KB까지 부풀어 "불러오는 중" 멈춤으로 이어졌다(위 UPDATE 쪽 주석
 // 참고) — 이미지를 별도 컬럼(process_image_b64)에서 꺼내 전용 엔드포인트로 서빙한다.
 // <img src>는 커스텀 헤더를 못 보내므로, 세션 토큰은 쿼리스트링(?token=)으로도 받는다.
+// data: URI(base64) 이미지를 실제 바이너리 응답으로 바꾼다 — process-image/
+// visual-image 엔드포인트(실제 프로젝트/예시 양쪽)가 공통으로 쓴다.
+function gsServeDataUriImage(dataUri: string): Response {
+  const match = dataUri.match(/^data:([^;]+);base64,([\s\S]*)$/)
+  if (!match) return new Response(JSON.stringify({ success: false, message: '잘못된 이미지 형식입니다.' }), { status: 500, headers: { 'Content-Type': 'application/json' } })
+  const contentType = match[1]
+  const binary = atob(match[2])
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return new Response(bytes, {
+    status: 200,
+    headers: { 'Content-Type': contentType, 'Cache-Control': 'private, max-age=31536000, immutable' },
+  })
+}
+
 app.get('/api/gov-support/projects/:id/process-image', async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
+    const projectIdParam = c.req.param('id')
+
+    // 2026-12-01: "결과물 예시보기"(example-{programId})는 /result와 마찬가지로
+    // 로그인·결제 검사 없이 전체 공개다 — 이미지도 똑같이 공개해야 하는데 빠져있던
+    // 걸 실사용자 테스트(시각화 이미지가 깨져 보임)로 발견했다.
+    if (projectIdParam.startsWith('example-')) {
+      const programId = projectIdParam.slice('example-'.length)
+      const example = await db.prepare(
+        `SELECT process_image_b64 FROM gov_support_projects WHERE program_id = ? AND is_example = 1`
+      ).bind(programId).first() as any
+      if (!example || !example.process_image_b64) return c.json({ success: false, message: '이미지를 찾을 수 없습니다.' }, 404)
+      return gsServeDataUriImage(example.process_image_b64)
+    }
+
     const sessionToken = c.req.header('X-Session-Token') || c.req.query('token') || ''
     const sess = await db.prepare(
       `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
     ).bind(sessionToken).first() as any
     if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
 
-    const allowed = await gsIsVisualAccessAllowed(db, c.req.param('id'), sess.user_id, (b) => b.visualId === 'process-flow')
+    const allowed = await gsIsVisualAccessAllowed(db, projectIdParam, sess.user_id, (b) => b.visualId === 'process-flow')
     if (!allowed) return c.json({ success: false, message: '결제 후 확인할 수 있습니다.', code: 'PAYMENT_REQUIRED' }, 402)
 
     const project = await db.prepare(
       `SELECT process_image_b64 FROM gov_support_projects WHERE id = ? AND user_id = ?`
-    ).bind(c.req.param('id'), sess.user_id).first() as any
+    ).bind(projectIdParam, sess.user_id).first() as any
     if (!project || !project.process_image_b64) return c.json({ success: false, message: '이미지를 찾을 수 없습니다.' }, 404)
 
-    const dataUri: string = project.process_image_b64
-    const match = dataUri.match(/^data:([^;]+);base64,([\s\S]*)$/)
-    if (!match) return c.json({ success: false, message: '잘못된 이미지 형식입니다.' }, 500)
-    const contentType = match[1]
-    const binary = atob(match[2])
-    const bytes = new Uint8Array(binary.length)
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-
-    return new Response(bytes, {
-      status: 200,
-      headers: { 'Content-Type': contentType, 'Cache-Control': 'private, max-age=31536000, immutable' },
-    })
+    return gsServeDataUriImage(project.process_image_b64)
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
@@ -5266,14 +5284,28 @@ app.get('/api/gov-support/projects/:id/process-image', async (c) => {
 app.get('/api/gov-support/projects/:id/visual-image/:key', async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
+    const projectIdParam = c.req.param('id')
+    const visualKey = c.req.param('key')
+
+    // 2026-12-01: process-image와 동일한 이유 — "결과물 예시보기"는 로그인·결제
+    // 검사 없이 전체 공개인데 시각화 이미지 엔드포인트에는 그 예외가 빠져있었다.
+    if (projectIdParam.startsWith('example-')) {
+      const programId = projectIdParam.slice('example-'.length)
+      const example = await db.prepare(
+        `SELECT json_extract(visual_images_b64, ?) as data_uri FROM gov_support_projects WHERE program_id = ? AND is_example = 1 AND visual_images_b64 IS NOT NULL`
+      ).bind(`$."${visualKey}"`, programId).first() as any
+      const exampleDataUri: string | undefined = example?.data_uri
+      if (!exampleDataUri) return c.json({ success: false, message: '이미지를 찾을 수 없습니다.' }, 404)
+      return gsServeDataUriImage(exampleDataUri)
+    }
+
     const sessionToken = c.req.header('X-Session-Token') || c.req.query('token') || ''
     const sess = await db.prepare(
       `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
     ).bind(sessionToken).first() as any
     if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
 
-    const visualKey = c.req.param('key')
-    const allowed = await gsIsVisualAccessAllowed(db, c.req.param('id'), sess.user_id, (b) =>
+    const allowed = await gsIsVisualAccessAllowed(db, projectIdParam, sess.user_id, (b) =>
       typeof b.visualUrl === 'string' && b.visualUrl.indexOf('/visual-image/' + visualKey) !== -1)
     if (!allowed) return c.json({ success: false, message: '결제 후 확인할 수 있습니다.', code: 'PAYMENT_REQUIRED' }, 402)
 
@@ -5286,21 +5318,11 @@ app.get('/api/gov-support/projects/:id/visual-image/:key', async (c) => {
     // 필요한 키 값만 D1 엔진 안에서 뽑아 보내게 해 전송량을 슬롯 1개 크기로 줄인다.
     const project = await db.prepare(
       `SELECT json_extract(visual_images_b64, ?) as data_uri FROM gov_support_projects WHERE id = ? AND user_id = ? AND visual_images_b64 IS NOT NULL`
-    ).bind(`$."${c.req.param('key')}"`, c.req.param('id'), sess.user_id).first() as any
+    ).bind(`$."${visualKey}"`, projectIdParam, sess.user_id).first() as any
     const dataUri: string | undefined = project?.data_uri
     if (!dataUri) return c.json({ success: false, message: '이미지를 찾을 수 없습니다.' }, 404)
 
-    const match = dataUri.match(/^data:([^;]+);base64,([\s\S]*)$/)
-    if (!match) return c.json({ success: false, message: '잘못된 이미지 형식입니다.' }, 500)
-    const contentType = match[1]
-    const binary = atob(match[2])
-    const bytes = new Uint8Array(binary.length)
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-
-    return new Response(bytes, {
-      status: 200,
-      headers: { 'Content-Type': contentType, 'Cache-Control': 'private, max-age=31536000, immutable' },
-    })
+    return gsServeDataUriImage(dataUri)
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
