@@ -4910,12 +4910,22 @@ app.get('/gov-support', async (c) => {
     const bReady = generationReadyIds.has(b.id) ? 0 : 1
     return aReady - bReady
   })
+  // 2026-12-01 사용자 지시 — 설문 작성 전 "결과물 예시보기"로 완성된 사업계획서
+  // 예시를 미리 볼 수 있게 한다. 예시는 프로그램당 1건(is_example=1, status='generated')
+  // 저장되어 있고, 로그인 없이 블러 없이 전체 공개되는 /gov-support/result/example-{id} 로 연다.
+  const exampleReadyIds = new Set(
+    ((await db.prepare(`SELECT program_id FROM gov_support_projects WHERE is_example = 1 AND status = 'generated'`).all()).results || [])
+      .map((r: any) => r.program_id)
+  )
   const buttonsHtml = sortedPrograms.map((p) => {
     const ready = generationReadyIds.has(p.id)
+    const exampleLink = (ready && exampleReadyIds.has(p.id))
+      ? `<a href="/gov-support/result/example-${p.id}" target="_blank" rel="noopener" class="gs-prog-example-link">📄 결과물 예시보기</a>`
+      : ''
     if (!ready) {
-      return `<button type="button" class="gs-prog-btn" id="gsBtn-${p.id}" disabled>${p.name} <span class="gs-prog-pending-tag">AI 생성 준비 중</span></button>`
+      return `<div class="gs-prog-item"><button type="button" class="gs-prog-btn" id="gsBtn-${p.id}" disabled>${p.name} <span class="gs-prog-pending-tag">AI 생성 준비 중</span></button></div>`
     }
-    return `<button type="button" class="gs-prog-btn" id="gsBtn-${p.id}" onclick="selectGsProgram('${p.id}', '${p.name.replace(/'/g, "\\'")}')">${p.name}</button>`
+    return `<div class="gs-prog-item"><button type="button" class="gs-prog-btn" id="gsBtn-${p.id}" onclick="selectGsProgram('${p.id}', '${p.name.replace(/'/g, "\\'")}')">${p.name}</button>${exampleLink}</div>`
   }).join('')
 
   return c.html(htmlShell('지원사업 도우미', `
@@ -4938,6 +4948,8 @@ app.get('/gov-support', async (c) => {
     .gs-prog-btn:disabled { background: #F2F4F6; color: #B0B8C1; box-shadow: none; cursor: not-allowed; }
     .gs-prog-btn:disabled:active { transform: none; }
     .gs-prog-pending-tag { font-size: 11.5px; font-weight: 700; color: #B0B8C1; margin-left: 2px; }
+    .gs-prog-item { display: flex; flex-direction: column; }
+    .gs-prog-example-link { align-self: flex-start; margin: 6px 0 0 6px; font-size: 12.5px; font-weight: 600; color: #3182F6; text-decoration: none; }
     .gs-footer-disclaimer { font-size: 11.5px; color: #8B95A1; line-height: 1.6; margin-top: 20px; text-align: center; padding-bottom: 90px; }
     .gs-next-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-top: 1px solid #E5E8EB; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 20; }
     .gs-next-btn { display: block; width: 100%; max-width: 448px; margin: 0 auto; padding: 15px; background: #3182F6; color: #fff; border: none; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; }
@@ -5137,6 +5149,31 @@ app.get('/api/gov-support/projects/:id/result', async (c) => {
   c.header('Cache-Control', 'no-store')
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
+    const projectIdParam = c.req.param('id')
+
+    // 2026-12-01: "결과물 예시보기" — 프로그램당 1건 저장된 예시(is_example=1)는
+    // 로그인 없이, 블러·잠금 전혀 없이 전체를 공개한다. 실제 프로젝트는 UUID라
+    // 'example-'로 시작할 일이 없어 충돌하지 않는다.
+    if (projectIdParam.startsWith('example-')) {
+      const programId = projectIdParam.slice('example-'.length)
+      const example = await db.prepare(
+        `SELECT program_name, status, generated_content, generated_at FROM gov_support_projects WHERE program_id = ? AND is_example = 1`
+      ).bind(programId).first() as any
+      if (!example || example.status !== 'generated' || !example.generated_content) {
+        return c.json({ success: false, message: '아직 준비된 예시가 없습니다.' }, 404)
+      }
+      return c.json({
+        success: true,
+        programName: example.program_name,
+        generatedAt: example.generated_at,
+        unlocked: true,
+        locked: false,
+        unlockPrice: null,
+        isExample: true,
+        content: JSON.parse(example.generated_content),
+      })
+    }
+
     const sessionToken = c.req.header('X-Session-Token') || ''
     const sess = await db.prepare(
       `SELECT s.user_id, u.referrer FROM user_sessions s JOIN users u ON u.id = s.user_id
@@ -5146,7 +5183,7 @@ app.get('/api/gov-support/projects/:id/result', async (c) => {
 
     const project = await db.prepare(
       `SELECT id, program_id, program_name, status, generated_content, generated_at, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
-    ).bind(c.req.param('id'), sess.user_id).first() as any
+    ).bind(projectIdParam, sess.user_id).first() as any
     if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
     if (project.status !== 'generated' || !project.generated_content) {
       return c.json({ success: false, message: '아직 생성된 초안이 없습니다.' }, 400)
@@ -9788,24 +9825,18 @@ ${JSON.stringify(mainSections)}
   return [...mainSections, summarySection]
 }
 
-app.post('/api/gov-support/projects/:id/generate', async (c) => {
+// 2026-12-01: "결과물 예시보기"(설문 전 미리보기) 기능을 위해, 실제 사용자 프로젝트
+// 생성(app.post('/api/gov-support/projects/:id/generate', ...))과 관리자가 만드는
+// 예시 생성(app.post('/api/admin/gov-support/examples/:programId/generate', ...))이
+// 동일한 생성 파이프라인(AI 섹션 생성 + 공정도/시각화 인포그래픽 생성 + 결과 저장)을
+// 공유하도록 분리했다 — 인증/프로젝트 조회 방식만 다르고 그 이후 로직은 완전히 같다.
+async function runGovSupportGeneration(
+  c: any,
+  project: { id: string; program_id: string; program_name: string; answers: any },
+): Promise<{ success: boolean; message?: string }> {
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
-    const sessionToken = c.req.header('X-Session-Token') || ''
-    const sess = await db.prepare(
-      `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
-    ).bind(sessionToken).first() as any
-    if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
-
-    const project = await db.prepare(
-      `SELECT id, program_id, program_name, answers FROM gov_support_projects WHERE id = ? AND user_id = ?`
-    ).bind(c.req.param('id'), sess.user_id).first() as any
-    if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
-    if (!(await gsIsGenerationReady(db, project.program_id))) {
-      return c.json({ success: false, message: '이 사업은 초안 생성을 아직 지원하지 않습니다.' }, 400)
-    }
-
-    const answers = JSON.parse(project.answers || '{}')
+    const answers = project.answers
     const finance = calcGovSupportFinance(answers)
     const competitorTable = buildGsCompetitorTable(answers)
     const selfMallExcerpt = await fetchSelfMallExcerpt(answers.selfMallUrl)
@@ -9966,7 +9997,100 @@ app.post('/api/gov-support/projects/:id/generate', async (c) => {
       `UPDATE gov_support_projects SET finance = ?, generated_content = ?, process_image_b64 = ?, visual_images_b64 = ?, status = 'generated', generated_at = datetime('now'), updated_at = datetime('now') WHERE id = ?`
     ).bind(JSON.stringify(finance), JSON.stringify(generatedContent), processImageB64, visualImagesB64, project.id).run()
 
-    return c.json({ success: true })
+    return { success: true }
+  } catch (err: any) {
+    return { success: false, message: err.message }
+  }
+}
+
+app.post('/api/gov-support/projects/:id/generate', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    const sess = await db.prepare(
+      `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+
+    const project = await db.prepare(
+      `SELECT id, program_id, program_name, answers FROM gov_support_projects WHERE id = ? AND user_id = ?`
+    ).bind(c.req.param('id'), sess.user_id).first() as any
+    if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
+    if (!(await gsIsGenerationReady(db, project.program_id))) {
+      return c.json({ success: false, message: '이 사업은 초안 생성을 아직 지원하지 않습니다.' }, 400)
+    }
+
+    const result = await runGovSupportGeneration(c, {
+      id: project.id, program_id: project.program_id, program_name: project.program_name,
+      answers: JSON.parse(project.answers || '{}'),
+    })
+    return c.json(result, result.success ? 200 : 500)
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// POST /api/admin/gov-support/examples/:programId/generate — "결과물 예시보기"용
+// 예시를 (재)생성한다. 실제 사용자 프로젝트와 같은 파이프라인(runGovSupportGeneration)을
+// 그대로 타되, system-gov-examples 계정 소유의 전용 프로젝트(is_example=1, 프로그램당
+// 1건만 — 0058 마이그레이션의 부분 유니크 인덱스로 보장)에 저장한다.
+app.post('/api/admin/gov-support/examples/:programId/generate', adminAuth, async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const programId = c.req.param('programId')
+    const programMeta = GOV_SUPPORT_PROGRAMS.find((p) => p.id === programId)
+    if (!programMeta) return c.json({ success: false, message: '존재하지 않는 지원사업입니다.' }, 404)
+    if (!(await gsIsGenerationReady(db, programId))) {
+      return c.json({ success: false, message: '이 사업은 아직 AI 초안 생성을 지원하지 않습니다.' }, 400)
+    }
+
+    const body = await c.req.json().catch(() => ({})) as any
+    const answers = body.answers && typeof body.answers === 'object' ? body.answers : {}
+
+    const existing = await db.prepare(
+      `SELECT id FROM gov_support_projects WHERE program_id = ? AND is_example = 1`
+    ).bind(programId).first() as any
+
+    let projectId: string
+    if (existing?.id) {
+      projectId = existing.id
+      await db.prepare(
+        `UPDATE gov_support_projects SET answers = ?, updated_at = datetime('now') WHERE id = ?`
+      ).bind(JSON.stringify(answers), projectId).run()
+    } else {
+      projectId = crypto.randomUUID()
+      await db.prepare(
+        `INSERT INTO gov_support_projects (id, user_id, program_id, program_name, answers, status, is_example)
+         VALUES (?, 'system-gov-examples', ?, ?, ?, 'draft', 1)`
+      ).bind(projectId, programId, programMeta.name, JSON.stringify(answers)).run()
+    }
+
+    const result = await runGovSupportGeneration(c, { id: projectId, program_id: programId, program_name: programMeta.name, answers })
+    return c.json({ ...result, projectId }, result.success ? 200 : 500)
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// GET /api/admin/gov-support/examples — 프로그램별 예시 존재 여부/생성일 목록
+app.get('/api/admin/gov-support/examples', adminAuth, async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const { results } = await db.prepare(
+      `SELECT program_id, id, status, generated_at, updated_at, answers FROM gov_support_projects WHERE is_example = 1`
+    ).all()
+    const byProgram: Record<string, any> = {}
+    for (const r of (results || []) as any[]) byProgram[r.program_id] = r
+    const examples = GOV_SUPPORT_PROGRAMS.map((p) => {
+      const row = byProgram[p.id]
+      return {
+        programId: p.id, programName: p.name,
+        exists: !!row, status: row?.status || null,
+        generatedAt: row?.generated_at || null, updatedAt: row?.updated_at || null,
+        answers: row ? JSON.parse(row.answers || '{}') : null,
+      }
+    })
+    return c.json({ success: true, examples })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
@@ -10090,6 +10214,9 @@ app.get('/gov-support/result/:id', (c) => {
     <div class="rs-inner">
       <div id="rsLoading" style="text-align:center;padding:60px 0;color:#8B95A1;font-size:14px;">불러오는 중...</div>
       <div id="rsContent" style="display:none;">
+        ${projectId.startsWith('example-')
+          ? `<div class="rs-notice" style="background:#EAF2FF;border-color:#BFDBFE;color:#1B64DA;">💡 이것은 가상의 샘플 답변으로 만든 <b>결과물 예시</b>입니다. 실제 작성하시면 대표님의 답변 내용으로 이와 같은 구조의 사업계획서 초안이 생성됩니다.</div>`
+          : ''}
         <div class="rs-notice">⚠️ 이 초안은 대표님이 직접 입력하신 답변을 바탕으로 AI가 작성을 돕는 <b>참고용 초안</b>입니다. EZlook이 대신 작성·제출하는 대필·대행 서비스가 아니며, 다수의 지원사업 공고는 '신청자 본인 작성'을 요건으로 합니다. 반드시 본인의 경험과 표현으로 직접 수정·보완하고 수치·사실관계를 확인한 뒤, 원문 공고 양식에 맞춰 신청자 본인 책임하에 제출해주세요.</div>
         <div class="rs-doc" id="rsDoc"></div>
       </div>
@@ -10098,6 +10225,7 @@ app.get('/gov-support/result/:id', (c) => {
 
   <script>
     var RS_PROJECT_ID = ${JSON.stringify(projectId)};
+    var RS_IS_EXAMPLE = RS_PROJECT_ID.indexOf('example-') === 0;
 
     function rsEsc(s) {
       return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -10409,11 +10537,15 @@ app.get('/gov-support/result/:id', (c) => {
 
     async function rsLoad() {
       var token = localStorage.getItem('lookbook_token') || '';
-      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/'; return; }
+      if (!token && !RS_IS_EXAMPLE) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/'; return; }
       try {
         var res = await fetch('/api/gov-support/projects/' + RS_PROJECT_ID + '/result', { headers: { 'X-Session-Token': token }, signal: AbortSignal.timeout(20000) });
         var data = await res.json();
-        if (!data.success) { showToast(data.message || '불러오기에 실패했어요.', 'error'); location.href = '/gov-support/wizard/' + RS_PROJECT_ID; return; }
+        if (!data.success) {
+          showToast(data.message || '불러오기에 실패했어요.', 'error');
+          location.href = RS_IS_EXAMPLE ? '/gov-support' : ('/gov-support/wizard/' + RS_PROJECT_ID);
+          return;
+        }
 
         // process-image 전용 엔드포인트는 <img src>가 커스텀 헤더를 못 보내므로
         // 세션 토큰을 쿼리스트링으로 붙인다(과거 base64 URL이 저장된 구버전 프로젝트는
@@ -10472,7 +10604,11 @@ app.get('/gov-support/result/:id', (c) => {
         // 2026-11-30: 결제 전에는 export-docx 자체가 402를 내려주므로(서버 쪽 가드),
         // 링크를 거기로 보내는 대신 결제 플로우를 바로 띄운다.
         var rsDocxLink = document.getElementById('rsDocxLink');
-        if (rsDocxLink) {
+        if (rsDocxLink && RS_IS_EXAMPLE) {
+          // 예시는 로그인한 실제 프로젝트가 아니라 export-docx 엔드포인트가 통하지
+          // 않는다 — 다운로드 버튼 자체를 숨긴다(미리보기 목적이라 다운로드는 불필요).
+          rsDocxLink.style.display = 'none';
+        } else if (rsDocxLink) {
           if (data.unlocked) {
             rsDocxLink.href = '/api/gov-support/projects/' + RS_PROJECT_ID + '/export-docx?token=' + encodeURIComponent(token);
             rsDocxLink.onclick = null;
@@ -21212,6 +21348,44 @@ app.get('/admin02', (c) => {
         </div>
       </div>
       <div id="gsProjectsPagination" style="display:flex;justify-content:center;align-items:center;gap:8px;margin-top:16px;"></div>
+
+      <div class="page-title" style="margin-top:28px;">📄 지원사업별 결과물 예시 관리</div>
+      <div class="page-sub">설문 작성 전 "결과물 예시보기" 버튼으로 보여줄, 프로그램당 1건의 샘플 사업계획서를 관리합니다. 샘플 답변(JSON)으로 실제 생성 파이프라인을 그대로 돌려 만듭니다.</div>
+
+      <div class="section-card" style="padding:0;overflow:hidden;">
+        <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;min-width:560px;">
+          <thead>
+            <tr style="background:#0f0f1a;border-bottom:1px solid #2e2e50;">
+              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">지원사업</th>
+              <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">예시 상태</th>
+              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">최종 생성</th>
+              <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">관리</th>
+            </tr>
+          </thead>
+          <tbody id="gsExamplesTableBody">
+            <tr><td colspan="4" style="text-align:center;padding:40px;color:#8b8ba0;font-size:13px;">로딩 중...</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 결과물 예시 생성/수정 모달 -->
+  <div class="modal-overlay" id="gsExampleEditModal" style="z-index:5000;">
+    <div class="modal-box" style="max-width:640px;max-height:85vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 style="margin:0;font-size:17px;" id="gsExampleEditTitle">결과물 예시 생성</h3>
+        <button onclick="closeModal('gsExampleEditModal')" style="background:none;border:none;color:#8b8ba0;font-size:27px;cursor:pointer;">×</button>
+      </div>
+      <div class="section-desc" style="margin-bottom:10px;">이 지원사업 위저드의 답변 필드명(mainProduct, category, priceRange 등)을 키로 하는 JSON 객체를 작성하세요. 비워둔 필드는 AI가 합리적으로 추정해서 채웁니다.</div>
+      <textarea id="gsExampleAnswersInput" class="form-input" style="width:100%;min-height:280px;font-family:monospace;font-size:12.5px;" placeholder='{"companyName": "...", "mainProduct": "...", "category": "의류(여성)", ...}'></textarea>
+      <div style="display:flex;gap:10px;margin-top:14px;justify-content:flex-end;">
+        <button type="button" class="btn-sm" onclick="closeModal('gsExampleEditModal')">취소</button>
+        <button type="button" class="btn-sm btn-primary-sm" id="gsExampleGenerateBtn" onclick="gsGenerateExample()">생성 시작</button>
+      </div>
+      <div id="gsExampleGenerateStatus" style="font-size:12.5px;color:#8b8ba0;margin-top:10px;"></div>
     </div>
   </div>
 
@@ -21295,7 +21469,7 @@ function switchTab(name) {
   if (name === 'ghostcut') ghostCutInit()
   if (name === 'contentdigest') digestInit()
   if (name === 'errors') loadErrors()
-  if (name === 'govsupport') { gsAdminInit(); loadGsProjects() }
+  if (name === 'govsupport') { gsAdminInit(); loadGsProjects(); loadGsExamples() }
 }
 
 // ─── 배경 관리 내부 서브탭(커스텀 배경 / 가방 배경) 전환 ───
@@ -23532,6 +23706,94 @@ function renderGsProjectsPagination(total, page, limit) {
   wrap.innerHTML = html
 }
 function goGsProjectsPage(p) { gsProjectsPage = p; loadGsProjects() }
+
+// 2026-12-01 사용자 지시 — 지원사업별 "결과물 예시보기" 관리. 샘플 답변(JSON)을
+// 입력하면 실제 생성 파이프라인(runGovSupportGeneration)을 그대로 태워 프로그램당
+// 1건의 예시(is_example=1)를 만든다/덮어쓴다.
+let gsExamplesCache = []
+
+async function loadGsExamples() {
+  const tbody = document.getElementById('gsExamplesTableBody')
+  try {
+    const data = await gsAdminApi('/examples')
+    if (!data.success) { tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:40px;color:#ef4444;font-size:13px;">⚠️ 로딩 실패</td></tr>'; return }
+    gsExamplesCache = data.examples || []
+    renderGsExamplesTable(gsExamplesCache)
+  } catch (e) {
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:40px;color:#ef4444;font-size:13px;">⚠️ 로딩 실패</td></tr>'
+  }
+}
+
+function renderGsExamplesTable(examples) {
+  const tbody = document.getElementById('gsExamplesTableBody')
+  if (!examples.length) {
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:40px;color:#8b8ba0;font-size:13px;">지원사업이 없습니다</td></tr>'
+    return
+  }
+  tbody.innerHTML = examples.map(function(e) {
+    var statusBadge = e.status === 'generated'
+      ? '<span style="font-size:11px;background:#22c55e22;color:#22c55e;padding:2px 8px;border-radius:10px;border:1px solid #22c55e44;">생성됨</span>'
+      : (e.exists
+        ? '<span style="font-size:11px;background:#f59e0b22;color:#f59e0b;padding:2px 8px;border-radius:10px;border:1px solid #f59e0b44;">생성 중/실패</span>'
+        : '<span style="font-size:11px;background:#3a3a60;color:#8b8ba0;padding:2px 8px;border-radius:10px;">없음</span>')
+    var viewLink = e.status === 'generated'
+      ? '<a href="/gov-support/result/example-' + e.programId + '" target="_blank" class="btn-sm" style="font-size:12px;padding:4px 10px;text-decoration:none;display:inline-block;">보기</a>'
+      : ''
+    return '<tr style="border-bottom:1px solid #1e1e3a;">'
+      + '<td style="padding:12px 16px;font-size:12px;color:#e0e0f0;">' + escHtml(e.programName || e.programId || '') + '</td>'
+      + '<td style="padding:12px 16px;text-align:center;">' + statusBadge + '</td>'
+      + '<td style="padding:12px 16px;font-size:12px;color:#8b8ba0;white-space:nowrap;">' + (e.generatedAt ? (e.generatedAt || '').replace('T',' ').slice(0,16) : '-') + '</td>'
+      + '<td style="padding:12px 16px;text-align:center;">'
+      +   '<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">'
+      +     viewLink
+      +     '<button class="btn-sm btn-primary-sm" style="font-size:12px;padding:4px 10px;" onclick="gsOpenExampleEdit(\\'' + e.programId + '\\')">' + (e.exists ? '재생성' : '생성') + '</button>'
+      +   '</div>'
+      + '</td>'
+      + '</tr>'
+  }).join('')
+}
+
+function gsOpenExampleEdit(programId) {
+  const example = gsExamplesCache.find(function(e) { return e.programId === programId })
+  if (!example) return
+  document.getElementById('gsExampleEditTitle').textContent = (example.exists ? '결과물 예시 재생성 — ' : '결과물 예시 생성 — ') + example.programName
+  document.getElementById('gsExampleAnswersInput').value = example.answers ? JSON.stringify(example.answers, null, 2) : ''
+  document.getElementById('gsExampleGenerateStatus').textContent = ''
+  document.getElementById('gsExampleGenerateBtn').dataset.programId = programId
+  document.getElementById('gsExampleEditModal').classList.add('open')
+}
+
+async function gsGenerateExample() {
+  const btn = document.getElementById('gsExampleGenerateBtn')
+  const programId = btn.dataset.programId
+  const statusEl = document.getElementById('gsExampleGenerateStatus')
+  let answers
+  try {
+    answers = JSON.parse(document.getElementById('gsExampleAnswersInput').value || '{}')
+  } catch (e) {
+    statusEl.textContent = '⚠️ JSON 형식이 올바르지 않습니다.'
+    statusEl.style.color = '#ef4444'
+    return
+  }
+  btn.disabled = true
+  statusEl.style.color = '#8b8ba0'
+  statusEl.textContent = '생성 중... (AI 섹션 작성 + 이미지 생성까지 수십 초~1분 이상 걸릴 수 있습니다)'
+  try {
+    const data = await gsAdminApi('/examples/' + programId + '/generate', {
+      method: 'POST',
+      body: JSON.stringify({ answers: answers }),
+    })
+    if (!data.success) { statusEl.style.color = '#ef4444'; statusEl.textContent = '⚠️ 생성 실패: ' + (data.message || ''); btn.disabled = false; return }
+    statusEl.style.color = '#22c55e'
+    statusEl.textContent = '✅ 생성 완료!'
+    await loadGsExamples()
+    setTimeout(function() { document.getElementById('gsExampleEditModal').classList.remove('open') }, 800)
+  } catch (e) {
+    statusEl.style.color = '#ef4444'
+    statusEl.textContent = '⚠️ 네트워크 오류'
+  }
+  btn.disabled = false
+}
 
 // sessionStorage는 window.open이 같은 출처 새 탭에 그대로 물려주는 걸 전제로
 // 했었는데 브라우저별로 신뢰성이 떨어져(복제가 안 되는 경우가 실제로 보고됨),
