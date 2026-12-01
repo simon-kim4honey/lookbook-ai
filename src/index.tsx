@@ -10352,25 +10352,23 @@ app.post('/api/admin/gov-support/examples/:programId/generate', adminAuth, async
 })
 
 // GET /api/admin/gov-support/examples — 프로그램별 예시 존재 여부/생성일 목록.
-// 2026-12-01: 생성 중(status='generating')인 예시가 있으면, 목록을 돌려주기 전에
-// 생성 단계 머신(gsAdvanceGeneration)을 한 단계씩 진행시킨다 — 어드민 화면의
-// 폴링이 그대로 생성 엔진 역할도 겸한다(위 generation-status 엔드포인트와 같은 이유).
+// 2026-12-01: 한때 이 엔드포인트가 응답 전에 생성 중인 예시를 gsAdvanceGeneration으로
+// 한 단계 진행시키게 했었는데, 이 엔드포인트는 어드민 페이지를 열 때마다(생성과
+// 무관하게) 항상 호출되는 "목록 조회"라서, 예시 하나가 생성 중이기만 하면 그냥
+// 페이지를 여는 것만으로도 응답이 최대 수십 초까지 느려지고, 그 요청이 조금이라도
+// 어긋나면("로딩 실패") 생성과 무관한 목록 전체가 죽어 보이는 문제가 실사용자
+// 리포트로 확인됨. 생성을 진행시키는 책임은 아래 전용 폴링 엔드포인트
+// (/examples/:programId/generation-status)로 분리하고, 이 목록 조회는 항상
+// 가볍고 빠른 읽기 전용으로 되돌린다 — 위저드가 POST generate(빠른 접수)와
+// GET generation-status(진행 담당)를 분리한 것과 동일한 원칙.
 app.get('/api/admin/gov-support/examples', adminAuth, async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
     const { results } = await db.prepare(
-      `SELECT program_id, id, program_name, status, generation_error, generated_at, updated_at, answers FROM gov_support_projects WHERE is_example = 1`
+      `SELECT program_id, id, status, generation_error, generated_at, updated_at, answers FROM gov_support_projects WHERE is_example = 1`
     ).all()
-    const generatingRows = ((results || []) as any[]).filter((r) => r.status === 'generating')
-    for (const r of generatingRows) {
-      await gsAdvanceGeneration(c, { id: r.id, program_id: r.program_id, program_name: r.program_name, answers: JSON.parse(r.answers || '{}'), isExample: true })
-    }
-
-    const freshResults = generatingRows.length
-      ? (await db.prepare(`SELECT program_id, id, status, generation_error, generated_at, updated_at, answers FROM gov_support_projects WHERE is_example = 1`).all()).results
-      : results
     const byProgram: Record<string, any> = {}
-    for (const r of (freshResults || []) as any[]) byProgram[r.program_id] = r
+    for (const r of (results || []) as any[]) byProgram[r.program_id] = r
     const examples = GOV_SUPPORT_PROGRAMS.map((p) => {
       const row = byProgram[p.id]
       return {
@@ -10381,6 +10379,33 @@ app.get('/api/admin/gov-support/examples', adminAuth, async (c) => {
       }
     })
     return c.json({ success: true, examples })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// GET /api/admin/gov-support/examples/:programId/generation-status — 예시 생성
+// 전용 폴링 엔드포인트(위저드의 generation-status와 동일한 역할). status가
+// 'generating'이면 생성 단계 머신을 한 단계 진행시킨 뒤 응답한다 — 그래서 이 호출은
+// 때때로 몇십 초가 걸릴 수 있다(정상). 위 목록 조회(GET .../examples)는 이 책임이
+// 없는 가벼운 읽기 전용으로 분리돼 있다.
+app.get('/api/admin/gov-support/examples/:programId/generation-status', adminAuth, async (c) => {
+  c.header('Cache-Control', 'no-store')
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const programId = c.req.param('programId')
+    const row = await db.prepare(
+      `SELECT id, program_name, status, generation_error, answers FROM gov_support_projects WHERE program_id = ? AND is_example = 1`
+    ).bind(programId).first() as any
+    if (!row) return c.json({ success: false, message: '예시를 찾을 수 없습니다.' }, 404)
+
+    if (row.status === 'generating') {
+      await gsAdvanceGeneration(c, { id: row.id, program_id: programId, program_name: row.program_name, answers: JSON.parse(row.answers || '{}'), isExample: true })
+      const fresh = await db.prepare(`SELECT status, generation_error FROM gov_support_projects WHERE id = ?`).bind(row.id).first() as any
+      return c.json({ success: true, status: fresh.status, message: fresh.generation_error || null })
+    }
+
+    return c.json({ success: true, status: row.status, message: row.generation_error || null })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
@@ -24009,6 +24034,7 @@ async function loadGsExamples() {
     if (!data.success) { tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:40px;color:#ef4444;font-size:13px;">⚠️ 로딩 실패</td></tr>'; return }
     gsExamplesCache = data.examples || []
     renderGsExamplesTable(gsExamplesCache)
+    gsExamplesCache.forEach(function(e) { if (e.status === 'generating') gsExampleAutoResumePoll(e.programId) })
   } catch (e) {
     tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:40px;color:#ef4444;font-size:13px;">⚠️ 로딩 실패</td></tr>'
   }
@@ -24057,12 +24083,33 @@ function gsOpenExampleEdit(programId) {
   document.getElementById('gsExampleEditModal').classList.add('open')
 }
 
-// 2026-12-01: 생성 요청은 바로 접수만 되고(서버가 waitUntil로 백그라운드에서 계속
-// 진행), 이 POST 응답은 "접수됐다"는 뜻일 뿐이다 — AI 섹션+이미지 생성이 100초를
-// 넘기면 Cloudflare 엣지가 응답을 기다리다 524로 연결을 끊어버려서(실시간 로그로
-// 직접 확인) 예전엔 "네트워크 오류"로 보였다. 이제 접수만 하고, 완료될 때까지
-// GET /api/admin/gov-support/examples를 주기적으로 다시 불러 상태를 확인한다.
+// 2026-12-01: 생성 요청은 바로 접수만 되고, 실제 진행은 클라이언트 폴링
+// (/examples/:programId/generation-status)이 매번 한 단계씩 돌려서 이뤄진다
+// (gsAdvanceGeneration — waitUntil은 더 이상 안 쓴다, 응답 후 백그라운드 연장
+// 실행을 플랫폼이 약 30초 만에 강제 취소하는 것으로 확인됐기 때문). 그래서 모달을
+// 닫거나 어드민 페이지를 새로고침해서 이 폴링이 끊기면, 그 뒤로는 아무도 다음
+// 단계를 진행시키지 않아 'generating' 상태에 영원히 멈춘 것처럼 보인다 — 실사용자
+// 리포트(새로고침 후 예시 목록이 "생성 중..."에 멈춰있고 더 이상 안 바뀜)로 확인됨.
+// 그래서 페이지가 로드/새로고침될 때마다(아래 gsExampleAutoResumePoll), 모달이
+// 닫혀있어도 'generating' 상태인 프로그램을 찾아 백그라운드에서 조용히 폴링을
+// 재개한다.
 let gsExamplePollTimer = null
+const gsExampleAutoResumeTimers = {}
+function gsExampleAutoResumePoll(programId) {
+  if (gsExampleAutoResumeTimers[programId]) return // 이미 재개됨
+  async function tick() {
+    try {
+      const data = await gsAdminApi('/examples/' + programId + '/generation-status')
+      if (data.success && data.status !== 'generating') {
+        delete gsExampleAutoResumeTimers[programId]
+        await loadGsExamples()
+        return
+      }
+    } catch (e) { /* 다음 틱에서 재시도 */ }
+    gsExampleAutoResumeTimers[programId] = setTimeout(tick, 3000)
+  }
+  gsExampleAutoResumeTimers[programId] = setTimeout(tick, 1)
+}
 
 function gsExampleStopPolling() {
   if (gsExamplePollTimer) { clearTimeout(gsExamplePollTimer); gsExamplePollTimer = null }
@@ -24118,10 +24165,9 @@ async function gsExamplePollGenerateStatus(programId, btn, statusEl, resetBtn, p
     return
   }
   try {
-    const data = await gsAdminApi('/examples')
+    const data = await gsAdminApi('/examples/' + programId + '/generation-status')
     if (!data.success) { gsExamplePollTimer = setTimeout(function() { gsExamplePollGenerateStatus(programId, btn, statusEl, resetBtn, pollCount + 1) }, 3000); return }
-    const example = (data.examples || []).find(function(e) { return e.programId === programId })
-    if (example && example.status === 'generated') {
+    if (data.status === 'generated') {
       statusEl.style.color = '#22c55e'
       statusEl.textContent = '✅ 생성 완료!'
       resetBtn()
@@ -24129,9 +24175,9 @@ async function gsExamplePollGenerateStatus(programId, btn, statusEl, resetBtn, p
       setTimeout(function() { document.getElementById('gsExampleEditModal').classList.remove('open') }, 800)
       return
     }
-    if (example && example.status === 'failed') {
+    if (data.status === 'failed') {
       statusEl.style.color = '#ef4444'
-      statusEl.textContent = '⚠️ 생성 실패: ' + (example.generationError || '알 수 없는 오류')
+      statusEl.textContent = '⚠️ 생성 실패: ' + (data.message || '알 수 없는 오류')
       resetBtn()
       await loadGsExamples()
       return

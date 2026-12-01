@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=`mx4ofh5e`;function My(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ny=e=>e?`
+`,jy=`mx4rey5h`;function My(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ny=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -6548,7 +6548,7 @@ ${JSON.stringify(f)}
 [summary] ${r.summary||``}
 
 응답 형식은 JSON 스키마로 강제되므로 형식 걱정 없이 내용에 집중할 것.`,h=await eS(e.env.ANTHROPIC_API_KEY,m,[`summary`],4e3,5e4,e.env,d.title);h&&h[0]?i.partial.sectionsById.summary=h[0]:(i.attempts[i.stepIndex]=(i.attempts[i.stepIndex]||0)+1)<pS?o=!1:i.partial.sectionsById.summary=Gx(n,`AI 초안 생성 실패(요약) — 관리자에게 문의해주세요.`,[`summary`])[0]}}else if(a.kind===`sections_from_nodes`){let n=await dS(e.env.ANTHROPIC_API_KEY,t.program_name,a.categories,t.answers,i.partial.finance,i.partial.competitorTable,i.partial.selfMallExcerpt,e.env);i.partial.sectionsMeta=n.map(e=>({id:e.sectionId,title:e.headline,targetChars:0}));for(let e of n)i.partial.sectionsById[e.sectionId]=e}else if(a.kind===`compute_visual_targets`){let e=i.partial.sectionsMeta.map(e=>i.partial.sectionsById[e.id]).filter(Boolean);i.partial.sections=e;let n=[t.answers.companyName,t.answers.mainProduct].filter(Boolean).join(` · `),r=[];for(let t of e)for(let e of t.blocks||[])e?.type===`iconStats`&&e.visualId&&hS[e.visualId]?r.push({kind:`visual`,visualId:e.visualId,tiles:e.tiles,themeHint:hS[e.visualId],style:e.visualStyle===`photo`?`photo`:`icon`,layout:e.visualLayout===`row`?`row`:`grid`,aspect:e.visualAspect||`21:9`}):e?.type===`visual`&&e.kind===`placeholder`&&e.visualId&&r.push({kind:`caption_visual`,visualId:e.visualId,caption:e.caption,alt:e.alt,brandContext:n});i.steps.splice(i.stepIndex+1,0,...r,{kind:`finalize`})}else if(a.kind===`visual`){let n=await Hx(e.env.ATLAS_API_KEY,a.tiles,a.themeHint,a.style,a.layout,a.aspect);typeof n.url==`string`&&n.url.startsWith(`data:`)?i.partial.visualImagesMap[a.visualId]=n.url:n.error&&((i.attempts[i.stepIndex]=(i.attempts[i.stepIndex]||0)+1)<pS?o=!1:await Hy(e.env,{source:`server`,message:`시각화 인포그래픽 생성 실패(${a.visualId}): ${n.error}`,route:`/api/gov-support/projects/:id/generate (visualImage)`,extra:{programId:t.program_id,projectId:t.id,visualId:a.visualId}}))}else if(a.kind===`caption_visual`){let n=await Ux(e.env.ATLAS_API_KEY,a.caption,a.brandContext,`21:9`);typeof n.url==`string`&&n.url.startsWith(`data:`)?i.partial.captionVisualImagesMap[a.visualId]=n.url:n.error&&((i.attempts[i.stepIndex]=(i.attempts[i.stepIndex]||0)+1)<pS?o=!1:await Hy(e.env,{source:`server`,message:`시각화 인포그래픽 생성 실패(${a.visualId}): ${n.error}`,route:`/api/gov-support/projects/:id/generate (captionVisualImage)`,extra:{programId:t.program_id,projectId:t.id,visualId:a.visualId}}))}else if(a.kind===`finalize`){let e=t.isExample?`example-${t.program_id}`:t.id,r={...i.partial.visualImagesMap,...i.partial.captionVisualImagesMap},a=(i.partial.sections||[]).map(t=>({...t,blocks:(t.blocks||[]).map(t=>t?.type===`iconStats`&&t.visualId&&r[t.visualId]?{type:`visual`,visualId:t.visualId,visualUrl:`/api/gov-support/projects/${e}/visual-image/${t.visualId}`,caption:hS[t.visualId]||``,alt:hS[t.visualId]||``}:t?.type===`visual`&&t.kind===`placeholder`&&t.visualId&&r[t.visualId]?{type:`visual`,visualId:t.visualId,visualUrl:`/api/gov-support/projects/${e}/visual-image/${t.visualId}`,caption:t.caption,alt:t.alt||t.caption}:t)})),o=i.partial.processImageResult||{url:null,error:null},s=typeof o.url==`string`&&o.url.startsWith(`data:`),l=s?o.url:null,u=s?`/api/gov-support/projects/${e}/process-image`:o.url,d={sections:a,finance:i.partial.finance,competitorTable:i.partial.competitorTable,processImageUrl:u,processImageError:o.error},f=Object.keys(r).length>0?JSON.stringify(r):null;await n.prepare(`UPDATE gov_support_projects SET finance = ?, generated_content = ?, process_image_b64 = ?, visual_images_b64 = ?, status = 'generated', generated_at = datetime('now'), updated_at = datetime('now'), generation_progress = NULL WHERE id = ?`).bind(JSON.stringify(i.partial.finance),JSON.stringify(d),l,f,t.id).run();return}}catch(n){if(await Hy(e.env,{source:`server`,message:`gov-support 생성 단계(${a.kind}) 실패: `+(n.message||String(n)),route:`/api/gov-support/projects/:id/generate`,extra:{programId:t.program_id,projectId:t.id,stepIndex:i.stepIndex}}),(i.attempts[i.stepIndex]=(i.attempts[i.stepIndex]||0)+1)<pS)o=!1;else if(a.kind===`sections_group`){i.anyGroupFailed=!0;for(let e of a.groupIds)i.partial.sectionsById[e]=Gx(i.partial.sectionsMeta,`AI 초안 생성 중 예기치 못한 오류 — 관리자에게 문의해주세요.`,[e])[0]}else a.kind===`sections_summary`?i.partial.sectionsById.summary=Gx(i.partial.sectionsMeta,`AI 초안 생성 중 예기치 못한 오류(요약) — 관리자에게 문의해주세요.`,[`summary`])[0]:a.kind===`sections_from_nodes`&&(i.partial.sectionsMeta=[])}o&&i.stepIndex++,i.lockedAt=null,await _S(n,t.id,i)}Q.post(`/api/gov-support/projects/:id/generate`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``,r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let i=await t.prepare(`SELECT id, program_id, program_name, answers FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(e.req.param(`id`),r.user_id).first();return i?await Nx(t,i.program_id)?(await t.prepare(`UPDATE gov_support_projects SET status = 'generating', generation_error = NULL, generation_progress = NULL, updated_at = datetime('now') WHERE id = ?`).bind(i.id).run(),e.json({success:!0,status:`generating`})):e.json({success:!1,message:`이 사업은 초안 생성을 아직 지원하지 않습니다.`},400):e.json({success:!1,message:`프로젝트를 찾을 수 없습니다.`},404)}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/gov-support/projects/:id/generation-status`,async e=>{e.header(`Cache-Control`,`no-store`);let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``,r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let i=await t.prepare(`SELECT id, program_id, program_name, answers, status, generation_error FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(e.req.param(`id`),r.user_id).first();if(!i)return e.json({success:!1,message:`프로젝트를 찾을 수 없습니다.`},404);if(i.status===`generating`){await vS(e,{id:i.id,program_id:i.program_id,program_name:i.program_name,answers:JSON.parse(i.answers||`{}`)});let n=await t.prepare(`SELECT status, generation_error FROM gov_support_projects WHERE id = ?`).bind(i.id).first();return e.json({success:!0,status:n.status,message:n.generation_error||null})}return e.json({success:!0,status:i.status,message:i.generation_error||null})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.post(`/api/admin/gov-support/examples/:programId/generate`,$,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.param(`programId`),r=Tx.find(e=>e.id===n);if(!r)return e.json({success:!1,message:`존재하지 않는 지원사업입니다.`},404);if(!await Nx(t,n))return e.json({success:!1,message:`이 사업은 아직 AI 초안 생성을 지원하지 않습니다.`},400);let i=await e.req.json().catch(()=>({})),a=i.answers&&typeof i.answers==`object`?i.answers:{},o=await t.prepare(`SELECT id FROM gov_support_projects WHERE program_id = ? AND is_example = 1`).bind(n).first(),s;return o?.id?(s=o.id,await t.prepare(`UPDATE gov_support_projects SET answers = ?, status = 'generating', generation_error = NULL, generation_progress = NULL, updated_at = datetime('now') WHERE id = ?`).bind(JSON.stringify(a),s).run()):(s=crypto.randomUUID(),await t.prepare(`INSERT INTO gov_support_projects (id, user_id, program_id, program_name, answers, status, is_example)
-         VALUES (?, 'system-gov-examples', ?, ?, ?, 'generating', 1)`).bind(s,n,r.name,JSON.stringify(a)).run()),e.json({success:!0,status:`generating`,projectId:s})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/admin/gov-support/examples`,$,async e=>{let t=e.env.LOOKBOOK_DB;try{let{results:n}=await t.prepare(`SELECT program_id, id, program_name, status, generation_error, generated_at, updated_at, answers FROM gov_support_projects WHERE is_example = 1`).all(),r=(n||[]).filter(e=>e.status===`generating`);for(let t of r)await vS(e,{id:t.id,program_id:t.program_id,program_name:t.program_name,answers:JSON.parse(t.answers||`{}`),isExample:!0});let i=r.length?(await t.prepare(`SELECT program_id, id, status, generation_error, generated_at, updated_at, answers FROM gov_support_projects WHERE is_example = 1`).all()).results:n,a={};for(let e of i||[])a[e.program_id]=e;let o=Tx.map(e=>{let t=a[e.id];return{programId:e.id,programName:e.name,exists:!!t,status:t?.status||null,generationError:t?.generation_error||null,generatedAt:t?.generated_at||null,updatedAt:t?.updated_at||null,answers:t?JSON.parse(t.answers||`{}`):null}});return e.json({success:!0,examples:o})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/gov-support/result/:id`,e=>{let t=e.req.param(`id`);return e.header(`Cache-Control`,`no-store`),e.html(iC(`지원사업 초안`,`
+         VALUES (?, 'system-gov-examples', ?, ?, ?, 'generating', 1)`).bind(s,n,r.name,JSON.stringify(a)).run()),e.json({success:!0,status:`generating`,projectId:s})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/admin/gov-support/examples`,$,async e=>{let t=e.env.LOOKBOOK_DB;try{let{results:n}=await t.prepare(`SELECT program_id, id, status, generation_error, generated_at, updated_at, answers FROM gov_support_projects WHERE is_example = 1`).all(),r={};for(let e of n||[])r[e.program_id]=e;let i=Tx.map(e=>{let t=r[e.id];return{programId:e.id,programName:e.name,exists:!!t,status:t?.status||null,generationError:t?.generation_error||null,generatedAt:t?.generated_at||null,updatedAt:t?.updated_at||null,answers:t?JSON.parse(t.answers||`{}`):null}});return e.json({success:!0,examples:i})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/admin/gov-support/examples/:programId/generation-status`,$,async e=>{e.header(`Cache-Control`,`no-store`);let t=e.env.LOOKBOOK_DB;try{let n=e.req.param(`programId`),r=await t.prepare(`SELECT id, program_name, status, generation_error, answers FROM gov_support_projects WHERE program_id = ? AND is_example = 1`).bind(n).first();if(!r)return e.json({success:!1,message:`예시를 찾을 수 없습니다.`},404);if(r.status===`generating`){await vS(e,{id:r.id,program_id:n,program_name:r.program_name,answers:JSON.parse(r.answers||`{}`),isExample:!0});let i=await t.prepare(`SELECT status, generation_error FROM gov_support_projects WHERE id = ?`).bind(r.id).first();return e.json({success:!0,status:i.status,message:i.generation_error||null})}return e.json({success:!0,status:r.status,message:r.generation_error||null})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/gov-support/result/:id`,e=>{let t=e.req.param(`id`);return e.header(`Cache-Control`,`no-store`),e.html(iC(`지원사업 초안`,`
   <div class="toast-container" id="toastContainer"></div>
 
   <style>
@@ -15105,6 +15105,7 @@ async function loadGsExamples() {
     if (!data.success) { tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:40px;color:#ef4444;font-size:13px;">⚠️ 로딩 실패</td></tr>'; return }
     gsExamplesCache = data.examples || []
     renderGsExamplesTable(gsExamplesCache)
+    gsExamplesCache.forEach(function(e) { if (e.status === 'generating') gsExampleAutoResumePoll(e.programId) })
   } catch (e) {
     tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:40px;color:#ef4444;font-size:13px;">⚠️ 로딩 실패</td></tr>'
   }
@@ -15153,12 +15154,33 @@ function gsOpenExampleEdit(programId) {
   document.getElementById('gsExampleEditModal').classList.add('open')
 }
 
-// 2026-12-01: 생성 요청은 바로 접수만 되고(서버가 waitUntil로 백그라운드에서 계속
-// 진행), 이 POST 응답은 "접수됐다"는 뜻일 뿐이다 — AI 섹션+이미지 생성이 100초를
-// 넘기면 Cloudflare 엣지가 응답을 기다리다 524로 연결을 끊어버려서(실시간 로그로
-// 직접 확인) 예전엔 "네트워크 오류"로 보였다. 이제 접수만 하고, 완료될 때까지
-// GET /api/admin/gov-support/examples를 주기적으로 다시 불러 상태를 확인한다.
+// 2026-12-01: 생성 요청은 바로 접수만 되고, 실제 진행은 클라이언트 폴링
+// (/examples/:programId/generation-status)이 매번 한 단계씩 돌려서 이뤄진다
+// (gsAdvanceGeneration — waitUntil은 더 이상 안 쓴다, 응답 후 백그라운드 연장
+// 실행을 플랫폼이 약 30초 만에 강제 취소하는 것으로 확인됐기 때문). 그래서 모달을
+// 닫거나 어드민 페이지를 새로고침해서 이 폴링이 끊기면, 그 뒤로는 아무도 다음
+// 단계를 진행시키지 않아 'generating' 상태에 영원히 멈춘 것처럼 보인다 — 실사용자
+// 리포트(새로고침 후 예시 목록이 "생성 중..."에 멈춰있고 더 이상 안 바뀜)로 확인됨.
+// 그래서 페이지가 로드/새로고침될 때마다(아래 gsExampleAutoResumePoll), 모달이
+// 닫혀있어도 'generating' 상태인 프로그램을 찾아 백그라운드에서 조용히 폴링을
+// 재개한다.
 let gsExamplePollTimer = null
+const gsExampleAutoResumeTimers = {}
+function gsExampleAutoResumePoll(programId) {
+  if (gsExampleAutoResumeTimers[programId]) return // 이미 재개됨
+  async function tick() {
+    try {
+      const data = await gsAdminApi('/examples/' + programId + '/generation-status')
+      if (data.success && data.status !== 'generating') {
+        delete gsExampleAutoResumeTimers[programId]
+        await loadGsExamples()
+        return
+      }
+    } catch (e) { /* 다음 틱에서 재시도 */ }
+    gsExampleAutoResumeTimers[programId] = setTimeout(tick, 3000)
+  }
+  gsExampleAutoResumeTimers[programId] = setTimeout(tick, 1)
+}
 
 function gsExampleStopPolling() {
   if (gsExamplePollTimer) { clearTimeout(gsExamplePollTimer); gsExamplePollTimer = null }
@@ -15214,10 +15236,9 @@ async function gsExamplePollGenerateStatus(programId, btn, statusEl, resetBtn, p
     return
   }
   try {
-    const data = await gsAdminApi('/examples')
+    const data = await gsAdminApi('/examples/' + programId + '/generation-status')
     if (!data.success) { gsExamplePollTimer = setTimeout(function() { gsExamplePollGenerateStatus(programId, btn, statusEl, resetBtn, pollCount + 1) }, 3000); return }
-    const example = (data.examples || []).find(function(e) { return e.programId === programId })
-    if (example && example.status === 'generated') {
+    if (data.status === 'generated') {
       statusEl.style.color = '#22c55e'
       statusEl.textContent = '✅ 생성 완료!'
       resetBtn()
@@ -15225,9 +15246,9 @@ async function gsExamplePollGenerateStatus(programId, btn, statusEl, resetBtn, p
       setTimeout(function() { document.getElementById('gsExampleEditModal').classList.remove('open') }, 800)
       return
     }
-    if (example && example.status === 'failed') {
+    if (data.status === 'failed') {
       statusEl.style.color = '#ef4444'
-      statusEl.textContent = '⚠️ 생성 실패: ' + (example.generationError || '알 수 없는 오류')
+      statusEl.textContent = '⚠️ 생성 실패: ' + (data.message || '알 수 없는 오류')
       resetBtn()
       await loadGsExamples()
       return
