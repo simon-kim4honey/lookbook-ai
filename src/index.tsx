@@ -28,6 +28,7 @@ const BUILD_VERSION: string = (typeof __BUILD_VERSION__ !== 'undefined') ? __BUI
 type Bindings = {
   LOOKBOOK_KV: KVNamespace   // BYOK(studiob) — Cloudflare KV
   LOOKBOOK_DB: D1Database    // Genspark Hosted — Cloudflare D1
+  VIDEO_COURSES_R2: R2Bucket // 작성팁 동영상강의 원본 파일 저장(대용량이라 KV/D1 대신 R2)
   // OAuth Secrets (wrangler secret put 으로 설정)
   KAKAO_CLIENT_ID: string
   KAKAO_CLIENT_SECRET: string
@@ -3814,6 +3815,13 @@ function gsUnlockPriceFor(referrer: string | null | undefined): { amount: number
   return { amount: GS_UNLOCK_PRICE_REGULAR, isPromo: false }
 }
 
+// 2026-12-01 사용자 지시 — "작성팁 동영상강의" 가격. 사업계획서 잠금해제(118,000/79,000원)와
+// 달리 기간 한정 프로모션이 아니라 항상 적용되는 일반가/BFM회원가 이원화라, 날짜 게이트
+// 없이 어드민이 설정한 video_course.price_regular/price_bfm을 그대로 쓴다.
+function videoCoursePriceFor(course: { price_regular: number; price_bfm: number }, referrer: string | null | undefined): number {
+  return referrer === 'BFM회원' ? course.price_bfm : course.price_regular
+}
+
 // POST /api/auth/signup — 이메일 회원가입
 // ────────────────────────────────────────────────────
 app.post('/api/auth/signup', async (c) => {
@@ -4076,6 +4084,7 @@ app.get('/trend-weekly', (c) => {
             <a href="/dashboard#history" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#B7B7C2;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#202127'" onmouseout="this.style.background=''">생성 내역</a>
             <a href="http://pf.kakao.com/_wFyCX/chat" target="_blank" onclick="gaEvent('kakao_channel_add_click', Object.assign({source:'user_menu'}, getStoredUtm())); document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#B7B7C2;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#202127'" onmouseout="this.style.background=''">카톡 문의</a>
             <a href="/gov-support" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#B7B7C2;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#202127'" onmouseout="this.style.background=''">지원사업 도우미</a>
+            <a href="/video-course" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#B7B7C2;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#202127'" onmouseout="this.style.background=''">작성팁 동영상강의</a>
             <a href="https://www.aifashion.co.kr/about" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#B7B7C2;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#202127'" onmouseout="this.style.background=''">서비스소개</a>
             <div style="height:1px;background:#2C2D35;margin:4px 0;"></div>
             <button onclick="handleLogout()" style="display:block;width:100%;text-align:left;padding:9px 12px;font-size:13px;color:#ef4444;background:none;border:none;cursor:pointer;border-radius:10px;" onmouseover="this.style.background='#ef444411'" onmouseout="this.style.background=''">로그아웃</button>
@@ -4614,6 +4623,7 @@ function govSupportTopNav(c: any, maxWidth: number): string {
           <a href="/dashboard#history" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''" data-i18n="nav-history">생성 내역</a>
           <a href="/trend-weekly" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">주간 트렌드 분석</a>
           <a href="/gov-support" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">지원사업 도우미</a>
+          <a href="/video-course" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">작성팁 동영상강의</a>
           <div style="height:1px;background:var(--gapp-border,#E5E8EB);margin:4px 0;"></div>
           <button onclick="handleLogout()" style="display:block;width:100%;text-align:left;padding:9px 12px;font-size:13px;color:#ef4444;background:none;border:none;cursor:pointer;border-radius:10px;" onmouseover="this.style.background='#ef444411'" onmouseout="this.style.background=''" data-i18n="nav-logout">로그아웃</button>
         </div>
@@ -10412,6 +10422,315 @@ app.get('/api/admin/gov-support/examples/:programId/generation-status', adminAut
   }
 })
 
+// ════════════════════════════════════════════
+// "작성팁 동영상강의" 판매 기능 (2026-12-01 사용자 지시) — 지원사업 도우미 옆에 새로 추가된
+// 상품. 강의는 1건뿐이라 video_course 싱글턴 행(id='main')으로 관리하고, ~1GB급 실제
+// 영상 파일은 D1/KV가 아니라 R2(VIDEO_COURSES_R2, migrations/0061 참고)에 저장한다.
+// 구매 여부는 payment_logs(product='video_course_unlock') 존재만으로 판단한다
+// (gov_support_unlock과 동일한 패턴 — 별도 "구매자" 테이블 없음).
+// ════════════════════════════════════════════
+
+// GET /api/admin/video-course — 어드민 관리화면용 전체 정보
+app.get('/api/admin/video-course', adminAuth, async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const row = await db.prepare(`SELECT * FROM video_course WHERE id = 'main'`).first()
+    return c.json({ success: true, course: row })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// PATCH /api/admin/video-course — 제목/소개/가격/공개상태 등 수정(영상 파일 자체는
+// 아래 /upload/* 전용 엔드포인트로 별도 처리)
+app.patch('/api/admin/video-course', adminAuth, async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const body = await c.req.json().catch(() => ({})) as any
+    const fields: string[] = []
+    const values: any[] = []
+    for (const key of ['title', 'subtitle', 'description', 'thumbnail_b64', 'duration_note', 'status']) {
+      if (body[key] !== undefined) { fields.push(`${key} = ?`); values.push(body[key]) }
+    }
+    for (const key of ['price_regular', 'price_bfm']) {
+      if (body[key] !== undefined) { fields.push(`${key} = ?`); values.push(Math.max(0, Math.floor(Number(body[key]) || 0))) }
+    }
+    if (!fields.length) return c.json({ success: false, message: '변경할 내용이 없습니다.' }, 400)
+    fields.push(`updated_at = datetime('now')`)
+    await db.prepare(`UPDATE video_course SET ${fields.join(', ')} WHERE id = 'main'`).bind(...values).run()
+    return c.json({ success: true })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// POST /api/admin/video-course/upload/init — R2 멀티파트 업로드 시작. ~1GB급 영상은
+// 한 번에 올릴 수 없어(Workers 요청 본문 크기 한도) 프런트가 File.slice()로 쪼갠
+// 조각을 아래 /upload/part로 순서대로 올리고 /upload/complete로 마무리한다.
+app.post('/api/admin/video-course/upload/init', adminAuth, async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({})) as any
+    const ext = (String(body.filename || '').match(/\.[a-zA-Z0-9]+$/)?.[0] || '.mp4').toLowerCase()
+    const key = `video-course/main-${Date.now()}${ext}`
+    const contentType = body.contentType || 'video/mp4'
+    const upload = await c.env.VIDEO_COURSES_R2.createMultipartUpload(key, { httpMetadata: { contentType } })
+    return c.json({ success: true, key, uploadId: upload.uploadId })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// PUT /api/admin/video-course/upload/part?key=&uploadId=&partNumber= — 청크 하나 업로드.
+// 본문이 바이너리라 메타데이터는 쿼리스트링으로 받는다(기존 process-image류 엔드포인트와
+// 같은 패턴). R2 멀티파트 규격상 partNumber는 1부터 시작.
+app.put('/api/admin/video-course/upload/part', adminAuth, async (c) => {
+  try {
+    const key = c.req.query('key') || ''
+    const uploadId = c.req.query('uploadId') || ''
+    const partNumber = parseInt(c.req.query('partNumber') || '0', 10)
+    if (!key || !uploadId || !partNumber) return c.json({ success: false, message: '잘못된 요청입니다.' }, 400)
+    const buf = await c.req.arrayBuffer()
+    const multipart = c.env.VIDEO_COURSES_R2.resumeMultipartUpload(key, uploadId)
+    const part = await multipart.uploadPart(partNumber, buf)
+    return c.json({ success: true, partNumber: part.partNumber, etag: part.etag })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// POST /api/admin/video-course/upload/complete — 모든 조각 업로드 후 확정하고
+// video_course.r2_key/file_size_bytes를 갱신한다. 이전에 올려둔 파일이 있었다면
+// 더 이상 쓰이지 않으므로 함께 지운다(실패해도 메인 응답에는 영향 없음).
+app.post('/api/admin/video-course/upload/complete', adminAuth, async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const body = await c.req.json().catch(() => ({})) as any
+    const { key, uploadId, parts } = body
+    if (!key || !uploadId || !Array.isArray(parts) || !parts.length) {
+      return c.json({ success: false, message: '잘못된 요청입니다.' }, 400)
+    }
+    const multipart = c.env.VIDEO_COURSES_R2.resumeMultipartUpload(key, uploadId)
+    const obj = await multipart.complete(parts.map((p: any) => ({ partNumber: p.partNumber, etag: p.etag })))
+
+    const prev = await db.prepare(`SELECT r2_key FROM video_course WHERE id = 'main'`).first() as any
+    await db.prepare(`UPDATE video_course SET r2_key = ?, file_size_bytes = ?, updated_at = datetime('now') WHERE id = 'main'`)
+      .bind(key, obj.size).run()
+    if (prev?.r2_key && prev.r2_key !== key) {
+      await c.env.VIDEO_COURSES_R2.delete(prev.r2_key).catch(() => {})
+    }
+    return c.json({ success: true, key, size: obj.size })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// POST /api/admin/video-course/upload/abort — 업로드 중단(새로고침/실패 등으로 이어서
+// 진행할 수 없게 됐을 때 R2 쪽 미완성 멀티파트 업로드를 정리)
+app.post('/api/admin/video-course/upload/abort', adminAuth, async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({})) as any
+    const { key, uploadId } = body
+    if (key && uploadId) {
+      await c.env.VIDEO_COURSES_R2.resumeMultipartUpload(key, uploadId).abort().catch(() => {})
+    }
+    return c.json({ success: true })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// GET /api/video-course — 공개 정보(로그인 불필요). r2_key는 노출하지 않는다.
+app.get('/api/video-course', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const row = await db.prepare(
+      `SELECT title, subtitle, description, thumbnail_b64, price_regular, price_bfm, duration_note, status, r2_key FROM video_course WHERE id = 'main'`
+    ).first() as any
+    return c.json({
+      success: true,
+      course: {
+        title: row?.title || '',
+        subtitle: row?.subtitle || '',
+        description: row?.description || '',
+        thumbnailB64: row?.thumbnail_b64 || null,
+        priceRegular: row?.price_regular || 0,
+        priceBfm: row?.price_bfm || 0,
+        durationNote: row?.duration_note || '',
+        available: row?.status === 'published' && !!row?.r2_key,
+      },
+    })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// GET /api/video-course/access — 로그인 사용자의 구매 여부 + 본인 추천인 기준 가격 +
+// 보유 크레딧을 확인(결제 전 보유 크레딧 일부 적용 UI에 사용)
+app.get('/api/video-course/access', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    if (!sessionToken) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+    const sess = await db.prepare(
+      `SELECT s.user_id, u.referrer, u.credits FROM user_sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token = ? AND s.expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: false, message: '세션이 만료되었습니다.' }, 401)
+
+    const course = await db.prepare(`SELECT price_regular, price_bfm FROM video_course WHERE id = 'main'`).first() as any
+    const purchased = !!(await db.prepare(
+      `SELECT 1 FROM payment_logs WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'paid' LIMIT 1`
+    ).bind(sess.user_id).first())
+
+    return c.json({
+      success: true,
+      purchased,
+      price: videoCoursePriceFor(course || { price_regular: 0, price_bfm: 0 }, sess.referrer),
+      credits: Math.max(0, Math.floor(Number(sess.credits) || 0)),
+    })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// POST /api/video-course/unlock/prepare — 강의 구매 결제 준비. gov-support 잠금해제
+// (/api/gov-support/projects/:id/unlock/prepare)와 같은 구조 — 보유 크레딧 일부/전부를
+// 먼저 적용하고 나머지만 카드(토스/나이스페이)로 결제한다. 강의는 싱글턴이라 projectId
+// 대신 ref_id='main'을 쓴다.
+app.post('/api/video-course/unlock/prepare', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    if (!sessionToken) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+    const sess = await db.prepare(
+      `SELECT s.user_id, u.name, u.email, u.referrer, u.credits FROM user_sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token = ? AND s.expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: false, message: '세션이 만료되었습니다.' }, 401)
+
+    const course = await db.prepare(`SELECT title, price_regular, price_bfm, status, r2_key FROM video_course WHERE id = 'main'`).first() as any
+    if (!course || course.status !== 'published' || !course.r2_key) {
+      return c.json({ success: false, message: '아직 구매할 수 없는 강의입니다.' }, 400)
+    }
+
+    const already = await db.prepare(
+      `SELECT 1 FROM payment_logs WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'paid' LIMIT 1`
+    ).bind(sess.user_id).first()
+    if (already) return c.json({ success: false, message: '이미 구매한 강의입니다.' }, 400)
+
+    const amount = videoCoursePriceFor(course, sess.referrer)
+    const pg = activeKrPg(c.env)
+
+    const body = await c.req.json().catch(() => ({})) as any
+    const availableCredits = Math.max(0, Math.floor(Number(sess.credits) || 0))
+    const creditsToApply = Math.max(0, Math.min(Math.floor(Number(body.creditsToApply) || 0), availableCredits, amount))
+    const cardAmount = amount - creditsToApply
+
+    if (cardAmount <= 0) {
+      const shortUid = sess.user_id.slice(0, 6)
+      const orderId = `lookbook-vc-${shortUid}-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+      const newBalance = availableCredits - creditsToApply
+      await db.prepare(`UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`).bind(newBalance, sess.user_id).run()
+      await db.prepare(
+        `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id) VALUES (?, 'spend', ?, ?, 'video_course_unlock', ?)`
+      ).bind(sess.user_id, -creditsToApply, newBalance, orderId).run()
+      await db.prepare(
+        `INSERT INTO payment_logs (user_id, order_id, amount, credits, credits_applied, status, pg_provider, currency, product, ref_id, paid_at)
+         VALUES (?, ?, 0, 0, ?, 'paid', 'credits', 'KRW', 'video_course_unlock', 'main', datetime('now'))`
+      ).bind(sess.user_id, orderId, creditsToApply).run()
+      return c.json({ success: true, fullyCoveredByCredits: true, creditsApplied: creditsToApply, newBalance })
+    }
+
+    const existing = await db.prepare(
+      `SELECT order_id, amount, credits_applied FROM payment_logs
+       WHERE user_id = ? AND ref_id = 'main' AND product = 'video_course_unlock' AND status = 'pending'
+         AND created_at > datetime('now', '-5 minutes')
+       ORDER BY created_at DESC LIMIT 1`
+    ).bind(sess.user_id).first() as any
+
+    const base = {
+      success: true,
+      orderName: `${course.title} 수강신청`,
+      customerName: sess.name,
+      customerEmail: sess.email,
+      userId: sess.user_id,
+      pg,
+      clientKey: pg === 'toss' ? (c.env.TOSS_CLIENT_KEY || '') : '',
+      clientId: pg === 'nicepay' ? (c.env.NICEPAY_CLIENT_ID || '') : '',
+    }
+
+    if (existing?.order_id) {
+      return c.json({ ...base, amount: existing.amount, creditsApplied: existing.credits_applied, orderId: existing.order_id })
+    }
+
+    const shortUid = sess.user_id.slice(0, 6)
+    const orderId = `lookbook-vc-${shortUid}-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+    let newBalance = availableCredits
+    if (creditsToApply > 0) {
+      newBalance = availableCredits - creditsToApply
+      await db.prepare(`UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`).bind(newBalance, sess.user_id).run()
+      await db.prepare(
+        `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id) VALUES (?, 'spend', ?, ?, 'video_course_unlock_pending', ?)`
+      ).bind(sess.user_id, -creditsToApply, newBalance, orderId).run()
+    }
+
+    await db.prepare(
+      `INSERT INTO payment_logs (user_id, order_id, amount, credits, credits_applied, status, pg_provider, currency, product, ref_id)
+       VALUES (?, ?, ?, 0, ?, 'pending', ?, 'KRW', 'video_course_unlock', 'main')`
+    ).bind(sess.user_id, orderId, cardAmount, creditsToApply, pg).run()
+
+    return c.json({ ...base, amount: cardAmount, creditsApplied: creditsToApply, orderId })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// GET /api/video-course/stream — 구매자 전용 영상 스트리밍(Range 지원). <video src>는
+// 커스텀 헤더를 못 보내므로 토큰을 쿼리스트링으로도 받는다(기존 process-image와 동일 패턴).
+// Range 헤더를 그대로 R2 바인딩에 넘기면 R2가 직접 파싱해 부분 응답을 만들어준다.
+app.get('/api/video-course/stream', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const sessionToken = c.req.header('X-Session-Token') || c.req.query('token') || ''
+    if (!sessionToken) return c.text('Unauthorized', 401)
+    const sess = await db.prepare(
+      `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.text('Unauthorized', 401)
+
+    const purchased = await db.prepare(
+      `SELECT 1 FROM payment_logs WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'paid' LIMIT 1`
+    ).bind(sess.user_id).first()
+    if (!purchased) return c.text('Forbidden', 403)
+
+    const course = await db.prepare(`SELECT r2_key FROM video_course WHERE id = 'main'`).first() as any
+    if (!course?.r2_key) return c.text('Not found', 404)
+
+    const rangeHeader = c.req.header('Range')
+    const obj = await c.env.VIDEO_COURSES_R2.get(course.r2_key, rangeHeader ? { range: c.req.raw.headers } : undefined)
+    if (!obj) return c.text('Not found', 404)
+
+    const headers = new Headers()
+    obj.writeHttpMetadata(headers)
+    headers.set('accept-ranges', 'bytes')
+    headers.set('etag', obj.httpEtag)
+    headers.set('cache-control', 'private, max-age=0')
+
+    const range = (obj as any).range
+    if (range) {
+      const start = range.offset ?? 0
+      const len = range.length ?? ((obj.size as number) - start)
+      headers.set('content-range', `bytes ${start}-${start + len - 1}/${obj.size}`)
+      headers.set('content-length', String(len))
+      return new Response(obj.body, { status: 206, headers })
+    }
+    headers.set('content-length', String(obj.size))
+    return new Response(obj.body, { status: 200, headers })
+  } catch (err: any) {
+    return c.text('Error: ' + err.message, 500)
+  }
+})
+
 app.get('/gov-support/result/:id', (c) => {
   const projectId = c.req.param('id')
   // 2026-10-28: 이 페이지에 명시적 Cache-Control이 없어서(이 레포 대부분의 동적
@@ -10961,6 +11280,239 @@ app.get('/gov-support/result/:id', (c) => {
     rsLoad();
   </script>
   `, '', 'AI가 생성한 지원사업 사업계획서 초안 — EZlook 지원사업 도우미', c.env.GA4_MEASUREMENT_ID))
+})
+
+// GET /video-course — "작성팁 동영상강의" 소개/구매 페이지. govSupportTopNav를 그대로
+// 재사용한다(지원사업 도우미 페이지들과 같은 로그인 아바타/드롭다운이 필요할 뿐, 이 메뉴
+// 자체에 "작성팁 동영상강의" 링크도 이미 들어있다). 로그인 없이도 소개는 볼 수 있고,
+// 구매 버튼을 누를 때만 로그인을 요구한다(gov-support 잠금해제 결제와 같은 흐름).
+app.get('/video-course', (c) => {
+  return c.html(htmlShell('작성팁 동영상강의', `
+  <div class="toast-container" id="toastContainer"></div>
+
+  <style>
+    body { background: #F2F4F6; }
+    .vc-wrap { min-height: 100vh; padding: 0 0 100px; background: #F2F4F6; }
+    .vc-inner { max-width: 480px; margin: 0 auto; padding: 0 16px; }
+    .vc-header { display:flex; align-items:center; gap:12px; max-width:480px; margin:0 auto; padding:16px; }
+    .vc-back { width: 40px; height: 40px; border: none; background: #FFFFFF; border-radius: 50%; color: #333D4B; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; text-decoration: none; box-shadow: 0 2px 8px rgba(15,23,42,0.06); }
+    .vc-thumb { width:100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 16px; background: #E5E8EB; margin-bottom: 18px; }
+    .vc-title { font-size: 21px; font-weight: 800; color: #191F28; margin: 0 0 6px; }
+    .vc-subtitle { font-size: 14px; color: #4E5968; margin: 0 0 4px; }
+    .vc-duration { font-size: 12.5px; color: #8B95A1; margin: 0 0 18px; }
+    .vc-description { font-size: 14px; color: #333D4B; line-height: 1.7; white-space: pre-wrap; margin-bottom: 24px; }
+    .vc-paywall { position: fixed; left:0; right:0; bottom:0; background:#FFFFFF; border-top:1px solid #E5E8EB; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); z-index: 20; }
+    .vc-paywall-inner { max-width: 448px; margin: 0 auto; }
+    .vc-paywall-price-row { display:flex; align-items:baseline; gap:8px; margin-bottom: 10px; }
+    .vc-paywall-price { font-size: 20px; font-weight: 800; color: #191F28; }
+    .vc-paywall-credit-toggle { display:flex; align-items:center; gap:6px; font-size:12.5px; color:#4E5968; margin-bottom:10px; cursor:pointer; }
+    .vc-buy-btn { display:block; width:100%; padding:15px; background:#3182F6; color:#fff; border:none; border-radius:14px; font-size:16px; font-weight:700; cursor:pointer; }
+    .vc-buy-btn:disabled { background:#D1D6DB; cursor:not-allowed; }
+    .vc-watch-link { display:block; width:100%; text-align:center; padding:15px; background:#3182F6; color:#fff; border-radius:14px; font-size:16px; font-weight:700; text-decoration:none; }
+    .vc-pending { text-align:center; padding:80px 16px; color:#8B95A1; font-size:14px; }
+  </style>
+
+  <div class="vc-wrap">
+    ${govSupportTopNav(c, 480)}
+    <div class="vc-header">
+      <a href="/gov-support" class="vc-back">‹</a>
+      <h1 style="font-size:17px;font-weight:700;color:#191F28;margin:0;">작성팁 동영상강의</h1>
+    </div>
+
+    <div class="vc-inner">
+      <div id="vcPending" class="vc-pending">불러오는 중...</div>
+      <div id="vcContent" style="display:none;">
+        <img id="vcThumb" class="vc-thumb" style="display:none;" />
+        <h1 id="vcTitle" class="vc-title"></h1>
+        <p id="vcSubtitle" class="vc-subtitle"></p>
+        <p id="vcDuration" class="vc-duration"></p>
+        <div id="vcDescription" class="vc-description"></div>
+      </div>
+    </div>
+
+    <div id="vcPaywall" style="display:none;"></div>
+  </div>
+
+  <script>
+    var VC_COURSE = null;
+    var VC_ACCESS = null;
+
+    function vcEsc(s) {
+      return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function vcRecalcPrice() {
+      var price = (VC_ACCESS && VC_ACCESS.price) || (VC_COURSE ? VC_COURSE.priceRegular : 0) || 0;
+      var useCredits = document.getElementById('vcUseCredits');
+      var credits = (VC_ACCESS && VC_ACCESS.credits) || 0;
+      var applied = (useCredits && useCredits.checked) ? Math.min(credits, price) : 0;
+      var remaining = Math.max(0, price - applied);
+      var priceEl = document.getElementById('vcPaywallPrice');
+      if (priceEl) priceEl.textContent = remaining.toLocaleString() + '원' + (applied > 0 ? ' (크레딧 ' + applied.toLocaleString() + ' 적용)' : '');
+    }
+
+    function vcRenderPaywall() {
+      var el = document.getElementById('vcPaywall');
+      if (!VC_COURSE || !VC_COURSE.available) {
+        el.style.display = 'none';
+        return;
+      }
+      if (VC_ACCESS && VC_ACCESS.purchased) {
+        el.innerHTML = '<div class="vc-paywall-inner"><a href="/video-course/watch" class="vc-watch-link">강의 보기</a></div>';
+        el.style.display = 'block';
+        return;
+      }
+      var price = (VC_ACCESS && VC_ACCESS.price) || VC_COURSE.priceRegular;
+      var credits = (VC_ACCESS && VC_ACCESS.credits) || 0;
+      var creditsToggle = credits > 0
+        ? '<label class="vc-paywall-credit-toggle"><input type="checkbox" id="vcUseCredits" onchange="vcRecalcPrice()"/>보유 크레딧 ' + credits.toLocaleString() + '개 사용</label>'
+        : '';
+      el.innerHTML = '<div class="vc-paywall-inner">' +
+        '<div class="vc-paywall-price-row"><span>🔒</span><span class="vc-paywall-price" id="vcPaywallPrice">' + Number(price || 0).toLocaleString() + '원</span></div>' +
+        creditsToggle +
+        '<button type="button" class="vc-buy-btn" id="vcBuyBtn" onclick="vcStartUnlockPayment()">구매하기</button>' +
+        '</div>';
+      el.style.display = 'block';
+    }
+
+    async function vcStartUnlockPayment() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      if (!token) { openModal('loginModal'); return; }
+      var btn = document.getElementById('vcBuyBtn');
+      var useCreditsEl = document.getElementById('vcUseCredits');
+      var creditsToApply = (useCreditsEl && useCreditsEl.checked) ? ((VC_ACCESS && VC_ACCESS.credits) || 0) : 0;
+      try {
+        if (btn) { btn.disabled = true; btn.textContent = '처리 중...'; }
+        var res = await fetch('/api/video-course/unlock/prepare', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
+          body: JSON.stringify({ creditsToApply: creditsToApply }),
+        });
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '결제 준비 실패');
+        if (data.fullyCoveredByCredits) {
+          showToast('보유 크레딧으로 구매가 완료됐어요!', 'success');
+          location.href = '/video-course/watch';
+          return;
+        }
+        if (data.pg === 'nicepay') { await startNicepayPayment(data, btn); }
+        else { await startTossPayment(data, btn); }
+      } catch (e) {
+        if (btn) { btn.disabled = false; btn.textContent = '구매하기'; }
+        if (e && e.code !== 'USER_CANCEL') {
+          showToast('결제 준비 중 오류가 발생했어요: ' + ((e && e.message) || ''), 'error');
+        }
+      }
+    }
+
+    async function vcLoad() {
+      try {
+        var token = localStorage.getItem('lookbook_token') || '';
+        var res = await fetch('/api/video-course');
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '불러오기 실패');
+        VC_COURSE = data.course;
+
+        if (token) {
+          try {
+            var accRes = await fetch('/api/video-course/access', { headers: { 'X-Session-Token': token } });
+            var accData = await accRes.json();
+            if (accData.success) VC_ACCESS = accData;
+          } catch (e) { /* 미로그인/만료 — 구매 전 가격(일반가)만 보여줌 */ }
+        }
+
+        document.getElementById('vcTitle').textContent = VC_COURSE.title || '사업계획서 작성팁 동영상 강의';
+        document.getElementById('vcSubtitle').textContent = VC_COURSE.subtitle || '';
+        document.getElementById('vcDuration').textContent = VC_COURSE.durationNote || '';
+        document.getElementById('vcDescription').textContent = VC_COURSE.description || '';
+        if (VC_COURSE.thumbnailB64) {
+          var thumb = document.getElementById('vcThumb');
+          thumb.src = VC_COURSE.thumbnailB64;
+          thumb.style.display = 'block';
+        }
+        if (!VC_COURSE.available) {
+          document.getElementById('vcDuration').textContent = '준비 중입니다.';
+        }
+
+        document.getElementById('vcPending').style.display = 'none';
+        document.getElementById('vcContent').style.display = 'block';
+        vcRenderPaywall();
+
+        if (new URLSearchParams(location.search).get('paid') === '1') {
+          showToast('결제가 완료됐어요! 강의를 시청해보세요.', 'success');
+          history.replaceState(null, '', location.pathname);
+        }
+      } catch (e) {
+        console.error('vcLoad error:', e);
+        document.getElementById('vcPending').innerHTML = '불러오는 중 오류가 발생했어요.<br/><button type="button" onclick="location.reload()" style="margin-top:10px;padding:8px 16px;border:none;border-radius:10px;background:#3182F6;color:#fff;font-size:13px;cursor:pointer;">새로고침</button>';
+        showToast('불러오기 중 오류가 발생했어요.', 'error');
+      }
+    }
+
+    vcLoad();
+  </script>
+  `, '', '사업계획서 작성팁 동영상 강의 — 구매 후 기간 제한 없이 무제한 시청', c.env.GA4_MEASUREMENT_ID))
+})
+
+// GET /video-course/watch — 구매자 전용 강의 시청 페이지. 세션 토큰은 localStorage에만
+// 있어 서버에서 SSR 시점에 가드할 수 없으므로(쿠키 기반이 아님), gov-support/result
+// 페이지와 동일하게 클라이언트 JS가 로드 시점에 /api/video-course/access로 구매 여부를
+// 확인하고, 미구매/미로그인이면 /video-course로 돌려보낸다.
+app.get('/video-course/watch', (c) => {
+  return c.html(htmlShell('강의 시청', `
+  <div class="toast-container" id="toastContainer"></div>
+
+  <style>
+    body { background: #0B0B14; }
+    .vcw-wrap { min-height: 100vh; padding: 0 0 60px; }
+    .vcw-inner { max-width: 720px; margin: 0 auto; padding: 0 16px; }
+    .vcw-header { display:flex; align-items:center; gap:12px; max-width:720px; margin:0 auto; padding:16px; }
+    .vcw-back { width: 40px; height: 40px; border: none; background: rgba(255,255,255,0.1); border-radius: 50%; color: #fff; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; text-decoration: none; }
+    .vcw-title { font-size: 17px; font-weight: 700; color: #fff; margin: 16px 0 0; }
+    .vcw-pending { text-align:center; padding:120px 16px; color:#8B95A1; font-size:14px; }
+    video#vcwVideo { width:100%; border-radius:12px; background:#000; display:block; }
+  </style>
+
+  <div class="vcw-wrap">
+    <div class="vcw-header">
+      <a href="/video-course" class="vcw-back">‹</a>
+    </div>
+    <div class="vcw-inner">
+      <div id="vcwPending" class="vcw-pending">확인 중...</div>
+      <div id="vcwContent" style="display:none;">
+        <video id="vcwVideo" controls playsinline preload="metadata"></video>
+        <h1 id="vcwTitle" class="vcw-title"></h1>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function vcwLoad() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/video-course'; return; }
+      try {
+        var accRes = await fetch('/api/video-course/access', { headers: { 'X-Session-Token': token } });
+        var accData = await accRes.json();
+        if (!accData.success || !accData.purchased) {
+          showToast('구매 후 시청할 수 있어요.', 'error');
+          location.href = '/video-course';
+          return;
+        }
+        var courseRes = await fetch('/api/video-course');
+        var courseData = await courseRes.json();
+        document.getElementById('vcwTitle').textContent = (courseData.success && courseData.course && courseData.course.title) || '';
+        document.getElementById('vcwVideo').src = '/api/video-course/stream?token=' + encodeURIComponent(token);
+        document.getElementById('vcwPending').style.display = 'none';
+        document.getElementById('vcwContent').style.display = 'block';
+      } catch (e) {
+        console.error('vcwLoad error:', e);
+        showToast('불러오기 중 오류가 발생했어요.', 'error');
+      }
+    }
+
+    vcwLoad();
+  </script>
+  `, '', '구매한 작성팁 동영상 강의 시청', c.env.GA4_MEASUREMENT_ID))
 })
 
 // ────────────────────────────────────────────────────
@@ -12414,6 +12966,9 @@ async function settlePaymentLogPaid(db: D1Database, log: any, orderId: string): 
     }
     return
   }
+  // 2026-12-01: 동영상강의도 사업계획서 잠금해제와 같은 "별도 테이블 없이 payment_logs
+  // 존재 자체가 소유권" 패턴이다 — 업데이트할 게 없어 그냥 끝낸다.
+  if (log.product === 'video_course_unlock') return
   const userRow = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(log.user_id).first() as any
   const prevBal = userRow?.credits ?? 0
   const newBal = prevBal + Number(log.credits)
@@ -12427,8 +12982,11 @@ async function settlePaymentLogPaid(db: D1Database, log: any, orderId: string): 
 // 2026-12-01: 사업계획서 잠금해제 결제에 보유 크레딧을 일부 적용한 경우, 그 크레딧은
 // /unlock/prepare 시점에 이미 차감해뒀다 — 카드 결제가 끝내 승인 실패하거나(토스/
 // 나이스페이 승인 거부) 이후 취소(웹훅/관리자 수동)되면 그만큼 되돌려줘야 한다.
+// 2026-12-01: 이름은 gov_support_unlock 시절 그대로지만, 동영상강의 결제에도
+// 똑같이 "보유 크레딧 일부 적용 → 카드 결제 실패/취소 시 환불" 로직이 필요해져
+// 대상 product를 넓혔다(크레딧 환불 자체는 어떤 product든 동일한 처리).
 async function refundGovUnlockCreditsApplied(db: D1Database, log: any, orderId: string, reason: string): Promise<void> {
-  if (log.product !== 'gov_support_unlock' || !log.credits_applied) return
+  if (!['gov_support_unlock', 'video_course_unlock'].includes(log.product) || !log.credits_applied) return
   const userRow = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(log.user_id).first() as any
   const newBalance = (userRow?.credits ?? 0) + Number(log.credits_applied)
   await db.prepare(`UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`).bind(newBalance, log.user_id).run()
@@ -12445,6 +13003,12 @@ async function revertPaymentLogCanceled(db: D1Database, log: any, orderId: strin
     if (log.ref_id) {
       await db.prepare(`UPDATE gov_support_projects SET unlocked_at = NULL WHERE id = ? AND user_id = ?`).bind(log.ref_id, log.user_id).run()
     }
+    await refundGovUnlockCreditsApplied(db, log, orderId, reason + '_credits_refund')
+    return 0
+  }
+  if (log.product === 'video_course_unlock') {
+    // payment_logs.status가 'paid'에서 벗어나는 것 자체가 소유권 철회라 되돌릴
+    // 별도 상태가 없다 — 적용했던 크레딧만 환불한다.
     await refundGovUnlockCreditsApplied(db, log, orderId, reason + '_credits_refund')
     return 0
   }
@@ -12527,6 +13091,8 @@ app.get('/payment/toss/success', async (c) => {
 
     const redirectTo = (log.product === 'gov_support_unlock' && log.ref_id)
       ? `/gov-support/result/${log.ref_id}?paid=1`
+      : (log.product === 'video_course_unlock')
+      ? `/video-course/watch?paid=1`
       : `/payment/success?orderId=${encodeURIComponent(orderId)}`
     return c.redirect(redirectTo, 302)
   } catch (err: any) {
@@ -12708,6 +13274,8 @@ app.post('/payment/return', async (c) => {
 
     const redirectTo = (log.product === 'gov_support_unlock' && log.ref_id)
       ? `/gov-support/result/${log.ref_id}?paid=1`
+      : (log.product === 'video_course_unlock')
+      ? `/video-course/watch?paid=1`
       : `/payment/success?orderId=${encodeURIComponent(orderId)}`
     return c.redirect(redirectTo, 302)
   } catch (err: any) {
@@ -15531,6 +16099,7 @@ app.get('/about', (c) => {
             <a href="http://pf.kakao.com/_wFyCX/chat" target="_blank" onclick="gaEvent('kakao_channel_add_click', Object.assign({source:'user_menu'}, getStoredUtm())); document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:10px 14px;font-size:14px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">카톡 문의</a>
             <a href="/trend-weekly" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:10px 14px;font-size:14px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">주간 트렌드 분석</a>
             <a href="/gov-support" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:10px 14px;font-size:14px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">지원사업 도우미</a>
+            <a href="/video-course" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:10px 14px;font-size:14px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">작성팁 동영상강의</a>
             <a href="https://www.aifashion.co.kr/about" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:10px 14px;font-size:14px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">서비스소개</a>
             <div style="height:1px;background:#E5E8EB;margin:4px 0;"></div>
             <button onclick="handleLogout()" style="display:block;width:100%;text-align:left;padding:10px 14px;font-size:14px;color:#ef4444;background:none;border:none;cursor:pointer;border-radius:10px;" onmouseover="this.style.background='#ef444411'" onmouseout="this.style.background=''" data-i18n="nav-logout">로그아웃</button>
@@ -16210,6 +16779,12 @@ app.get('/dashboard', (c) => {
         <span class="db-menu-arrow">›</span>
       </a>
 
+      <!-- 작성팁 동영상강의 -->
+      <a href="/video-course" class="db-menu-item">
+        <span class="db-menu-label">작성팁 동영상강의</span>
+        <span class="db-menu-arrow">›</span>
+      </a>
+
       <!-- 서비스소개 -->
       <a href="https://www.aifashion.co.kr/about" class="db-menu-item">
         <span class="db-menu-label">서비스소개</span>
@@ -16264,6 +16839,7 @@ app.get('/dashboard', (c) => {
               <a href="http://pf.kakao.com/_wFyCX/chat" target="_blank" onclick="gaEvent('kakao_channel_add_click', Object.assign({source:'user_menu'}, getStoredUtm())); document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">카톡 문의</a>
               <a href="/trend-weekly" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">주간 트렌드 분석</a>
               <a href="/gov-support" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">지원사업 도우미</a>
+              <a href="/video-course" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">작성팁 동영상강의</a>
               <a href="https://www.aifashion.co.kr/about" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">서비스소개</a>
               <div style="height:1px;background:#E5E8EB;margin:4px 0;"></div>
               <button onclick="handleLogout()" style="display:block;width:100%;text-align:left;padding:9px 12px;font-size:13px;color:#ef4444;background:none;border:none;cursor:pointer;border-radius:10px;" onmouseover="this.style.background='#ef444411'" onmouseout="this.style.background=''" data-i18n="nav-logout">로그아웃</button>
@@ -17018,6 +17594,7 @@ const generatorPageHandler = (c: any, mode: 'model' | 'ghostcut' = 'model') => {
             <a href="http://pf.kakao.com/_wFyCX/chat" target="_blank" onclick="gaEvent('kakao_channel_add_click', Object.assign({source:'user_menu'}, getStoredUtm())); document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">카톡 문의</a>
             <a href="/trend-weekly" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">주간 트렌드 분석</a>
             <a href="/gov-support" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">지원사업 도우미</a>
+            <a href="/video-course" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">작성팁 동영상강의</a>
             <a href="https://www.aifashion.co.kr/about" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">서비스소개</a>
             <div style="height:1px;background:var(--gapp-border,#E5E8EB);margin:4px 0;"></div>
             <button onclick="handleLogout()" style="display:block;width:100%;text-align:left;padding:9px 12px;font-size:13px;color:#ef4444;background:none;border:none;cursor:pointer;border-radius:10px;" onmouseover="this.style.background='#ef444411'" onmouseout="this.style.background=''" data-i18n="nav-logout">로그아웃</button>
@@ -18066,6 +18643,7 @@ app.get('/my-production', (c) => {
             <a href="/dashboard#history" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#8B95A1;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">생성 내역</a>
             <a href="http://pf.kakao.com/_wFyCX/chat" target="_blank" onclick="gaEvent('kakao_channel_add_click', Object.assign({source:'user_menu'}, getStoredUtm())); document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#8B95A1;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">카톡 문의</a>
             <a href="/gov-support" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#8B95A1;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">지원사업 도우미</a>
+            <a href="/video-course" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#8B95A1;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">작성팁 동영상강의</a>
             <a href="https://www.aifashion.co.kr/about" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#8B95A1;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">서비스소개</a>
             <div style="height:1px;background:#E5E8EB;margin:4px 0;"></div>
             <button onclick="handleLogout()" style="display:block;width:100%;text-align:left;padding:9px 12px;font-size:13px;color:#ef4444;background:none;border:none;cursor:pointer;border-radius:10px;" onmouseover="this.style.background='#ef444411'" onmouseout="this.style.background=''">로그아웃</button>
@@ -21141,6 +21719,7 @@ app.get('/admin02', (c) => {
     <button class="tab-btn" onclick="switchTab('contentdigest')"><i class="fas fa-newspaper"></i> 콘텐츠 다이제스트</button>
     <button class="tab-btn" onclick="switchTab('errors')"><i class="fas fa-triangle-exclamation"></i> 에러 로그<span id="errorsBadge" class="tab-badge" style="display:none;"></span></button>
     <button class="tab-btn" onclick="switchTab('govsupport')"><i class="fas fa-file-contract"></i> 지원사업</button>
+    <button class="tab-btn" onclick="switchTab('videocourse')"><i class="fas fa-video"></i> 동영상 강의</button>
   </div>
 
   <!-- ▼ 탭: 프롬프트 -->
@@ -21741,6 +22320,71 @@ app.get('/admin02', (c) => {
     </div>
   </div>
 
+  <div class="tab-panel" id="tabVideoCourse">
+    <div class="admin-body">
+      <div class="page-title">🎬 작성팁 동영상강의 관리</div>
+      <div class="page-sub">지원사업 도우미 옆 "작성팁 동영상강의" 탭에 보여줄 소개/가격/영상 파일을 관리합니다. 강의는 1건뿐입니다.</div>
+
+      <div class="section-card">
+        <h3>소개 정보</h3>
+        <div class="form-group">
+          <label>제목</label>
+          <input type="text" id="vcAdminTitle" class="form-input" />
+        </div>
+        <div class="form-group">
+          <label>부제목</label>
+          <input type="text" id="vcAdminSubtitle" class="form-input" />
+        </div>
+        <div class="form-group">
+          <label>상세 설명(소개 페이지 본문)</label>
+          <textarea id="vcAdminDescription" class="form-input" style="min-height:140px;"></textarea>
+        </div>
+        <div class="form-group">
+          <label>분량/안내 문구(예: "총 8강 · 약 3시간")</label>
+          <input type="text" id="vcAdminDurationNote" class="form-input" />
+        </div>
+        <div class="form-group">
+          <label>썸네일 이미지</label>
+          <input type="file" id="vcAdminThumbInput" accept="image/*" onchange="vcAdminPickThumb(event)" />
+          <img id="vcAdminThumbPreview" style="display:none;max-width:240px;margin-top:10px;border-radius:10px;" />
+        </div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;">
+          <div class="form-group" style="flex:1;min-width:160px;">
+            <label>일반가(원)</label>
+            <input type="number" id="vcAdminPriceRegular" class="form-input" min="0" step="1000" />
+          </div>
+          <div class="form-group" style="flex:1;min-width:160px;">
+            <label>BFM회원가(원)</label>
+            <input type="number" id="vcAdminPriceBfm" class="form-input" min="0" step="1000" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>공개 상태</label>
+          <select id="vcAdminStatus" class="form-input" style="max-width:200px;">
+            <option value="draft">비공개(draft)</option>
+            <option value="published">공개(published)</option>
+          </select>
+          <div class="section-desc" style="margin-top:6px;">영상 파일 업로드가 완료되기 전까지는 공개해도 사용자에게 구매 버튼이 보이지 않습니다.</div>
+        </div>
+        <button type="button" class="btn-sm btn-primary-sm" onclick="vcAdminSave()">저장</button>
+        <span id="vcAdminSaveStatus" style="font-size:12.5px;color:#8b8ba0;margin-left:10px;"></span>
+      </div>
+
+      <div class="section-card">
+        <h3>강의 영상 파일</h3>
+        <div id="vcAdminFileInfo" class="section-desc" style="margin-bottom:10px;">불러오는 중...</div>
+        <input type="file" id="vcAdminVideoInput" accept="video/*" onchange="vcAdminPickVideo(event)" />
+        <div id="vcAdminUploadProgress" style="display:none;margin-top:14px;">
+          <div style="background:#1e1e36;border-radius:8px;height:10px;overflow:hidden;">
+            <div id="vcAdminUploadBar" style="background:#5B9DF7;height:100%;width:0%;transition:width .2s;"></div>
+          </div>
+          <div id="vcAdminUploadText" style="font-size:12.5px;color:#8b8ba0;margin-top:6px;"></div>
+        </div>
+        <div class="section-desc" style="margin-top:10px;">용량이 커서(최대 수 GB) 업로드 중 창을 닫거나 새로고침하면 처음부터 다시 올려야 합니다. 완료 전까지 탭을 유지해주세요.</div>
+      </div>
+    </div>
+  </div>
+
   <!-- 결과물 예시 생성/수정 모달 -->
   <div class="modal-overlay" id="gsExampleEditModal" style="z-index:5000;">
     <div class="modal-box" style="max-width:640px;max-height:85vh;overflow-y:auto;">
@@ -21817,7 +22461,7 @@ const PRESETS = {
 // ─── 탭 전환 ───
 function switchTab(name) {
   document.querySelectorAll('.tab-btn').forEach((b, i) => {
-    const names = ['prompt','models','bgs','home','users','bizleads','ghostcut','contentdigest','errors','govsupport']
+    const names = ['prompt','models','bgs','home','users','bizleads','ghostcut','contentdigest','errors','govsupport','videocourse']
     b.classList.toggle('active', names[i] === name)
   })
   document.getElementById('tabPrompt').classList.toggle('active', name === 'prompt')
@@ -21830,6 +22474,7 @@ function switchTab(name) {
   document.getElementById('tabContentDigest').classList.toggle('active', name === 'contentdigest')
   document.getElementById('tabErrors').classList.toggle('active', name === 'errors')
   document.getElementById('tabGovSupport').classList.toggle('active', name === 'govsupport')
+  document.getElementById('tabVideoCourse').classList.toggle('active', name === 'videocourse')
   if (name === 'models') loadCustomModels()
   if (name === 'bgs')    { loadCustomBgs(); loadBagBgs() }
   if (name === 'home')   { loadShowcaseImages(); loadFeatureBgs(); loadHowtoVideos(); loadGenLoadingVideos(); loadGcLoadingImages() }
@@ -21839,6 +22484,7 @@ function switchTab(name) {
   if (name === 'contentdigest') digestInit()
   if (name === 'errors') loadErrors()
   if (name === 'govsupport') { gsAdminInit(); loadGsProjects(); loadGsExamples() }
+  if (name === 'videocourse') vcAdminLoad()
 }
 
 // ─── 배경 관리 내부 서브탭(커스텀 배경 / 가방 배경) 전환 ───
@@ -21847,6 +22493,160 @@ function switchBgSubTab(name) {
   document.getElementById('bgSubTabBtn-bag').classList.toggle('active', name === 'bag')
   document.getElementById('bgSubTabPanel-custom').classList.toggle('active', name === 'custom')
   document.getElementById('bgSubTabPanel-bag').classList.toggle('active', name === 'bag')
+}
+
+// ══════════════════════════════════════════════
+// 작성팁 동영상강의 관리 (2026-12-01 사용자 지시)
+// ══════════════════════════════════════════════
+let vcAdminCourse = null
+
+async function vcAdminLoad() {
+  try {
+    const res = await fetch('/api/admin/video-course', { headers: { 'X-Admin-Password': adminPassword } })
+    const data = await res.json()
+    if (!data.success) return
+    vcAdminCourse = data.course || {}
+    document.getElementById('vcAdminTitle').value = vcAdminCourse.title || ''
+    document.getElementById('vcAdminSubtitle').value = vcAdminCourse.subtitle || ''
+    document.getElementById('vcAdminDescription').value = vcAdminCourse.description || ''
+    document.getElementById('vcAdminDurationNote').value = vcAdminCourse.duration_note || ''
+    document.getElementById('vcAdminPriceRegular').value = vcAdminCourse.price_regular || 0
+    document.getElementById('vcAdminPriceBfm').value = vcAdminCourse.price_bfm || 0
+    document.getElementById('vcAdminStatus').value = vcAdminCourse.status || 'draft'
+    if (vcAdminCourse.thumbnail_b64) {
+      const preview = document.getElementById('vcAdminThumbPreview')
+      preview.src = vcAdminCourse.thumbnail_b64
+      preview.style.display = 'block'
+    }
+    const fileInfo = document.getElementById('vcAdminFileInfo')
+    if (vcAdminCourse.r2_key) {
+      const mb = vcAdminCourse.file_size_bytes ? (vcAdminCourse.file_size_bytes / 1024 / 1024).toFixed(1) : '?'
+      fileInfo.textContent = '업로드됨 (' + mb + 'MB) — 새 파일을 선택하면 교체됩니다.'
+    } else {
+      fileInfo.textContent = '아직 업로드된 영상이 없습니다.'
+    }
+  } catch (e) {
+    console.error('vcAdminLoad error:', e)
+  }
+}
+
+function vcAdminPickThumb(evt) {
+  const file = evt.target.files[0]
+  if (!file) return
+  const reader = new FileReader()
+  reader.onload = () => {
+    const preview = document.getElementById('vcAdminThumbPreview')
+    preview.src = reader.result
+    preview.style.display = 'block'
+    vcAdminCourse = vcAdminCourse || {}
+    vcAdminCourse.thumbnail_b64 = reader.result
+  }
+  reader.readAsDataURL(file)
+}
+
+async function vcAdminSave() {
+  const statusEl = document.getElementById('vcAdminSaveStatus')
+  statusEl.textContent = '저장 중...'
+  try {
+    const body = {
+      title: document.getElementById('vcAdminTitle').value,
+      subtitle: document.getElementById('vcAdminSubtitle').value,
+      description: document.getElementById('vcAdminDescription').value,
+      duration_note: document.getElementById('vcAdminDurationNote').value,
+      price_regular: parseInt(document.getElementById('vcAdminPriceRegular').value, 10) || 0,
+      price_bfm: parseInt(document.getElementById('vcAdminPriceBfm').value, 10) || 0,
+      status: document.getElementById('vcAdminStatus').value,
+    }
+    if (vcAdminCourse && vcAdminCourse.thumbnail_b64) body.thumbnail_b64 = vcAdminCourse.thumbnail_b64
+    const res = await fetch('/api/admin/video-course', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPassword },
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    statusEl.textContent = data.success ? '저장 완료!' : ('저장 실패: ' + (data.message || ''))
+  } catch (e) {
+    statusEl.textContent = '저장 실패: ' + e.message
+  }
+}
+
+// ─── 영상 파일 청크 업로드(멀티파트, R2 파트 최소 크기 5MiB 이상 규격에 맞춰 8MB씩) ───
+const VC_UPLOAD_CHUNK_SIZE = 8 * 1024 * 1024
+
+async function vcAdminPickVideo(evt) {
+  const file = evt.target.files[0]
+  if (!file) return
+  if (!confirm('"' + file.name + '" (' + (file.size / 1024 / 1024).toFixed(0) + 'MB)을 업로드할까요? 완료 전까지 탭을 유지해야 합니다.')) {
+    evt.target.value = ''
+    return
+  }
+  const progressWrap = document.getElementById('vcAdminUploadProgress')
+  const bar = document.getElementById('vcAdminUploadBar')
+  const text = document.getElementById('vcAdminUploadText')
+  progressWrap.style.display = 'block'
+  bar.style.width = '0%'
+  text.textContent = '업로드 시작 중...'
+
+  let key = null, uploadId = null
+  try {
+    const initRes = await fetch('/api/admin/video-course/upload/init', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPassword },
+      body: JSON.stringify({ filename: file.name, contentType: file.type || 'video/mp4' }),
+    })
+    const initData = await initRes.json()
+    if (!initData.success) throw new Error(initData.message || '업로드 시작 실패')
+    key = initData.key
+    uploadId = initData.uploadId
+
+    const totalParts = Math.ceil(file.size / VC_UPLOAD_CHUNK_SIZE)
+    const parts = []
+    for (let i = 0; i < totalParts; i++) {
+      const start = i * VC_UPLOAD_CHUNK_SIZE
+      const end = Math.min(start + VC_UPLOAD_CHUNK_SIZE, file.size)
+      const chunk = file.slice(start, end)
+      const partNumber = i + 1
+      const qs = new URLSearchParams({ key, uploadId, partNumber: String(partNumber) })
+      const partRes = await fetch('/api/admin/video-course/upload/part?' + qs.toString(), {
+        method: 'PUT',
+        headers: { 'X-Admin-Password': adminPassword },
+        body: chunk,
+      })
+      const partData = await partRes.json()
+      if (!partData.success) throw new Error(partData.message || (partNumber + '번 조각 업로드 실패'))
+      parts.push({ partNumber: partData.partNumber, etag: partData.etag })
+
+      const pct = Math.round(((i + 1) / totalParts) * 100)
+      bar.style.width = pct + '%'
+      text.textContent = '업로드 중... ' + pct + '% (' + (i + 1) + '/' + totalParts + ')'
+    }
+
+    text.textContent = '업로드 마무리 중...'
+    const completeRes = await fetch('/api/admin/video-course/upload/complete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPassword },
+      body: JSON.stringify({ key, uploadId, parts }),
+    })
+    const completeData = await completeRes.json()
+    if (!completeData.success) throw new Error(completeData.message || '업로드 완료 처리 실패')
+
+    text.textContent = '업로드 완료!'
+    alert('영상 업로드가 완료됐어요!')
+    vcAdminLoad()
+  } catch (e) {
+    console.error('vcAdminPickVideo error:', e)
+    text.textContent = '업로드 실패: ' + e.message
+    alert('업로드 실패: ' + e.message)
+    if (key && uploadId) {
+      fetch('/api/admin/video-course/upload/abort', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPassword },
+        body: JSON.stringify({ key, uploadId }),
+      }).catch(() => {})
+    }
+  } finally {
+    evt.target.value = ''
+  }
 }
 
 // ══════════════════════════════════════════════
