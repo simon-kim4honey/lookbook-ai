@@ -23803,7 +23803,7 @@ async function gsGenerateExample() {
     setTimeout(function() { document.getElementById('gsExampleEditModal').classList.remove('open') }, 800)
   } catch (e) {
     statusEl.style.color = '#ef4444'
-    statusEl.textContent = '⚠️ 네트워크 오류'
+    statusEl.textContent = '⚠️ 네트워크 오류 — AI 생성에 시간이 오래 걸려 발생하는 일시적인 오류일 수 있습니다. JSON은 그대로 있으니 "생성 시작"을 다시 눌러보세요.'
     resetBtn()
   }
 }
