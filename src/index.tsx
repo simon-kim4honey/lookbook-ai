@@ -10045,7 +10045,7 @@ async function gsSaveGenerationProgress(db: D1Database, projectId: string, progr
 // 호출부의 응답이 안 나가는 게 정상이고, 그 요청이 곧 "한 단계만큼의 작업 시간"이 된다.
 async function gsAdvanceGeneration(
   c: any,
-  project: { id: string; program_id: string; program_name: string; answers: any }
+  project: { id: string; program_id: string; program_name: string; answers: any; isExample?: boolean }
 ): Promise<void> {
   const db: D1Database = c.env.LOOKBOOK_DB
   const row = await db.prepare(`SELECT generation_progress FROM gov_support_projects WHERE id = ?`).bind(project.id).first() as any
@@ -10191,15 +10191,24 @@ ${JSON.stringify(mainSections)}
       // 한 번에 fetch+parse하면서 "불러오는 중"에서 멈추는 사례가 확인됨 — 이미지는 별도
       // 컬럼(process_image_b64)에 저장하고, generatedContent.processImageUrl에는 전용
       // 엔드포인트 경로만 남겨 본문 JSON을 가볍게 유지한다.
+      // 2026-12-01: 이 아래 URL에 쓸 id는 project.id(실제 행 UUID)가 아니라 "결과
+      // 페이지가 실제로 요청받을 때 쓰는 id"여야 한다 — 예시(is_example=1) 프로젝트는
+      // /gov-support/result/example-{programId}라는 가상 id로 열람되고, 이미지
+      // 서빙 엔드포인트도 그 가상 id("example-" 접두사)일 때만 로그인 없이 서빙하는
+      // 분기를 탄다(process-image/visual-image). 여기서 project.id를 그대로 박아
+      // 넣으면 "example-"로 시작하지 않아 그 바이패스를 못 타고 401이 나서, 브라우저에
+      // 깨진 이미지로 보인다 — 실사용자 리포트(아틀라스엔 이미지가 다 생성돼있는데
+      // 결과 페이지에선 깨짐)로 확인됨.
+      const urlId = project.isExample ? `example-${project.program_id}` : project.id
       const visualImagesMap = { ...progress.partial.visualImagesMap, ...progress.partial.captionVisualImagesMap }
       const sections = (progress.partial.sections || []).map((s: any) => ({
         ...s,
         blocks: (s.blocks || []).map((b: any) => {
           if (b?.type === 'iconStats' && b.visualId && visualImagesMap[b.visualId]) {
-            return { type: 'visual', visualId: b.visualId, visualUrl: `/api/gov-support/projects/${project.id}/visual-image/${b.visualId}`, caption: GS_VISUAL_THEME_HINTS[b.visualId] || '', alt: GS_VISUAL_THEME_HINTS[b.visualId] || '' }
+            return { type: 'visual', visualId: b.visualId, visualUrl: `/api/gov-support/projects/${urlId}/visual-image/${b.visualId}`, caption: GS_VISUAL_THEME_HINTS[b.visualId] || '', alt: GS_VISUAL_THEME_HINTS[b.visualId] || '' }
           }
           if (b?.type === 'visual' && b.kind === 'placeholder' && b.visualId && visualImagesMap[b.visualId]) {
-            return { type: 'visual', visualId: b.visualId, visualUrl: `/api/gov-support/projects/${project.id}/visual-image/${b.visualId}`, caption: b.caption, alt: b.alt || b.caption }
+            return { type: 'visual', visualId: b.visualId, visualUrl: `/api/gov-support/projects/${urlId}/visual-image/${b.visualId}`, caption: b.caption, alt: b.alt || b.caption }
           }
           return b
         }),
@@ -10207,7 +10216,7 @@ ${JSON.stringify(mainSections)}
       const processImageResult = progress.partial.processImageResult || { url: null, error: null }
       const isDataUri = typeof processImageResult.url === 'string' && processImageResult.url.startsWith('data:')
       const processImageB64 = isDataUri ? processImageResult.url : null
-      const processImageUrlForContent = isDataUri ? `/api/gov-support/projects/${project.id}/process-image` : processImageResult.url
+      const processImageUrlForContent = isDataUri ? `/api/gov-support/projects/${urlId}/process-image` : processImageResult.url
       const generatedContent = {
         sections, finance: progress.partial.finance, competitorTable: progress.partial.competitorTable,
         processImageUrl: processImageUrlForContent, processImageError: processImageResult.error,
@@ -10354,7 +10363,7 @@ app.get('/api/admin/gov-support/examples', adminAuth, async (c) => {
     ).all()
     const generatingRows = ((results || []) as any[]).filter((r) => r.status === 'generating')
     for (const r of generatingRows) {
-      await gsAdvanceGeneration(c, { id: r.id, program_id: r.program_id, program_name: r.program_name, answers: JSON.parse(r.answers || '{}') })
+      await gsAdvanceGeneration(c, { id: r.id, program_id: r.program_id, program_name: r.program_name, answers: JSON.parse(r.answers || '{}'), isExample: true })
     }
 
     const freshResults = generatingRows.length
