@@ -117,6 +117,17 @@ function imageParagraph(dataUri: string | null | undefined, caption?: string | n
   return out
 }
 
+// 2026-12-01: AI가 headers 개수보다 셀이 많은 행을 돌려줄 때가 있다(실사용자 리포트 —
+// 결과 페이지에서 표 오른쪽에 칸 구분 없는 텍스트가 붙어나옴). docx 표도 행마다 열
+// 개수가 다르면 깨지므로, 넘치는 셀은 버리지 않고 마지막 칸에 이어 붙여 항상
+// headers 개수에 맞춘다(결과 페이지의 rsNormalizeRow와 동일한 규칙).
+function normalizeRow(row: string[], numCols: number): string[] {
+  if (row.length <= numCols) return row
+  const head = row.slice(0, numCols - 1)
+  const tail = row.slice(numCols - 1).join(' ')
+  return [...head, tail]
+}
+
 function simpleTable(headers: string[], rows: string[][]): Table {
   const headerRow = new TableRow({
     tableHeader: true,
@@ -125,8 +136,9 @@ function simpleTable(headers: string[], rows: string[][]): Table {
       children: [new Paragraph({ children: [new TextRun({ text: h, bold: true })] })],
     })),
   })
+  const numCols = headers.length || 1
   const bodyRows = rows.map((r) => new TableRow({
-    children: r.map((cell) => new TableCell({ children: [new Paragraph({ children: markedRuns(cell) })] })),
+    children: normalizeRow(r, numCols).map((cell) => new TableCell({ children: [new Paragraph({ children: markedRuns(cell) })] })),
   }))
   return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: [headerRow, ...bodyRows] })
 }
