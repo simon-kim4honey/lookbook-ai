@@ -10004,18 +10004,23 @@ app.get('/gov-support/result/:id', (c) => {
     .rs-chart-row-val { width: 72px; flex-shrink: 0; text-align: right; font-weight: 700; color: #191F28; font-size: 11.5px; }
     /* 2026-11-30: 결제 전 "A4 1페이지" 미리보기 — 서버가 이미 본문을 마스킹해서 보내므로
        (src/gov/preview.ts) 이 블러는 보안이 아니라 "뭔가 생성됐다"는 걸 보여주는 눈속임용.
-       rs-locked-zone을 일정 높이로 잘라 그 아래를 그라디언트로 덮고, 그 위에 결제 CTA를 띄운다. */
-    .rs-locked { filter: blur(4px); opacity: .55; user-select: none; }
-    .rs-locked-zone { position: relative; max-height: 460px; overflow: hidden; }
-    .rs-locked-zone::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 240px; background: linear-gradient(to bottom, rgba(255,255,255,0) 0%, #FFFFFF 78%); pointer-events: none; }
-    .rs-paywall { position: absolute; left: 0; right: 0; bottom: 14px; z-index: 2; text-align: center; padding: 0 24px; }
-    .rs-paywall-title { font-size: 15.5px; font-weight: 800; color: #191F28; margin: 0 0 6px; }
-    .rs-paywall-desc { font-size: 12.5px; color: #4E5968; margin: 0 0 14px; line-height: 1.6; }
-    .rs-paywall-price-row { display: flex; align-items: baseline; justify-content: center; gap: 8px; margin: 0 0 14px; }
-    .rs-paywall-price { font-size: 21px; font-weight: 800; color: #3182F6; }
-    .rs-paywall-price-orig { font-size: 13px; color: #8B95A1; text-decoration: line-through; }
-    .rs-paywall-btn { display: inline-block; font-size: 15px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 13px 30px; cursor: pointer; }
+       2026-12-01: 처음엔 잠금구간을 일정 높이로 잘라 그 아래를 그라디언트+CTA로 덮는
+       방식이었는데, 구간 안에 (잠기기 전까지의) 안 가려진 실제 텍스트가 섞여 있다 보니
+       CTA 문구가 그 텍스트 위에 그대로 겹쳐 보여 둘 다 못 읽는 문제가 있었다(실사용자
+       리포트) — 또 "얼마나 생성됐는지" 느낄 수 있게 끝까지 스크롤은 가능해야 한다는
+       요청도 있었다. 그래서 잠금구간은 높이 제한 없이 끝까지 스크롤되게 두고(블러만
+       적용), 결제 CTA는 본문과 절대 안 겹치도록 화면 하단에 고정된 별도의 바로 뺐다. */
+    .rs-locked { filter: blur(6px); opacity: .5; user-select: none; }
+    .rs-locked-zone { position: relative; padding-bottom: 110px; }
+    .rs-paywall { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: #FFFFFF; box-shadow: 0 -6px 20px rgba(15,23,42,0.12); padding: 12px 20px; display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }
+    .rs-paywall-info { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .rs-paywall-lock { font-size: 14px; }
+    .rs-paywall-price { font-size: 18px; font-weight: 800; color: #3182F6; }
+    .rs-paywall-price-orig { font-size: 12px; color: #8B95A1; text-decoration: line-through; }
+    .rs-paywall-desc { font-size: 12.5px; color: #4E5968; }
+    .rs-paywall-btn { font-size: 14px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 11px 22px; cursor: pointer; white-space: nowrap; }
     .rs-paywall-btn:disabled { opacity: .6; cursor: default; }
+    @media (max-width: 500px) { .rs-paywall { flex-direction: column; gap: 10px; } }
     @media print {
       body { background: #fff; }
       .rs-header, .rs-notice, .gs-topnav, .rs-paywall { display: none !important; }
@@ -10266,14 +10271,17 @@ app.get('/gov-support/result/:id', (c) => {
       return '<div class="rs-section">' + headHtml + blocksHtml + '</div>';
     }
 
+    // 화면 하단에 고정된 별도 바 — 본문(블러 처리된 구간 포함)과 절대 겹치지 않도록
+    // position:fixed로 뷰포트 바닥에 붙인다. 본문은 끝까지 그냥 스크롤되게 둬서
+    // "꽤 많은 분량이 생성됐다"는 느낌은 주되, 블러 때문에 세부 내용은 읽을 수 없다.
     function rsPaywallHtml(data) {
       var price = data.unlockPrice || { amount: 0, isPromo: false };
       return '<div class="rs-paywall">' +
-        '<div class="rs-paywall-title">🔒 여기까지는 미리보기예요</div>' +
-        '<div class="rs-paywall-desc">결제하면 전체 내용을 바로 확인하고,<br/>워드(.docx) 파일로 다운로드할 수 있어요.</div>' +
-        '<div class="rs-paywall-price-row">' +
+        '<div class="rs-paywall-info">' +
+          '<span class="rs-paywall-lock">🔒</span>' +
           (price.isPromo ? '<span class="rs-paywall-price-orig">118,000원</span>' : '') +
           '<span class="rs-paywall-price">' + Number(price.amount || 0).toLocaleString() + '원</span>' +
+          '<span class="rs-paywall-desc">결제하면 전체 보기 + 워드(.docx) 다운로드</span>' +
         '</div>' +
         '<button type="button" class="rs-paywall-btn" id="rsUnlockBtn" onclick="rsStartUnlockPayment()">결제하고 전체 보기</button>' +
         '</div>';
