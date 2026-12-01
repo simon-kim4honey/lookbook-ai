@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { Packer } from 'docx'
 import { buildGovSupportDocx, plainText } from './docxExport.ts'
 
 test('plainText — [[AI]]/[[AI:url]] 토큰을 제거한다', () => {
@@ -49,4 +50,34 @@ test('buildGovSupportDocx — 모든 블록 타입을 예외 없이 Document로 
     images: { process: null, visual: {} },
   })
   assert.ok(doc)
+})
+
+test('buildGovSupportDocx — table/timeline 행이 headers보다 셀이 많아도 깨지지 않는다', async () => {
+  const content = {
+    sections: [
+      {
+        sectionId: 'market',
+        headline: '4. 시장',
+        blocks: [
+          {
+            type: 'table', label: '(4) 국내 시장', headers: ['구분', '내용'],
+            rows: [['시장 규모', '국내 시장은 8조원 규모다.', '오버핏 캐주얼 수요가 꾸준하다.']],
+          },
+          {
+            type: 'timeline', title: '일정', columns: ['구분', '기간'],
+            rows: [['1단계', '1~3개월', '추가 설명', '또 추가 설명']],
+          },
+        ],
+      },
+    ],
+  }
+  const doc = buildGovSupportDocx({
+    programName: '수출바우처',
+    generatedAt: '2026-12-01',
+    content,
+    images: { process: null, visual: {} },
+  })
+  // docx 직렬화까지 예외 없이 끝나야(= 표의 행마다 열 개수가 실제로 일치해야) 통과한다.
+  const buf = await Packer.toBuffer(doc)
+  assert.ok(buf.length > 0)
 })
