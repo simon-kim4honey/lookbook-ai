@@ -5943,6 +5943,11 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
       wzShowStep(wzCurrentStep + 1);
     }
 
+    // 2026-12-01: AI 섹션+이미지 생성이 Cloudflare 엣지의 고정 응답 대기시간(약 100초)을
+    // 넘기면 서버가 다 끝내기도 전에 524 Origin Time-out으로 연결이 끊겨 "네트워크
+    // 오류"로 보이는 문제가 실사용자 리포트+Cloudflare 실시간 로그로 확인됐다 —
+    // 이제 생성 요청은 접수만 하고(서버가 백그라운드로 계속 진행), 완료될 때까지
+    // 상태를 주기적으로 물어본다(wzPollGenerationStatus).
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
@@ -5957,11 +5962,35 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
           document.getElementById('wzDoneBoxIdle').style.display = 'block';
           return;
         }
-        location.href = '/gov-support/result/' + WZ_PROJECT_ID;
+        wzPollGenerationStatus(0);
       } catch (e) {
         showToast('네트워크 오류가 발생했어요. 잠시 후 생성 버튼을 다시 눌러주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
+      }
+    }
+
+    async function wzPollGenerationStatus(pollCount) {
+      if (pollCount > 100) {
+        showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
+        document.getElementById('wzDoneBoxLoading').style.display = 'none';
+        document.getElementById('wzDoneBoxIdle').style.display = 'block';
+        return;
+      }
+      try {
+        var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
+        var data = await res.json();
+        if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
+        if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.status === 'failed') {
+          showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
+          document.getElementById('wzDoneBoxLoading').style.display = 'none';
+          document.getElementById('wzDoneBoxIdle').style.display = 'block';
+          return;
+        }
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
+      } catch (e) {
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
       }
     }
 
@@ -6850,6 +6879,11 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
       wzShowStep(wzCurrentStep + 1);
     }
 
+    // 2026-12-01: AI 섹션+이미지 생성이 Cloudflare 엣지의 고정 응답 대기시간(약 100초)을
+    // 넘기면 서버가 다 끝내기도 전에 524 Origin Time-out으로 연결이 끊겨 "네트워크
+    // 오류"로 보이는 문제가 실사용자 리포트+Cloudflare 실시간 로그로 확인됐다 —
+    // 이제 생성 요청은 접수만 하고(서버가 백그라운드로 계속 진행), 완료될 때까지
+    // 상태를 주기적으로 물어본다(wzPollGenerationStatus).
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
@@ -6864,11 +6898,35 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
           document.getElementById('wzDoneBoxIdle').style.display = 'block';
           return;
         }
-        location.href = '/gov-support/result/' + WZ_PROJECT_ID;
+        wzPollGenerationStatus(0);
       } catch (e) {
         showToast('네트워크 오류가 발생했어요. 잠시 후 생성 버튼을 다시 눌러주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
+      }
+    }
+
+    async function wzPollGenerationStatus(pollCount) {
+      if (pollCount > 100) {
+        showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
+        document.getElementById('wzDoneBoxLoading').style.display = 'none';
+        document.getElementById('wzDoneBoxIdle').style.display = 'block';
+        return;
+      }
+      try {
+        var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
+        var data = await res.json();
+        if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
+        if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.status === 'failed') {
+          showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
+          document.getElementById('wzDoneBoxLoading').style.display = 'none';
+          document.getElementById('wzDoneBoxIdle').style.display = 'block';
+          return;
+        }
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
+      } catch (e) {
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
       }
     }
 
@@ -7667,6 +7725,11 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
       wzShowStep(wzCurrentStep + 1);
     }
 
+    // 2026-12-01: AI 섹션+이미지 생성이 Cloudflare 엣지의 고정 응답 대기시간(약 100초)을
+    // 넘기면 서버가 다 끝내기도 전에 524 Origin Time-out으로 연결이 끊겨 "네트워크
+    // 오류"로 보이는 문제가 실사용자 리포트+Cloudflare 실시간 로그로 확인됐다 —
+    // 이제 생성 요청은 접수만 하고(서버가 백그라운드로 계속 진행), 완료될 때까지
+    // 상태를 주기적으로 물어본다(wzPollGenerationStatus).
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
@@ -7681,11 +7744,35 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
           document.getElementById('wzDoneBoxIdle').style.display = 'block';
           return;
         }
-        location.href = '/gov-support/result/' + WZ_PROJECT_ID;
+        wzPollGenerationStatus(0);
       } catch (e) {
         showToast('네트워크 오류가 발생했어요. 잠시 후 생성 버튼을 다시 눌러주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
+      }
+    }
+
+    async function wzPollGenerationStatus(pollCount) {
+      if (pollCount > 100) {
+        showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
+        document.getElementById('wzDoneBoxLoading').style.display = 'none';
+        document.getElementById('wzDoneBoxIdle').style.display = 'block';
+        return;
+      }
+      try {
+        var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
+        var data = await res.json();
+        if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
+        if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.status === 'failed') {
+          showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
+          document.getElementById('wzDoneBoxLoading').style.display = 'none';
+          document.getElementById('wzDoneBoxIdle').style.display = 'block';
+          return;
+        }
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
+      } catch (e) {
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
       }
     }
 
@@ -8529,6 +8616,11 @@ app.get('/gov-support/wizard/:id', async (c) => {
       wzShowStep(wzCurrentStep + 1);
     }
 
+    // 2026-12-01: AI 섹션+이미지 생성이 Cloudflare 엣지의 고정 응답 대기시간(약 100초)을
+    // 넘기면 서버가 다 끝내기도 전에 524 Origin Time-out으로 연결이 끊겨 "네트워크
+    // 오류"로 보이는 문제가 실사용자 리포트+Cloudflare 실시간 로그로 확인됐다 —
+    // 이제 생성 요청은 접수만 하고(서버가 백그라운드로 계속 진행), 완료될 때까지
+    // 상태를 주기적으로 물어본다(wzPollGenerationStatus).
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
@@ -8543,11 +8635,35 @@ app.get('/gov-support/wizard/:id', async (c) => {
           document.getElementById('wzDoneBoxIdle').style.display = 'block';
           return;
         }
-        location.href = '/gov-support/result/' + WZ_PROJECT_ID;
+        wzPollGenerationStatus(0);
       } catch (e) {
         showToast('네트워크 오류가 발생했어요. 잠시 후 생성 버튼을 다시 눌러주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
+      }
+    }
+
+    async function wzPollGenerationStatus(pollCount) {
+      if (pollCount > 100) {
+        showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
+        document.getElementById('wzDoneBoxLoading').style.display = 'none';
+        document.getElementById('wzDoneBoxIdle').style.display = 'block';
+        return;
+      }
+      try {
+        var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
+        var data = await res.json();
+        if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
+        if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.status === 'failed') {
+          showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
+          document.getElementById('wzDoneBoxLoading').style.display = 'none';
+          document.getElementById('wzDoneBoxIdle').style.display = 'block';
+          return;
+        }
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
+      } catch (e) {
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
       }
     }
 
@@ -10021,10 +10137,21 @@ async function runGovSupportGeneration(
 
     return { success: true }
   } catch (err: any) {
+    // 2026-12-01: 이 함수는 이제 호출부가 await 없이 백그라운드(waitUntil)로 돌리므로,
+    // 실패해도 호출부에 바로 알릴 방법이 없다 — 상태를 'failed'로 직접 남겨서
+    // 폴링하는 클라이언트가 실패를 감지할 수 있게 한다.
+    await db.prepare(
+      `UPDATE gov_support_projects SET status = 'failed', generation_error = ?, updated_at = datetime('now') WHERE id = ?`
+    ).bind(err.message || '알 수 없는 오류', project.id).run()
     return { success: false, message: err.message }
   }
 }
 
+// 2026-12-01 사용자 지시 — AI 섹션 생성 + 이미지 생성이 Cloudflare 엣지의 고정
+// 응답 대기시간(약 100초)을 넘겨 524 Origin Time-out으로 끊기는 문제가 실사용자
+// 리포트(+Cloudflare 실시간 로그로 직접 확인)로 드러났다 — 응답을 기다리지 않고
+// 바로 접수한 뒤 c.executionCtx.waitUntil()로 백그라운드에서 계속 돌리고, 클라이언트는
+// GET .../generation-status를 주기적으로 조회해 완료/실패를 알아낸다.
 app.post('/api/gov-support/projects/:id/generate', async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
@@ -10042,11 +10169,39 @@ app.post('/api/gov-support/projects/:id/generate', async (c) => {
       return c.json({ success: false, message: '이 사업은 초안 생성을 아직 지원하지 않습니다.' }, 400)
     }
 
-    const result = await runGovSupportGeneration(c, {
+    await db.prepare(
+      `UPDATE gov_support_projects SET status = 'generating', generation_error = NULL, updated_at = datetime('now') WHERE id = ?`
+    ).bind(project.id).run()
+
+    c.executionCtx.waitUntil(runGovSupportGeneration(c, {
       id: project.id, program_id: project.program_id, program_name: project.program_name,
       answers: JSON.parse(project.answers || '{}'),
-    })
-    return c.json(result, result.success ? 200 : 500)
+    }))
+
+    return c.json({ success: true, status: 'generating' })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// GET /api/gov-support/projects/:id/generation-status — 위 생성 요청이 백그라운드에서
+// 어디까지 진행됐는지 클라이언트가 주기적으로 묻는 전용 엔드포인트(가볍게 status만 조회).
+app.get('/api/gov-support/projects/:id/generation-status', async (c) => {
+  c.header('Cache-Control', 'no-store')
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    const sess = await db.prepare(
+      `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+
+    const project = await db.prepare(
+      `SELECT status, generation_error FROM gov_support_projects WHERE id = ? AND user_id = ?`
+    ).bind(c.req.param('id'), sess.user_id).first() as any
+    if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
+
+    return c.json({ success: true, status: project.status, message: project.generation_error || null })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
@@ -10073,22 +10228,26 @@ app.post('/api/admin/gov-support/examples/:programId/generate', adminAuth, async
       `SELECT id FROM gov_support_projects WHERE program_id = ? AND is_example = 1`
     ).bind(programId).first() as any
 
+    // 2026-12-01: 실제 사용자 생성과 동일한 이유로 — 응답을 기다리지 않고 바로
+    // 접수한 뒤 백그라운드(waitUntil)에서 계속 돌린다. 어드민 화면은
+    // GET /api/admin/gov-support/examples를 주기적으로 다시 불러 status를 확인한다.
     let projectId: string
     if (existing?.id) {
       projectId = existing.id
       await db.prepare(
-        `UPDATE gov_support_projects SET answers = ?, updated_at = datetime('now') WHERE id = ?`
+        `UPDATE gov_support_projects SET answers = ?, status = 'generating', generation_error = NULL, updated_at = datetime('now') WHERE id = ?`
       ).bind(JSON.stringify(answers), projectId).run()
     } else {
       projectId = crypto.randomUUID()
       await db.prepare(
         `INSERT INTO gov_support_projects (id, user_id, program_id, program_name, answers, status, is_example)
-         VALUES (?, 'system-gov-examples', ?, ?, ?, 'draft', 1)`
+         VALUES (?, 'system-gov-examples', ?, ?, ?, 'generating', 1)`
       ).bind(projectId, programId, programMeta.name, JSON.stringify(answers)).run()
     }
 
-    const result = await runGovSupportGeneration(c, { id: projectId, program_id: programId, program_name: programMeta.name, answers })
-    return c.json({ ...result, projectId }, result.success ? 200 : 500)
+    c.executionCtx.waitUntil(runGovSupportGeneration(c, { id: projectId, program_id: programId, program_name: programMeta.name, answers }))
+
+    return c.json({ success: true, status: 'generating', projectId })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
@@ -10099,7 +10258,7 @@ app.get('/api/admin/gov-support/examples', adminAuth, async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
     const { results } = await db.prepare(
-      `SELECT program_id, id, status, generated_at, updated_at, answers FROM gov_support_projects WHERE is_example = 1`
+      `SELECT program_id, id, status, generation_error, generated_at, updated_at, answers FROM gov_support_projects WHERE is_example = 1`
     ).all()
     const byProgram: Record<string, any> = {}
     for (const r of (results || []) as any[]) byProgram[r.program_id] = r
@@ -10107,7 +10266,7 @@ app.get('/api/admin/gov-support/examples', adminAuth, async (c) => {
       const row = byProgram[p.id]
       return {
         programId: p.id, programName: p.name,
-        exists: !!row, status: row?.status || null,
+        exists: !!row, status: row?.status || null, generationError: row?.generation_error || null,
         generatedAt: row?.generated_at || null, updatedAt: row?.updated_at || null,
         answers: row ? JSON.parse(row.answers || '{}') : null,
       }
@@ -21399,12 +21558,12 @@ app.get('/admin02', (c) => {
     <div class="modal-box" style="max-width:640px;max-height:85vh;overflow-y:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
         <h3 style="margin:0;font-size:17px;" id="gsExampleEditTitle">결과물 예시 생성</h3>
-        <button onclick="closeModal('gsExampleEditModal')" style="background:none;border:none;color:#8b8ba0;font-size:27px;cursor:pointer;">×</button>
+        <button onclick="gsExampleStopPolling();closeModal('gsExampleEditModal')" style="background:none;border:none;color:#8b8ba0;font-size:27px;cursor:pointer;">×</button>
       </div>
       <div class="section-desc" style="margin-bottom:10px;">이 지원사업 위저드의 답변 필드명(mainProduct, category, priceRange 등)을 키로 하는 JSON 객체를 작성하세요. 비워둔 필드는 AI가 합리적으로 추정해서 채웁니다.</div>
       <textarea id="gsExampleAnswersInput" class="form-input" style="width:100%;min-height:280px;font-family:monospace;font-size:12.5px;" placeholder='{"companyName": "...", "mainProduct": "...", "category": "의류(여성)", ...}'></textarea>
       <div style="display:flex;gap:10px;margin-top:14px;justify-content:flex-end;">
-        <button type="button" class="btn-sm" onclick="closeModal('gsExampleEditModal')">취소</button>
+        <button type="button" class="btn-sm" onclick="gsExampleStopPolling();closeModal('gsExampleEditModal')">취소</button>
         <button type="button" class="btn-sm btn-primary-sm" id="gsExampleGenerateBtn" onclick="gsGenerateExample()">생성 시작</button>
       </div>
       <div id="gsExampleGenerateStatus" style="font-size:12.5px;color:#8b8ba0;margin-top:10px;"></div>
@@ -23755,8 +23914,12 @@ function renderGsExamplesTable(examples) {
   tbody.innerHTML = examples.map(function(e) {
     var statusBadge = e.status === 'generated'
       ? '<span style="font-size:11px;background:#22c55e22;color:#22c55e;padding:2px 8px;border-radius:10px;border:1px solid #22c55e44;">생성됨</span>'
+      : e.status === 'generating'
+      ? '<span style="font-size:11px;background:#3182f622;color:#3182f6;padding:2px 8px;border-radius:10px;border:1px solid #3182f644;">생성 중...</span>'
+      : e.status === 'failed'
+      ? '<span title="' + escHtml(e.generationError || '') + '" style="font-size:11px;background:#ef444422;color:#ef4444;padding:2px 8px;border-radius:10px;border:1px solid #ef444444;">실패</span>'
       : (e.exists
-        ? '<span style="font-size:11px;background:#f59e0b22;color:#f59e0b;padding:2px 8px;border-radius:10px;border:1px solid #f59e0b44;">생성 중/실패</span>'
+        ? '<span style="font-size:11px;background:#f59e0b22;color:#f59e0b;padding:2px 8px;border-radius:10px;border:1px solid #f59e0b44;">알 수 없음</span>'
         : '<span style="font-size:11px;background:#3a3a60;color:#8b8ba0;padding:2px 8px;border-radius:10px;">없음</span>')
     var viewLink = e.status === 'generated'
       ? '<a href="/gov-support/result/example-' + e.programId + '" target="_blank" class="btn-sm" style="font-size:12px;padding:4px 10px;text-decoration:none;display:inline-block;">보기</a>'
@@ -23785,6 +23948,17 @@ function gsOpenExampleEdit(programId) {
   document.getElementById('gsExampleEditModal').classList.add('open')
 }
 
+// 2026-12-01: 생성 요청은 바로 접수만 되고(서버가 waitUntil로 백그라운드에서 계속
+// 진행), 이 POST 응답은 "접수됐다"는 뜻일 뿐이다 — AI 섹션+이미지 생성이 100초를
+// 넘기면 Cloudflare 엣지가 응답을 기다리다 524로 연결을 끊어버려서(실시간 로그로
+// 직접 확인) 예전엔 "네트워크 오류"로 보였다. 이제 접수만 하고, 완료될 때까지
+// GET /api/admin/gov-support/examples를 주기적으로 다시 불러 상태를 확인한다.
+let gsExamplePollTimer = null
+
+function gsExampleStopPolling() {
+  if (gsExamplePollTimer) { clearTimeout(gsExamplePollTimer); gsExamplePollTimer = null }
+}
+
 async function gsGenerateExample() {
   const btn = document.getElementById('gsExampleGenerateBtn')
   const programId = btn.dataset.programId
@@ -23797,6 +23971,7 @@ async function gsGenerateExample() {
     statusEl.style.color = '#ef4444'
     return
   }
+  gsExampleStopPolling()
   // 2026-12-01: 버튼 자체에 :disabled 스타일이 없어서 클릭해도 눌린 티가 안 난다는
   // 리포트 — 텍스트/배경을 직접 바꿔 "지금 진행 중"임을 눈에 보이게 한다.
   var btnOriginalText = btn.textContent
@@ -23805,7 +23980,7 @@ async function gsGenerateExample() {
   btn.style.opacity = '0.6'
   btn.style.cursor = 'default'
   statusEl.style.color = '#8b8ba0'
-  statusEl.textContent = '⏳ 생성 중... (AI 섹션 작성 + 이미지 생성까지 수십 초~1분 이상 걸릴 수 있습니다)'
+  statusEl.textContent = '⏳ 접수됨 — AI 섹션 작성 + 이미지 생성까지 수십 초~1분 이상 걸릴 수 있습니다. 창을 닫지 않고 기다려도 되고, 나중에 이 탭을 다시 열어 상태만 확인해도 됩니다.'
   function resetBtn() {
     btn.disabled = false
     btn.textContent = btnOriginalText
@@ -23818,15 +23993,43 @@ async function gsGenerateExample() {
       body: JSON.stringify({ answers: answers }),
     })
     if (!data.success) { statusEl.style.color = '#ef4444'; statusEl.textContent = '⚠️ 생성 실패: ' + (data.message || ''); resetBtn(); return }
-    statusEl.style.color = '#22c55e'
-    statusEl.textContent = '✅ 생성 완료!'
-    resetBtn()
-    await loadGsExamples()
-    setTimeout(function() { document.getElementById('gsExampleEditModal').classList.remove('open') }, 800)
+    gsExamplePollGenerateStatus(programId, btn, statusEl, resetBtn, 0)
   } catch (e) {
     statusEl.style.color = '#ef4444'
-    statusEl.textContent = '⚠️ 네트워크 오류 — AI 생성에 시간이 오래 걸려 발생하는 일시적인 오류일 수 있습니다. JSON은 그대로 있으니 "생성 시작"을 다시 눌러보세요.'
+    statusEl.textContent = '⚠️ 네트워크 오류 — 접수 자체가 안 된 것 같습니다. "생성 시작"을 다시 눌러보세요.'
     resetBtn()
+  }
+}
+
+async function gsExamplePollGenerateStatus(programId, btn, statusEl, resetBtn, pollCount) {
+  if (pollCount > 100) {
+    statusEl.style.color = '#f59e0b'
+    statusEl.textContent = '⚠️ 생성이 평소보다 오래 걸리고 있습니다. 창을 닫고 잠시 후 이 탭을 다시 열어 상태를 확인해주세요.'
+    resetBtn()
+    return
+  }
+  try {
+    const data = await gsAdminApi('/examples')
+    if (!data.success) { gsExamplePollTimer = setTimeout(function() { gsExamplePollGenerateStatus(programId, btn, statusEl, resetBtn, pollCount + 1) }, 3000); return }
+    const example = (data.examples || []).find(function(e) { return e.programId === programId })
+    if (example && example.status === 'generated') {
+      statusEl.style.color = '#22c55e'
+      statusEl.textContent = '✅ 생성 완료!'
+      resetBtn()
+      await loadGsExamples()
+      setTimeout(function() { document.getElementById('gsExampleEditModal').classList.remove('open') }, 800)
+      return
+    }
+    if (example && example.status === 'failed') {
+      statusEl.style.color = '#ef4444'
+      statusEl.textContent = '⚠️ 생성 실패: ' + (example.generationError || '알 수 없는 오류')
+      resetBtn()
+      await loadGsExamples()
+      return
+    }
+    gsExamplePollTimer = setTimeout(function() { gsExamplePollGenerateStatus(programId, btn, statusEl, resetBtn, pollCount + 1) }, 3000)
+  } catch (e) {
+    gsExamplePollTimer = setTimeout(function() { gsExamplePollGenerateStatus(programId, btn, statusEl, resetBtn, pollCount + 1) }, 3000)
   }
 }
 
