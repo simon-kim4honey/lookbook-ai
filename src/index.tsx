@@ -23775,24 +23775,37 @@ async function gsGenerateExample() {
     statusEl.style.color = '#ef4444'
     return
   }
+  // 2026-12-01: 버튼 자체에 :disabled 스타일이 없어서 클릭해도 눌린 티가 안 난다는
+  // 리포트 — 텍스트/배경을 직접 바꿔 "지금 진행 중"임을 눈에 보이게 한다.
+  var btnOriginalText = btn.textContent
   btn.disabled = true
+  btn.textContent = '생성 중...'
+  btn.style.opacity = '0.6'
+  btn.style.cursor = 'default'
   statusEl.style.color = '#8b8ba0'
-  statusEl.textContent = '생성 중... (AI 섹션 작성 + 이미지 생성까지 수십 초~1분 이상 걸릴 수 있습니다)'
+  statusEl.textContent = '⏳ 생성 중... (AI 섹션 작성 + 이미지 생성까지 수십 초~1분 이상 걸릴 수 있습니다)'
+  function resetBtn() {
+    btn.disabled = false
+    btn.textContent = btnOriginalText
+    btn.style.opacity = '1'
+    btn.style.cursor = 'pointer'
+  }
   try {
     const data = await gsAdminApi('/examples/' + programId + '/generate', {
       method: 'POST',
       body: JSON.stringify({ answers: answers }),
     })
-    if (!data.success) { statusEl.style.color = '#ef4444'; statusEl.textContent = '⚠️ 생성 실패: ' + (data.message || ''); btn.disabled = false; return }
+    if (!data.success) { statusEl.style.color = '#ef4444'; statusEl.textContent = '⚠️ 생성 실패: ' + (data.message || ''); resetBtn(); return }
     statusEl.style.color = '#22c55e'
     statusEl.textContent = '✅ 생성 완료!'
+    resetBtn()
     await loadGsExamples()
     setTimeout(function() { document.getElementById('gsExampleEditModal').classList.remove('open') }, 800)
   } catch (e) {
     statusEl.style.color = '#ef4444'
-    statusEl.textContent = '⚠️ 네트워크 오류'
+    statusEl.textContent = '⚠️ 네트워크 오류 — AI 생성에 시간이 오래 걸려 발생하는 일시적인 오류일 수 있습니다. JSON은 그대로 있으니 "생성 시작"을 다시 눌러보세요.'
+    resetBtn()
   }
-  btn.disabled = false
 }
 
 // sessionStorage는 window.open이 같은 출처 새 탭에 그대로 물려주는 걸 전제로
