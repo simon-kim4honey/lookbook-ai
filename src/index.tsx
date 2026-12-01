@@ -1223,6 +1223,11 @@ async function findOrCreateGithubIssue(
       '\n---\nlookbook-ai 서버가 자동 생성한 이슈입니다. 유지보수 세션이 이 이슈를 보고 진단 후 수정 PR을 연결하면 `in-review` 라벨이 붙습니다. 실제 배포 확인 후 이 이슈를 닫아주세요.',
     ].join('\n')
 
+    // 2026-12-01: 이 fetch에 타임아웃이 없었다 — logError()가 error_logs에 INSERT하기
+    // 전에 이 함수부터 먼저 await하므로, GitHub API가 응답/연결종료 없이 멈추면 로깅
+    // 자체가 멈추고(그래서 error_logs에 아무 기록도 안 남고) logError를 호출한 쪽
+    // (예: runGovSupportGeneration의 시각화 생성 실패 처리)까지 영원히 멈춘다 — 실사용자
+    // 리포트(어드민 예시 생성이 멈춘 채 끝나지 않고 error_logs도 비어있음)로 확인됨.
     const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/issues`, {
       method: 'POST',
       headers: {
@@ -1232,6 +1237,7 @@ async function findOrCreateGithubIssue(
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ title, body, labels: ['auto-error'] }),
+      signal: AbortSignal.timeout(10000),
     })
     if (!res.ok) {
       console.error('[findOrCreateGithubIssue] GitHub API 실패:', res.status, await res.text())
