@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mx4ap2zr`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mx4bcbti`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3698,6 +3698,11 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
       wzShowStep(wzCurrentStep + 1);
     }
 
+    // 2026-12-01: AI 섹션+이미지 생성이 Cloudflare 엣지의 고정 응답 대기시간(약 100초)을
+    // 넘기면 서버가 다 끝내기도 전에 524 Origin Time-out으로 연결이 끊겨 "네트워크
+    // 오류"로 보이는 문제가 실사용자 리포트+Cloudflare 실시간 로그로 확인됐다 —
+    // 이제 생성 요청은 접수만 하고(서버가 백그라운드로 계속 진행), 완료될 때까지
+    // 상태를 주기적으로 물어본다(wzPollGenerationStatus).
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
@@ -3712,11 +3717,35 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
           document.getElementById('wzDoneBoxIdle').style.display = 'block';
           return;
         }
-        location.href = '/gov-support/result/' + WZ_PROJECT_ID;
+        wzPollGenerationStatus(0);
       } catch (e) {
         showToast('네트워크 오류가 발생했어요. 잠시 후 생성 버튼을 다시 눌러주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
+      }
+    }
+
+    async function wzPollGenerationStatus(pollCount) {
+      if (pollCount > 100) {
+        showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
+        document.getElementById('wzDoneBoxLoading').style.display = 'none';
+        document.getElementById('wzDoneBoxIdle').style.display = 'block';
+        return;
+      }
+      try {
+        var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
+        var data = await res.json();
+        if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
+        if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.status === 'failed') {
+          showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
+          document.getElementById('wzDoneBoxLoading').style.display = 'none';
+          document.getElementById('wzDoneBoxIdle').style.display = 'block';
+          return;
+        }
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
+      } catch (e) {
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
       }
     }
 
@@ -4584,6 +4613,11 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
       wzShowStep(wzCurrentStep + 1);
     }
 
+    // 2026-12-01: AI 섹션+이미지 생성이 Cloudflare 엣지의 고정 응답 대기시간(약 100초)을
+    // 넘기면 서버가 다 끝내기도 전에 524 Origin Time-out으로 연결이 끊겨 "네트워크
+    // 오류"로 보이는 문제가 실사용자 리포트+Cloudflare 실시간 로그로 확인됐다 —
+    // 이제 생성 요청은 접수만 하고(서버가 백그라운드로 계속 진행), 완료될 때까지
+    // 상태를 주기적으로 물어본다(wzPollGenerationStatus).
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
@@ -4598,11 +4632,35 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
           document.getElementById('wzDoneBoxIdle').style.display = 'block';
           return;
         }
-        location.href = '/gov-support/result/' + WZ_PROJECT_ID;
+        wzPollGenerationStatus(0);
       } catch (e) {
         showToast('네트워크 오류가 발생했어요. 잠시 후 생성 버튼을 다시 눌러주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
+      }
+    }
+
+    async function wzPollGenerationStatus(pollCount) {
+      if (pollCount > 100) {
+        showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
+        document.getElementById('wzDoneBoxLoading').style.display = 'none';
+        document.getElementById('wzDoneBoxIdle').style.display = 'block';
+        return;
+      }
+      try {
+        var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
+        var data = await res.json();
+        if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
+        if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.status === 'failed') {
+          showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
+          document.getElementById('wzDoneBoxLoading').style.display = 'none';
+          document.getElementById('wzDoneBoxIdle').style.display = 'block';
+          return;
+        }
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
+      } catch (e) {
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
       }
     }
 
@@ -5391,6 +5449,11 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
       wzShowStep(wzCurrentStep + 1);
     }
 
+    // 2026-12-01: AI 섹션+이미지 생성이 Cloudflare 엣지의 고정 응답 대기시간(약 100초)을
+    // 넘기면 서버가 다 끝내기도 전에 524 Origin Time-out으로 연결이 끊겨 "네트워크
+    // 오류"로 보이는 문제가 실사용자 리포트+Cloudflare 실시간 로그로 확인됐다 —
+    // 이제 생성 요청은 접수만 하고(서버가 백그라운드로 계속 진행), 완료될 때까지
+    // 상태를 주기적으로 물어본다(wzPollGenerationStatus).
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
@@ -5405,11 +5468,35 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
           document.getElementById('wzDoneBoxIdle').style.display = 'block';
           return;
         }
-        location.href = '/gov-support/result/' + WZ_PROJECT_ID;
+        wzPollGenerationStatus(0);
       } catch (e) {
         showToast('네트워크 오류가 발생했어요. 잠시 후 생성 버튼을 다시 눌러주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
+      }
+    }
+
+    async function wzPollGenerationStatus(pollCount) {
+      if (pollCount > 100) {
+        showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
+        document.getElementById('wzDoneBoxLoading').style.display = 'none';
+        document.getElementById('wzDoneBoxIdle').style.display = 'block';
+        return;
+      }
+      try {
+        var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
+        var data = await res.json();
+        if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
+        if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.status === 'failed') {
+          showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
+          document.getElementById('wzDoneBoxLoading').style.display = 'none';
+          document.getElementById('wzDoneBoxIdle').style.display = 'block';
+          return;
+        }
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
+      } catch (e) {
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
       }
     }
 
@@ -6222,6 +6309,11 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
       wzShowStep(wzCurrentStep + 1);
     }
 
+    // 2026-12-01: AI 섹션+이미지 생성이 Cloudflare 엣지의 고정 응답 대기시간(약 100초)을
+    // 넘기면 서버가 다 끝내기도 전에 524 Origin Time-out으로 연결이 끊겨 "네트워크
+    // 오류"로 보이는 문제가 실사용자 리포트+Cloudflare 실시간 로그로 확인됐다 —
+    // 이제 생성 요청은 접수만 하고(서버가 백그라운드로 계속 진행), 완료될 때까지
+    // 상태를 주기적으로 물어본다(wzPollGenerationStatus).
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
@@ -6236,11 +6328,35 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
           document.getElementById('wzDoneBoxIdle').style.display = 'block';
           return;
         }
-        location.href = '/gov-support/result/' + WZ_PROJECT_ID;
+        wzPollGenerationStatus(0);
       } catch (e) {
         showToast('네트워크 오류가 발생했어요. 잠시 후 생성 버튼을 다시 눌러주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
+      }
+    }
+
+    async function wzPollGenerationStatus(pollCount) {
+      if (pollCount > 100) {
+        showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
+        document.getElementById('wzDoneBoxLoading').style.display = 'none';
+        document.getElementById('wzDoneBoxIdle').style.display = 'block';
+        return;
+      }
+      try {
+        var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
+        var data = await res.json();
+        if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
+        if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.status === 'failed') {
+          showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
+          document.getElementById('wzDoneBoxLoading').style.display = 'none';
+          document.getElementById('wzDoneBoxIdle').style.display = 'block';
+          return;
+        }
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
+      } catch (e) {
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
       }
     }
 
@@ -6423,8 +6539,8 @@ ${JSON.stringify(_)}
 [섹션별 필수 구조]
 [summary] ${d.summary||``}
 
-응답 형식은 JSON 스키마로 강제되므로 형식 걱정 없이 내용에 집중할 것.`,[`summary`],4e3,6e4,s,m.title);v=t&&t[0]||Lx(u,`AI 초안 생성 실패(요약) — 관리자에게 문의해주세요.`,[`summary`])[0]}else v=Lx(u,`다른 섹션 생성이 실패해 요약을 만들 수 없습니다 — 관리자에게 문의해주세요.`,[`summary`])[0];return[..._,v]}async function aS(e,t){let n=e.env.LOOKBOOK_DB;try{let r=t.answers,i=kx(r),a=Mx(r),o=await Ix(r.selfMallUrl),[s,l]=await Promise.all([iS(e.env.ANTHROPIC_API_KEY,t.program_id,t.program_name,r,i,a,o,e.env),Nx(e.env.ATLAS_API_KEY,r.processSteps,r.processNote,r.category,r.differentiationTypes,[r.diffReason,r.diffStubborn].filter(Boolean).join(` / `))]),u={"vis-1-1-necessity":`창업 아이템의 배경과 필요성(왜 이 사업이 필요한가)을 요약하는 패널`,"vis-problem":`고객이 겪고 있는 문제점을 요약하는 패널`,"vis-solution":`그 문제에 대한 해결방안을 요약하는 패널`,"vis-scaleup":`창업 아이템의 사업화 추진 전략과 목표시장을 요약하는 패널`,"icp-problem":`고객이 겪고 있는 문제점을 요약하는 패널`,"icp-solution":`그 문제에 대한 해결방안을 요약하는 패널`,"icp-target-market":`목표시장 현황(타깃 특징과 기회)을 요약하는 패널`,"icp-item-status":`아이템 개발 현황을 요약하는 패널`,"icp-customer-acquisition":`고객 확보 방안을 요약하는 패널`,"icp-diff":`우리 업체의 차별점을 요약하는 실사 이미지 패널`,"icp-background":`창업 아이템의 배경과 필요성을 요약하는 실사 이미지 패널`,"hr-customer-type":`주요 고객 특성을 요약하는 패널`,"hr-store":`현재 또는 계획되어 있는 사업장(매장) 현황을 요약하는 패널`,"hr-sales-diff":`판매 전략 차별화 포인트를 요약하는 패널`},d=[];s.forEach((e,t)=>{(e.blocks||[]).forEach((e,n)=>{e?.type===`iconStats`&&e.visualId&&u[e.visualId]&&d.push({sIdx:t,bIdx:n,block:e})})});let f=await Promise.all(d.map(t=>Px(e.env.ATLAS_API_KEY,t.block.tiles,u[t.block.visualId],t.block.visualStyle===`photo`?`photo`:`icon`,t.block.visualLayout===`row`?`row`:`grid`,t.block.visualAspect||`21:9`))),p={};for(let n=0;n<d.length;n++){let r=d[n],i=f[n];typeof i.url==`string`&&i.url.startsWith(`data:`)?(p[r.block.visualId]=i.url,s[r.sIdx].blocks[r.bIdx]={type:`visual`,visualId:r.block.visualId,visualUrl:`/api/gov-support/projects/${t.id}/visual-image/${r.block.visualId}`,caption:u[r.block.visualId],alt:u[r.block.visualId]}):i.error&&await Fy(e.env,{source:`server`,message:`시각화 인포그래픽 생성 실패(${r.block.visualId}): ${i.error}`,route:`/api/gov-support/projects/:id/generate (visualImage)`,extra:{programId:t.program_id,projectId:t.id,visualId:r.block.visualId}})}let m=[r.companyName,r.mainProduct].filter(Boolean).join(` · `),h=[];s.forEach((e,t)=>{(e.blocks||[]).forEach((e,n)=>{e?.type===`visual`&&e.kind===`placeholder`&&e.visualId&&h.push({sIdx:t,bIdx:n,block:e})})});let g=await Promise.all(h.map(t=>Fx(e.env.ATLAS_API_KEY,t.block.caption,m,`21:9`)));for(let n=0;n<h.length;n++){let r=h[n],i=g[n];typeof i.url==`string`&&i.url.startsWith(`data:`)?(p[r.block.visualId]=i.url,s[r.sIdx].blocks[r.bIdx]={type:`visual`,visualId:r.block.visualId,visualUrl:`/api/gov-support/projects/${t.id}/visual-image/${r.block.visualId}`,caption:r.block.caption,alt:r.block.alt||r.block.caption}):i.error&&await Fy(e.env,{source:`server`,message:`시각화 인포그래픽 생성 실패(${r.block.visualId}): ${i.error}`,route:`/api/gov-support/projects/:id/generate (captionVisualImage)`,extra:{programId:t.program_id,projectId:t.id,visualId:r.block.visualId}})}let _=typeof l.url==`string`&&l.url.startsWith(`data:`),v=_?l.url:null,y={sections:s,finance:i,competitorTable:a,processImageUrl:_?`/api/gov-support/projects/${t.id}/process-image`:l.url,processImageError:l.error};l.error&&r.processSteps?.length&&await Fy(e.env,{source:`server`,message:`공정 순서도 이미지 생성 실패: ${l.error}`,route:`/api/gov-support/projects/:id/generate (processImage)`,extra:{programId:t.program_id,projectId:t.id}});let b=Object.keys(p).length>0?JSON.stringify(p):null;return await n.prepare(`UPDATE gov_support_projects SET finance = ?, generated_content = ?, process_image_b64 = ?, visual_images_b64 = ?, status = 'generated', generated_at = datetime('now'), updated_at = datetime('now') WHERE id = ?`).bind(JSON.stringify(i),JSON.stringify(y),v,b,t.id).run(),{success:!0}}catch(e){return{success:!1,message:e.message}}}Q.post(`/api/gov-support/projects/:id/generate`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``,r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let i=await t.prepare(`SELECT id, program_id, program_name, answers FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(e.req.param(`id`),r.user_id).first();if(!i)return e.json({success:!1,message:`프로젝트를 찾을 수 없습니다.`},404);if(!await Tx(t,i.program_id))return e.json({success:!1,message:`이 사업은 초안 생성을 아직 지원하지 않습니다.`},400);let a=await aS(e,{id:i.id,program_id:i.program_id,program_name:i.program_name,answers:JSON.parse(i.answers||`{}`)});return e.json(a,a.success?200:500)}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.post(`/api/admin/gov-support/examples/:programId/generate`,$,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.param(`programId`),r=vx.find(e=>e.id===n);if(!r)return e.json({success:!1,message:`존재하지 않는 지원사업입니다.`},404);if(!await Tx(t,n))return e.json({success:!1,message:`이 사업은 아직 AI 초안 생성을 지원하지 않습니다.`},400);let i=await e.req.json().catch(()=>({})),a=i.answers&&typeof i.answers==`object`?i.answers:{},o=await t.prepare(`SELECT id FROM gov_support_projects WHERE program_id = ? AND is_example = 1`).bind(n).first(),s;o?.id?(s=o.id,await t.prepare(`UPDATE gov_support_projects SET answers = ?, updated_at = datetime('now') WHERE id = ?`).bind(JSON.stringify(a),s).run()):(s=crypto.randomUUID(),await t.prepare(`INSERT INTO gov_support_projects (id, user_id, program_id, program_name, answers, status, is_example)
-         VALUES (?, 'system-gov-examples', ?, ?, ?, 'draft', 1)`).bind(s,n,r.name,JSON.stringify(a)).run());let l=await aS(e,{id:s,program_id:n,program_name:r.name,answers:a});return e.json({...l,projectId:s},l.success?200:500)}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/admin/gov-support/examples`,$,async e=>{let t=e.env.LOOKBOOK_DB;try{let{results:n}=await t.prepare(`SELECT program_id, id, status, generated_at, updated_at, answers FROM gov_support_projects WHERE is_example = 1`).all(),r={};for(let e of n||[])r[e.program_id]=e;let i=vx.map(e=>{let t=r[e.id];return{programId:e.id,programName:e.name,exists:!!t,status:t?.status||null,generatedAt:t?.generated_at||null,updatedAt:t?.updated_at||null,answers:t?JSON.parse(t.answers||`{}`):null}});return e.json({success:!0,examples:i})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/gov-support/result/:id`,e=>{let t=e.req.param(`id`);return e.header(`Cache-Control`,`no-store`),e.html(GS(`지원사업 초안`,`
+응답 형식은 JSON 스키마로 강제되므로 형식 걱정 없이 내용에 집중할 것.`,[`summary`],4e3,6e4,s,m.title);v=t&&t[0]||Lx(u,`AI 초안 생성 실패(요약) — 관리자에게 문의해주세요.`,[`summary`])[0]}else v=Lx(u,`다른 섹션 생성이 실패해 요약을 만들 수 없습니다 — 관리자에게 문의해주세요.`,[`summary`])[0];return[..._,v]}async function aS(e,t){let n=e.env.LOOKBOOK_DB;try{let r=t.answers,i=kx(r),a=Mx(r),o=await Ix(r.selfMallUrl),[s,l]=await Promise.all([iS(e.env.ANTHROPIC_API_KEY,t.program_id,t.program_name,r,i,a,o,e.env),Nx(e.env.ATLAS_API_KEY,r.processSteps,r.processNote,r.category,r.differentiationTypes,[r.diffReason,r.diffStubborn].filter(Boolean).join(` / `))]),u={"vis-1-1-necessity":`창업 아이템의 배경과 필요성(왜 이 사업이 필요한가)을 요약하는 패널`,"vis-problem":`고객이 겪고 있는 문제점을 요약하는 패널`,"vis-solution":`그 문제에 대한 해결방안을 요약하는 패널`,"vis-scaleup":`창업 아이템의 사업화 추진 전략과 목표시장을 요약하는 패널`,"icp-problem":`고객이 겪고 있는 문제점을 요약하는 패널`,"icp-solution":`그 문제에 대한 해결방안을 요약하는 패널`,"icp-target-market":`목표시장 현황(타깃 특징과 기회)을 요약하는 패널`,"icp-item-status":`아이템 개발 현황을 요약하는 패널`,"icp-customer-acquisition":`고객 확보 방안을 요약하는 패널`,"icp-diff":`우리 업체의 차별점을 요약하는 실사 이미지 패널`,"icp-background":`창업 아이템의 배경과 필요성을 요약하는 실사 이미지 패널`,"hr-customer-type":`주요 고객 특성을 요약하는 패널`,"hr-store":`현재 또는 계획되어 있는 사업장(매장) 현황을 요약하는 패널`,"hr-sales-diff":`판매 전략 차별화 포인트를 요약하는 패널`},d=[];s.forEach((e,t)=>{(e.blocks||[]).forEach((e,n)=>{e?.type===`iconStats`&&e.visualId&&u[e.visualId]&&d.push({sIdx:t,bIdx:n,block:e})})});let f=await Promise.all(d.map(t=>Px(e.env.ATLAS_API_KEY,t.block.tiles,u[t.block.visualId],t.block.visualStyle===`photo`?`photo`:`icon`,t.block.visualLayout===`row`?`row`:`grid`,t.block.visualAspect||`21:9`))),p={};for(let n=0;n<d.length;n++){let r=d[n],i=f[n];typeof i.url==`string`&&i.url.startsWith(`data:`)?(p[r.block.visualId]=i.url,s[r.sIdx].blocks[r.bIdx]={type:`visual`,visualId:r.block.visualId,visualUrl:`/api/gov-support/projects/${t.id}/visual-image/${r.block.visualId}`,caption:u[r.block.visualId],alt:u[r.block.visualId]}):i.error&&await Fy(e.env,{source:`server`,message:`시각화 인포그래픽 생성 실패(${r.block.visualId}): ${i.error}`,route:`/api/gov-support/projects/:id/generate (visualImage)`,extra:{programId:t.program_id,projectId:t.id,visualId:r.block.visualId}})}let m=[r.companyName,r.mainProduct].filter(Boolean).join(` · `),h=[];s.forEach((e,t)=>{(e.blocks||[]).forEach((e,n)=>{e?.type===`visual`&&e.kind===`placeholder`&&e.visualId&&h.push({sIdx:t,bIdx:n,block:e})})});let g=await Promise.all(h.map(t=>Fx(e.env.ATLAS_API_KEY,t.block.caption,m,`21:9`)));for(let n=0;n<h.length;n++){let r=h[n],i=g[n];typeof i.url==`string`&&i.url.startsWith(`data:`)?(p[r.block.visualId]=i.url,s[r.sIdx].blocks[r.bIdx]={type:`visual`,visualId:r.block.visualId,visualUrl:`/api/gov-support/projects/${t.id}/visual-image/${r.block.visualId}`,caption:r.block.caption,alt:r.block.alt||r.block.caption}):i.error&&await Fy(e.env,{source:`server`,message:`시각화 인포그래픽 생성 실패(${r.block.visualId}): ${i.error}`,route:`/api/gov-support/projects/:id/generate (captionVisualImage)`,extra:{programId:t.program_id,projectId:t.id,visualId:r.block.visualId}})}let _=typeof l.url==`string`&&l.url.startsWith(`data:`),v=_?l.url:null,y={sections:s,finance:i,competitorTable:a,processImageUrl:_?`/api/gov-support/projects/${t.id}/process-image`:l.url,processImageError:l.error};l.error&&r.processSteps?.length&&await Fy(e.env,{source:`server`,message:`공정 순서도 이미지 생성 실패: ${l.error}`,route:`/api/gov-support/projects/:id/generate (processImage)`,extra:{programId:t.program_id,projectId:t.id}});let b=Object.keys(p).length>0?JSON.stringify(p):null;return await n.prepare(`UPDATE gov_support_projects SET finance = ?, generated_content = ?, process_image_b64 = ?, visual_images_b64 = ?, status = 'generated', generated_at = datetime('now'), updated_at = datetime('now') WHERE id = ?`).bind(JSON.stringify(i),JSON.stringify(y),v,b,t.id).run(),{success:!0}}catch(e){return await n.prepare(`UPDATE gov_support_projects SET status = 'failed', generation_error = ?, updated_at = datetime('now') WHERE id = ?`).bind(e.message||`알 수 없는 오류`,t.id).run(),{success:!1,message:e.message}}}Q.post(`/api/gov-support/projects/:id/generate`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``,r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let i=await t.prepare(`SELECT id, program_id, program_name, answers FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(e.req.param(`id`),r.user_id).first();return i?await Tx(t,i.program_id)?(await t.prepare(`UPDATE gov_support_projects SET status = 'generating', generation_error = NULL, updated_at = datetime('now') WHERE id = ?`).bind(i.id).run(),e.executionCtx.waitUntil(aS(e,{id:i.id,program_id:i.program_id,program_name:i.program_name,answers:JSON.parse(i.answers||`{}`)})),e.json({success:!0,status:`generating`})):e.json({success:!1,message:`이 사업은 초안 생성을 아직 지원하지 않습니다.`},400):e.json({success:!1,message:`프로젝트를 찾을 수 없습니다.`},404)}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/gov-support/projects/:id/generation-status`,async e=>{e.header(`Cache-Control`,`no-store`);let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``,r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let i=await t.prepare(`SELECT status, generation_error FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(e.req.param(`id`),r.user_id).first();return i?e.json({success:!0,status:i.status,message:i.generation_error||null}):e.json({success:!1,message:`프로젝트를 찾을 수 없습니다.`},404)}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.post(`/api/admin/gov-support/examples/:programId/generate`,$,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.param(`programId`),r=vx.find(e=>e.id===n);if(!r)return e.json({success:!1,message:`존재하지 않는 지원사업입니다.`},404);if(!await Tx(t,n))return e.json({success:!1,message:`이 사업은 아직 AI 초안 생성을 지원하지 않습니다.`},400);let i=await e.req.json().catch(()=>({})),a=i.answers&&typeof i.answers==`object`?i.answers:{},o=await t.prepare(`SELECT id FROM gov_support_projects WHERE program_id = ? AND is_example = 1`).bind(n).first(),s;return o?.id?(s=o.id,await t.prepare(`UPDATE gov_support_projects SET answers = ?, status = 'generating', generation_error = NULL, updated_at = datetime('now') WHERE id = ?`).bind(JSON.stringify(a),s).run()):(s=crypto.randomUUID(),await t.prepare(`INSERT INTO gov_support_projects (id, user_id, program_id, program_name, answers, status, is_example)
+         VALUES (?, 'system-gov-examples', ?, ?, ?, 'generating', 1)`).bind(s,n,r.name,JSON.stringify(a)).run()),e.executionCtx.waitUntil(aS(e,{id:s,program_id:n,program_name:r.name,answers:a})),e.json({success:!0,status:`generating`,projectId:s})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/admin/gov-support/examples`,$,async e=>{let t=e.env.LOOKBOOK_DB;try{let{results:n}=await t.prepare(`SELECT program_id, id, status, generation_error, generated_at, updated_at, answers FROM gov_support_projects WHERE is_example = 1`).all(),r={};for(let e of n||[])r[e.program_id]=e;let i=vx.map(e=>{let t=r[e.id];return{programId:e.id,programName:e.name,exists:!!t,status:t?.status||null,generationError:t?.generation_error||null,generatedAt:t?.generated_at||null,updatedAt:t?.updated_at||null,answers:t?JSON.parse(t.answers||`{}`):null}});return e.json({success:!0,examples:i})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/gov-support/result/:id`,e=>{let t=e.req.param(`id`);return e.header(`Cache-Control`,`no-store`),e.html(GS(`지원사업 초안`,`
   <div class="toast-container" id="toastContainer"></div>
 
   <style>
@@ -12692,12 +12808,12 @@ async function wsDeleteAdmin(id, name) {
     <div class="modal-box" style="max-width:640px;max-height:85vh;overflow-y:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
         <h3 style="margin:0;font-size:17px;" id="gsExampleEditTitle">결과물 예시 생성</h3>
-        <button onclick="closeModal('gsExampleEditModal')" style="background:none;border:none;color:#8b8ba0;font-size:27px;cursor:pointer;">×</button>
+        <button onclick="gsExampleStopPolling();closeModal('gsExampleEditModal')" style="background:none;border:none;color:#8b8ba0;font-size:27px;cursor:pointer;">×</button>
       </div>
       <div class="section-desc" style="margin-bottom:10px;">이 지원사업 위저드의 답변 필드명(mainProduct, category, priceRange 등)을 키로 하는 JSON 객체를 작성하세요. 비워둔 필드는 AI가 합리적으로 추정해서 채웁니다.</div>
       <textarea id="gsExampleAnswersInput" class="form-input" style="width:100%;min-height:280px;font-family:monospace;font-size:12.5px;" placeholder='{"companyName": "...", "mainProduct": "...", "category": "의류(여성)", ...}'></textarea>
       <div style="display:flex;gap:10px;margin-top:14px;justify-content:flex-end;">
-        <button type="button" class="btn-sm" onclick="closeModal('gsExampleEditModal')">취소</button>
+        <button type="button" class="btn-sm" onclick="gsExampleStopPolling();closeModal('gsExampleEditModal')">취소</button>
         <button type="button" class="btn-sm btn-primary-sm" id="gsExampleGenerateBtn" onclick="gsGenerateExample()">생성 시작</button>
       </div>
       <div id="gsExampleGenerateStatus" style="font-size:12.5px;color:#8b8ba0;margin-top:10px;"></div>
@@ -15048,8 +15164,12 @@ function renderGsExamplesTable(examples) {
   tbody.innerHTML = examples.map(function(e) {
     var statusBadge = e.status === 'generated'
       ? '<span style="font-size:11px;background:#22c55e22;color:#22c55e;padding:2px 8px;border-radius:10px;border:1px solid #22c55e44;">생성됨</span>'
+      : e.status === 'generating'
+      ? '<span style="font-size:11px;background:#3182f622;color:#3182f6;padding:2px 8px;border-radius:10px;border:1px solid #3182f644;">생성 중...</span>'
+      : e.status === 'failed'
+      ? '<span title="' + escHtml(e.generationError || '') + '" style="font-size:11px;background:#ef444422;color:#ef4444;padding:2px 8px;border-radius:10px;border:1px solid #ef444444;">실패</span>'
       : (e.exists
-        ? '<span style="font-size:11px;background:#f59e0b22;color:#f59e0b;padding:2px 8px;border-radius:10px;border:1px solid #f59e0b44;">생성 중/실패</span>'
+        ? '<span style="font-size:11px;background:#f59e0b22;color:#f59e0b;padding:2px 8px;border-radius:10px;border:1px solid #f59e0b44;">알 수 없음</span>'
         : '<span style="font-size:11px;background:#3a3a60;color:#8b8ba0;padding:2px 8px;border-radius:10px;">없음</span>')
     var viewLink = e.status === 'generated'
       ? '<a href="/gov-support/result/example-' + e.programId + '" target="_blank" class="btn-sm" style="font-size:12px;padding:4px 10px;text-decoration:none;display:inline-block;">보기</a>'
@@ -15078,6 +15198,17 @@ function gsOpenExampleEdit(programId) {
   document.getElementById('gsExampleEditModal').classList.add('open')
 }
 
+// 2026-12-01: 생성 요청은 바로 접수만 되고(서버가 waitUntil로 백그라운드에서 계속
+// 진행), 이 POST 응답은 "접수됐다"는 뜻일 뿐이다 — AI 섹션+이미지 생성이 100초를
+// 넘기면 Cloudflare 엣지가 응답을 기다리다 524로 연결을 끊어버려서(실시간 로그로
+// 직접 확인) 예전엔 "네트워크 오류"로 보였다. 이제 접수만 하고, 완료될 때까지
+// GET /api/admin/gov-support/examples를 주기적으로 다시 불러 상태를 확인한다.
+let gsExamplePollTimer = null
+
+function gsExampleStopPolling() {
+  if (gsExamplePollTimer) { clearTimeout(gsExamplePollTimer); gsExamplePollTimer = null }
+}
+
 async function gsGenerateExample() {
   const btn = document.getElementById('gsExampleGenerateBtn')
   const programId = btn.dataset.programId
@@ -15090,6 +15221,7 @@ async function gsGenerateExample() {
     statusEl.style.color = '#ef4444'
     return
   }
+  gsExampleStopPolling()
   // 2026-12-01: 버튼 자체에 :disabled 스타일이 없어서 클릭해도 눌린 티가 안 난다는
   // 리포트 — 텍스트/배경을 직접 바꿔 "지금 진행 중"임을 눈에 보이게 한다.
   var btnOriginalText = btn.textContent
@@ -15098,7 +15230,7 @@ async function gsGenerateExample() {
   btn.style.opacity = '0.6'
   btn.style.cursor = 'default'
   statusEl.style.color = '#8b8ba0'
-  statusEl.textContent = '⏳ 생성 중... (AI 섹션 작성 + 이미지 생성까지 수십 초~1분 이상 걸릴 수 있습니다)'
+  statusEl.textContent = '⏳ 접수됨 — AI 섹션 작성 + 이미지 생성까지 수십 초~1분 이상 걸릴 수 있습니다. 창을 닫지 않고 기다려도 되고, 나중에 이 탭을 다시 열어 상태만 확인해도 됩니다.'
   function resetBtn() {
     btn.disabled = false
     btn.textContent = btnOriginalText
@@ -15111,15 +15243,43 @@ async function gsGenerateExample() {
       body: JSON.stringify({ answers: answers }),
     })
     if (!data.success) { statusEl.style.color = '#ef4444'; statusEl.textContent = '⚠️ 생성 실패: ' + (data.message || ''); resetBtn(); return }
-    statusEl.style.color = '#22c55e'
-    statusEl.textContent = '✅ 생성 완료!'
-    resetBtn()
-    await loadGsExamples()
-    setTimeout(function() { document.getElementById('gsExampleEditModal').classList.remove('open') }, 800)
+    gsExamplePollGenerateStatus(programId, btn, statusEl, resetBtn, 0)
   } catch (e) {
     statusEl.style.color = '#ef4444'
-    statusEl.textContent = '⚠️ 네트워크 오류 — AI 생성에 시간이 오래 걸려 발생하는 일시적인 오류일 수 있습니다. JSON은 그대로 있으니 "생성 시작"을 다시 눌러보세요.'
+    statusEl.textContent = '⚠️ 네트워크 오류 — 접수 자체가 안 된 것 같습니다. "생성 시작"을 다시 눌러보세요.'
     resetBtn()
+  }
+}
+
+async function gsExamplePollGenerateStatus(programId, btn, statusEl, resetBtn, pollCount) {
+  if (pollCount > 100) {
+    statusEl.style.color = '#f59e0b'
+    statusEl.textContent = '⚠️ 생성이 평소보다 오래 걸리고 있습니다. 창을 닫고 잠시 후 이 탭을 다시 열어 상태를 확인해주세요.'
+    resetBtn()
+    return
+  }
+  try {
+    const data = await gsAdminApi('/examples')
+    if (!data.success) { gsExamplePollTimer = setTimeout(function() { gsExamplePollGenerateStatus(programId, btn, statusEl, resetBtn, pollCount + 1) }, 3000); return }
+    const example = (data.examples || []).find(function(e) { return e.programId === programId })
+    if (example && example.status === 'generated') {
+      statusEl.style.color = '#22c55e'
+      statusEl.textContent = '✅ 생성 완료!'
+      resetBtn()
+      await loadGsExamples()
+      setTimeout(function() { document.getElementById('gsExampleEditModal').classList.remove('open') }, 800)
+      return
+    }
+    if (example && example.status === 'failed') {
+      statusEl.style.color = '#ef4444'
+      statusEl.textContent = '⚠️ 생성 실패: ' + (example.generationError || '알 수 없는 오류')
+      resetBtn()
+      await loadGsExamples()
+      return
+    }
+    gsExamplePollTimer = setTimeout(function() { gsExamplePollGenerateStatus(programId, btn, statusEl, resetBtn, pollCount + 1) }, 3000)
+  } catch (e) {
+    gsExamplePollTimer = setTimeout(function() { gsExamplePollGenerateStatus(programId, btn, statusEl, resetBtn, pollCount + 1) }, 3000)
   }
 }
 
