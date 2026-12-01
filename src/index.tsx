@@ -12,6 +12,7 @@ import {
   isAiGeneratedNode, flattenCategory, buildAiBlocksByModuleId, buildMissingModuleStructureText, type CategoryTree,
 } from './gov/generationAssembly.ts'
 import { buildGovSupportDocx } from './gov/docxExport.ts'
+import { splitGovSupportPreview } from './gov/preview.ts'
 import { Packer } from 'docx'
 import { rewriteForCardNews, renderCardSvg } from './card-image'
 import studyApi from './study'
@@ -1515,7 +1516,7 @@ app.get('/api/admin/gov-support/projects', adminAuth, async (c) => {
       `SELECT COUNT(*) as cnt FROM gov_support_projects p JOIN users u ON u.id = p.user_id ${where}`
     ).bind(...params).first()
     const projects = await db.prepare(
-      `SELECT p.id, p.program_id, p.program_name, p.status, p.created_at, p.updated_at, p.generated_at,
+      `SELECT p.id, p.program_id, p.program_name, p.status, p.created_at, p.updated_at, p.generated_at, p.unlocked_at,
               u.id as user_id, u.name as user_name, u.email as user_email
        FROM gov_support_projects p JOIN users u ON u.id = p.user_id ${where}
        ORDER BY p.updated_at DESC LIMIT ? OFFSET ?`
@@ -1535,7 +1536,7 @@ app.get('/api/admin/gov-support/projects/:id', adminAuth, async (c) => {
     const db: D1Database = c.env.LOOKBOOK_DB
     const project: any = await db.prepare(
       `SELECT p.id, p.program_id, p.program_name, p.status, p.answers, p.finance, p.generated_content,
-              p.created_at, p.updated_at, p.generated_at,
+              p.created_at, p.updated_at, p.generated_at, p.unlocked_at,
               u.id as user_id, u.name as user_name, u.email as user_email
        FROM gov_support_projects p JOIN users u ON u.id = p.user_id WHERE p.id = ?`
     ).bind(c.req.param('id')).first()
@@ -3773,6 +3774,28 @@ const REFERRER_DISCOUNT_RATE: Record<string, number> = { 'BFM회원': 0.2 } // �
 // 파라미터로 코드가 전달된다 — 각 핸들러 참고).
 const REFERRER_LINK_CODES: Record<string, string> = { bfm: 'BFM회원' }
 
+// ────────────────────────────────────────────────────
+// 2026-11-30 사용자 지시 — 지원사업 도우미 사업계획서 초안 "A4 1페이지 미리보기 +
+// 결제 잠금해제". 프로젝트(사업계획서)별 1회 결제로 전체보기+다운로드를 푼다.
+// 가격: 일반 118,000원 / BFM회원 79,000원(2026년 12월 한정 프로모션 — 종료되면
+// BFM회원도 자동으로 일반가로 복귀, 별도 코드 변경 불필요). 이 할인은 크레딧 결제의
+// REFERRER_DISCOUNT_RATE(20%)와는 별개의 고정가 프로모션이라 전용 상수로 둔다.
+// ────────────────────────────────────────────────────
+const GS_UNLOCK_PRICE_REGULAR = 118000
+const GS_UNLOCK_PRICE_BFM = 79000
+const GS_UNLOCK_BFM_PROMO_START_MS = Date.parse('2026-12-01T00:00:00+09:00')
+const GS_UNLOCK_BFM_PROMO_END_MS = Date.parse('2027-01-01T00:00:00+09:00') // 종료 시각 미포함 — 2026-12-31 자정(KST)까지
+
+function gsUnlockPriceFor(referrer: string | null | undefined): { amount: number; isPromo: boolean } {
+  if (referrer === 'BFM회원') {
+    const now = Date.now()
+    if (now >= GS_UNLOCK_BFM_PROMO_START_MS && now < GS_UNLOCK_BFM_PROMO_END_MS) {
+      return { amount: GS_UNLOCK_PRICE_BFM, isPromo: true }
+    }
+  }
+  return { amount: GS_UNLOCK_PRICE_REGULAR, isPromo: false }
+}
+
 // POST /api/auth/signup — 이메일 회원가입
 // ────────────────────────────────────────────────────
 app.post('/api/auth/signup', async (c) => {
@@ -5086,29 +5109,75 @@ app.get('/api/gov-support/projects/:id', async (c) => {
   }
 })
 
+// 2026-11-30: process-image/visual-image는 URL 하나만 알면 누구나 두드릴 수 있는
+// 전용 엔드포인트라, /result 응답에서 URL을 빼는 것만으로는 막히지 않는다(URL
+// 패턴이 고정이라 프로젝트 id만 알면 직접 호출 가능) — 결제 여부 + "이 이미지가
+// 실제로 미리보기(마스킹 안 된) 구간에 속하는지"를 매번 다시 계산해 확인한다.
+async function gsIsVisualAccessAllowed(
+  db: D1Database, projectId: string, userId: string, matchBlock: (b: any) => boolean,
+): Promise<boolean> {
+  const project = await db.prepare(
+    `SELECT generated_content, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
+  ).bind(projectId, userId).first() as any
+  if (!project) return false
+  if (project.unlocked_at) return true
+  try {
+    const parsed = JSON.parse(project.generated_content || '{}')
+    const { sections } = splitGovSupportPreview(parsed.sections || [])
+    for (const s of sections) {
+      for (const b of (s.blocks || [])) {
+        if (matchBlock(b) && !b.__maskedVisual) return true
+      }
+    }
+  } catch { /* 파싱 실패 시 안전하게 차단 */ }
+  return false
+}
+
 app.get('/api/gov-support/projects/:id/result', async (c) => {
   c.header('Cache-Control', 'no-store')
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
     const sessionToken = c.req.header('X-Session-Token') || ''
     const sess = await db.prepare(
-      `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
+      `SELECT s.user_id, u.referrer FROM user_sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token = ? AND s.expires_at > datetime('now')`
     ).bind(sessionToken).first() as any
     if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
 
     const project = await db.prepare(
-      `SELECT id, program_id, program_name, status, generated_content, generated_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
+      `SELECT id, program_id, program_name, status, generated_content, generated_at, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
     ).bind(c.req.param('id'), sess.user_id).first() as any
     if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
     if (project.status !== 'generated' || !project.generated_content) {
       return c.json({ success: false, message: '아직 생성된 초안이 없습니다.' }, 400)
     }
 
+    const parsed = JSON.parse(project.generated_content)
+    const unlocked = !!project.unlocked_at
+    // 2026-11-30: 결제 전에는 서버 응답 자체에 "A4 1페이지" 분량을 넘어선 실제 본문을
+    // 담지 않는다 — 화면 블러는 CSS일 뿐이라 개발자도구로 우회 가능하므로, 진짜
+    // 보안 경계는 여기(splitGovSupportPreview)다. src/gov/preview.ts 참고.
+    const preview = unlocked ? null : splitGovSupportPreview(parsed.sections || [])
+    const outSections = preview ? preview.sections : (parsed.sections || [])
+    // processImageUrl은 블록이 아니라 generated_content 최상위 필드라, 해당
+    // process-flow 블록이 마스킹됐으면 URL 자체를 응답에서 빼서 직접 접근도 막는다
+    // (process-image 엔드포인트 쪽에도 별도로 같은 검사를 둔다 — URL을 안 줘도
+    // 사용자가 엔드포인트를 직접 두드릴 수 있기 때문).
+    const processFlowMasked = !!preview && outSections.some((s: any) =>
+      (s.blocks || []).some((b: any) => b.visualId === 'process-flow' && b.__maskedVisual))
+
     return c.json({
       success: true,
       programName: project.program_name,
       generatedAt: project.generated_at,
-      content: JSON.parse(project.generated_content),
+      unlocked,
+      locked: preview ? preview.locked : false,
+      unlockPrice: unlocked ? null : gsUnlockPriceFor(sess.referrer),
+      content: {
+        ...parsed,
+        sections: outSections,
+        processImageUrl: processFlowMasked ? undefined : parsed.processImageUrl,
+      },
     })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
@@ -5127,6 +5196,9 @@ app.get('/api/gov-support/projects/:id/process-image', async (c) => {
       `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
     ).bind(sessionToken).first() as any
     if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+
+    const allowed = await gsIsVisualAccessAllowed(db, c.req.param('id'), sess.user_id, (b) => b.visualId === 'process-flow')
+    if (!allowed) return c.json({ success: false, message: '결제 후 확인할 수 있습니다.', code: 'PAYMENT_REQUIRED' }, 402)
 
     const project = await db.prepare(
       `SELECT process_image_b64 FROM gov_support_projects WHERE id = ? AND user_id = ?`
@@ -5162,6 +5234,11 @@ app.get('/api/gov-support/projects/:id/visual-image/:key', async (c) => {
       `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
     ).bind(sessionToken).first() as any
     if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+
+    const visualKey = c.req.param('key')
+    const allowed = await gsIsVisualAccessAllowed(db, c.req.param('id'), sess.user_id, (b) =>
+      typeof b.visualUrl === 'string' && b.visualUrl.indexOf('/visual-image/' + visualKey) !== -1)
+    if (!allowed) return c.json({ success: false, message: '결제 후 확인할 수 있습니다.', code: 'PAYMENT_REQUIRED' }, 402)
 
     // 2026-11-04: visual_images_b64는 슬롯 4~7개 분량의 base64 이미지를 전부 담은
     // {visualId: dataUri} JSON 맵이라(실측: 최대 2.4MB) 컬럼 전체를 매번 통째로
@@ -5208,11 +5285,16 @@ app.get('/api/gov-support/projects/:id/export-docx', async (c) => {
     if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
 
     const project = await db.prepare(
-      `SELECT program_name, status, generated_content, generated_at, process_image_b64, visual_images_b64 FROM gov_support_projects WHERE id = ? AND user_id = ?`
+      `SELECT program_name, status, generated_content, generated_at, process_image_b64, visual_images_b64, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
     ).bind(c.req.param('id'), sess.user_id).first() as any
     if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
     if (project.status !== 'generated' || !project.generated_content) {
       return c.json({ success: false, message: '아직 생성된 초안이 없습니다.' }, 400)
+    }
+    // 2026-11-30: 다운로드(.docx)는 미리보기 분량과 무관하게 결제 전에는 항상 막는다 —
+    // "일부만 내려받기"는 지원하지 않는다.
+    if (!project.unlocked_at) {
+      return c.json({ success: false, message: '결제 후 다운로드할 수 있습니다.', code: 'PAYMENT_REQUIRED' }, 402)
     }
 
     let visualImages: Record<string, string> = {}
@@ -5245,6 +5327,71 @@ app.get('/api/gov-support/projects/:id/export-docx', async (c) => {
       message: `gov-support export-docx 실패: ${err?.message || err}`,
       route: '/api/gov-support/projects/:id/export-docx',
     }).catch(() => {})
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// POST /api/gov-support/projects/:id/unlock/prepare — 사업계획서 전체보기/다운로드
+// 잠금해제 결제 준비. 기존 크레딧 결제(/api/payments/prepare)와 같은 PG(토스/나이스페이)
+// 결제창을 그대로 재사용하되, 크레딧 패키지가 아니라 이 프로젝트 1건을 가리키는
+// payment_logs 행(product='gov_support_unlock', ref_id=프로젝트 id)을 만든다.
+app.post('/api/gov-support/projects/:id/unlock/prepare', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    if (!sessionToken) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+    const sess = await db.prepare(
+      `SELECT s.user_id, u.name, u.email, u.referrer FROM user_sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token = ? AND s.expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: false, message: '세션이 만료되었습니다.' }, 401)
+
+    const projectId = c.req.param('id')
+    const project = await db.prepare(
+      `SELECT id, program_name, status, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
+    ).bind(projectId, sess.user_id).first() as any
+    if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
+    if (project.status !== 'generated') return c.json({ success: false, message: '아직 생성된 초안이 없습니다.' }, 400)
+    if (project.unlocked_at) return c.json({ success: false, message: '이미 결제된 사업계획서입니다.' }, 400)
+
+    const { amount, isPromo } = gsUnlockPriceFor(sess.referrer)
+    const pg = activeKrPg(c.env)
+
+    // 기존 크레딧 결제와 동일한 중복 orderId 방지 — 5분 내 같은 프로젝트에 대한
+    // pending 레코드가 있으면 재사용(결제창 중복 호출 방어)
+    const existing = await db.prepare(
+      `SELECT order_id FROM payment_logs
+       WHERE user_id = ? AND ref_id = ? AND product = 'gov_support_unlock' AND status = 'pending'
+         AND created_at > datetime('now', '-5 minutes')
+       ORDER BY created_at DESC LIMIT 1`
+    ).bind(sess.user_id, projectId).first() as any
+
+    const base = {
+      success: true,
+      amount,
+      credits: 0,
+      isPromo,
+      orderName: `사업계획서 전체보기·다운로드 — ${project.program_name}`,
+      customerName: sess.name,
+      customerEmail: sess.email,
+      userId: sess.user_id,
+      pg,
+      clientKey: pg === 'toss' ? (c.env.TOSS_CLIENT_KEY || '') : '',
+      clientId: pg === 'nicepay' ? (c.env.NICEPAY_CLIENT_ID || '') : '',
+    }
+
+    if (existing?.order_id) return c.json({ ...base, orderId: existing.order_id })
+
+    const shortUid = sess.user_id.slice(0, 6)
+    const orderId = `lookbook-gs-${shortUid}-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+
+    await db.prepare(
+      `INSERT INTO payment_logs (user_id, order_id, amount, credits, status, pg_provider, currency, product, ref_id)
+       VALUES (?, ?, ?, 0, 'pending', ?, 'KRW', 'gov_support_unlock', ?)`
+    ).bind(sess.user_id, orderId, amount, pg, projectId).run()
+
+    return c.json({ ...base, orderId })
+  } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
 })
@@ -9854,9 +10001,23 @@ app.get('/gov-support/result/:id', (c) => {
     .rs-chart-row-fill { height: 100%; background: #3182F6; border-radius: 7px; }
     .rs-chart-row-fill-neg { background: #EF4444; }
     .rs-chart-row-val { width: 72px; flex-shrink: 0; text-align: right; font-weight: 700; color: #191F28; font-size: 11.5px; }
+    /* 2026-11-30: 결제 전 "A4 1페이지" 미리보기 — 서버가 이미 본문을 마스킹해서 보내므로
+       (src/gov/preview.ts) 이 블러는 보안이 아니라 "뭔가 생성됐다"는 걸 보여주는 눈속임용.
+       rs-locked-zone을 일정 높이로 잘라 그 아래를 그라디언트로 덮고, 그 위에 결제 CTA를 띄운다. */
+    .rs-locked { filter: blur(4px); opacity: .55; user-select: none; }
+    .rs-locked-zone { position: relative; max-height: 460px; overflow: hidden; }
+    .rs-locked-zone::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 240px; background: linear-gradient(to bottom, rgba(255,255,255,0) 0%, #FFFFFF 78%); pointer-events: none; }
+    .rs-paywall { position: absolute; left: 0; right: 0; bottom: 14px; z-index: 2; text-align: center; padding: 0 24px; }
+    .rs-paywall-title { font-size: 15.5px; font-weight: 800; color: #191F28; margin: 0 0 6px; }
+    .rs-paywall-desc { font-size: 12.5px; color: #4E5968; margin: 0 0 14px; line-height: 1.6; }
+    .rs-paywall-price-row { display: flex; align-items: baseline; justify-content: center; gap: 8px; margin: 0 0 14px; }
+    .rs-paywall-price { font-size: 21px; font-weight: 800; color: #3182F6; }
+    .rs-paywall-price-orig { font-size: 13px; color: #8B95A1; text-decoration: line-through; }
+    .rs-paywall-btn { display: inline-block; font-size: 15px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 13px 30px; cursor: pointer; }
+    .rs-paywall-btn:disabled { opacity: .6; cursor: default; }
     @media print {
       body { background: #fff; }
-      .rs-header, .rs-notice, .gs-topnav { display: none !important; }
+      .rs-header, .rs-notice, .gs-topnav, .rs-paywall { display: none !important; }
       .rs-wrap { padding: 0; }
       .rs-doc { box-shadow: none; border-radius: 0; padding: 0; }
       .rs-section { page-break-inside: avoid; }
@@ -10047,12 +10208,24 @@ app.get('/gov-support/result/:id', (c) => {
         return (b.label ? '<div class="rs-subhead2">' + rsEsc(b.label) + '</div>' : '') + '<table class="rs-table">' + head + rows + '</table>';
       }
       if (b.type === 'chart') {
+        // 2026-11-30: 결제 전 마스킹된 차트는 실제 finance 숫자를 그리지 않고
+        // 회색 플레이스홀더만 보여준다(src/gov/preview.ts __maskedChart).
+        if (b.__maskedChart) {
+          return '<div class="rs-chart"><div style="height:60px;border-radius:8px;background:#F2F4F6;"></div></div>' +
+            (b.caption ? '<div class="rs-visual-caption">' + rsEsc(b.caption) + '</div>' : '');
+        }
         var chartHtml = b.chartId === 'channel-margin' ? rsChartChannelMargin(window.RS_FINANCE)
           : b.chartId === 'revenue-scenario' ? rsChartRevenueScenario(window.RS_FINANCE)
           : rsChartCostBreakdown(window.RS_FINANCE);
         return chartHtml + (b.caption ? '<div class="rs-visual-caption">' + rsEsc(b.caption) + '</div>' : '');
       }
       if (b.type === 'visual') {
+        // 2026-11-30: 결제 전 마스킹된 시각화는 이미지 URL 자체를 서버가 내려주지 않는다
+        // (src/gov/preview.ts __maskedVisual) — 회색 플레이스홀더만 보여준다.
+        if (b.__maskedVisual) {
+          return '<div class="rs-visual-img" style="height:140px;background:#F2F4F6;"></div>' +
+            (b.caption ? '<div class="rs-visual-caption">' + rsEsc(b.caption) + '</div>' : '');
+        }
         if (b.visualId === 'process-flow' && window.RS_PROCESS_IMAGE_URL) {
           return '<img class="rs-visual-img" src="' + rsEsc(window.RS_PROCESS_IMAGE_URL) + '" alt="' + rsEsc(b.caption||'') + '"/>' + (b.caption ? '<div class="rs-visual-caption">' + rsEsc(b.caption) + '</div>' : '');
         }
@@ -10074,6 +10247,61 @@ app.get('/gov-support/result/:id', (c) => {
       if (b.type === 'evidenceGap') return '<div class="rs-evidence-gap"><b>⚠️ 근거 필요: ' + rsEsc(b.need) + '</b>' + rsEsc(b.how) + '</div>';
       // 알 수 없는 표현방법(AC-18) — 크래시 없이 회색 플레이스홀더로 렌더한다.
       return '<div style="background:#F2F4F6;border-radius:10px;padding:10px 14px;font-size:12px;color:#8B95A1;margin:0 0 14px;">지원하지 않는 표현방법입니다' + (b.type ? ' (' + rsEsc(b.type) + ')' : '') + '</div>';
+    }
+
+    // 결제 전 마스킹된(__locked) 블록/섹션 머리말을 블러 처리용 래퍼로 감싼다.
+    function rsLockWrap(html, locked) {
+      return (locked && html) ? '<div class="rs-locked">' + html + '</div>' : html;
+    }
+
+    function rsRenderSection(s) {
+      var blocksHtml = (s.blocks || []).map(function (b) {
+        return rsLockWrap(rsRenderBlock(b), !!b.__locked);
+      }).join('');
+      var headHtml = rsLockWrap(
+        '<div class="rs-headline">' + rsEsc(s.headline) + '</div>' + (s.lead ? '<p class="rs-lead">' + rsEsc(s.lead) + '</p>' : ''),
+        !!s.__headLocked
+      );
+      return '<div class="rs-section">' + headHtml + blocksHtml + '</div>';
+    }
+
+    function rsPaywallHtml(data) {
+      var price = data.unlockPrice || { amount: 0, isPromo: false };
+      return '<div class="rs-paywall">' +
+        '<div class="rs-paywall-title">🔒 여기까지는 미리보기예요</div>' +
+        '<div class="rs-paywall-desc">결제하면 전체 내용을 바로 확인하고,<br/>워드(.docx) 파일로 다운로드할 수 있어요.</div>' +
+        '<div class="rs-paywall-price-row">' +
+          (price.isPromo ? '<span class="rs-paywall-price-orig">118,000원</span>' : '') +
+          '<span class="rs-paywall-price">' + Number(price.amount || 0).toLocaleString() + '원</span>' +
+        '</div>' +
+        '<button type="button" class="rs-paywall-btn" id="rsUnlockBtn" onclick="rsStartUnlockPayment()">결제하고 전체 보기</button>' +
+        '</div>';
+    }
+
+    // 2026-11-30: 기존 크레딧 결제 SDK 호출 함수(app.js의 startTossPayment/startNicepayPayment)를
+    // 그대로 재사용한다 — successUrl/returnUrl이 전역 고정 경로(/payment/toss/success,
+    // /payment/return)라 product 종류와 무관하게 동작하고, 그 경로들이 서버에서
+    // product='gov_support_unlock'이면 이 결과 페이지(?paid=1)로 되돌려준다.
+    async function rsStartUnlockPayment() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); return; }
+      var btn = document.getElementById('rsUnlockBtn');
+      try {
+        if (btn) { btn.disabled = true; btn.textContent = '결제 준비 중...'; }
+        var res = await fetch('/api/gov-support/projects/' + RS_PROJECT_ID + '/unlock/prepare', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
+        });
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '결제 준비 실패');
+        if (data.pg === 'nicepay') { await startNicepayPayment(data, btn); }
+        else { await startTossPayment(data, btn); }
+      } catch (e) {
+        if (btn) { btn.disabled = false; btn.textContent = '결제하고 전체 보기'; }
+        if (e && e.code !== 'USER_CANCEL') {
+          showToast('결제 준비 중 오류가 발생했어요: ' + ((e && e.message) || ''), 'error');
+        }
+      }
     }
 
     async function rsLoad() {
@@ -10100,13 +10328,25 @@ app.get('/gov-support/result/:id', (c) => {
         var sections = (data.content.sections || []).slice().sort(function (a, b) {
           return GS_DISPLAY_ORDER.indexOf(a.sectionId) - GS_DISPLAY_ORDER.indexOf(b.sectionId);
         });
+        var hr = '<hr style="border:none;border-top:1px solid #E5E8EB;margin:28px 0;" />';
+
+        // 2026-11-30: 결제 전이면(data.unlocked === false) 미리보기 분량을 넘어서는
+        // 지점부터(섹션 머리말이 마스킹됐거나, 블록 중 하나라도 마스킹됐으면) 끝까지를
+        // 하나의 .rs-locked-zone으로 묶어 그 안에서 블러+그라디언트+결제 CTA를 보여준다.
+        var zoneStartIdx = sections.findIndex(function (s) {
+          return s.__headLocked || (s.blocks || []).some(function (b) { return b.__locked; });
+        });
+        if (zoneStartIdx === -1) zoneStartIdx = sections.length;
+        var visibleSections = sections.slice(0, zoneStartIdx);
+        var zoneSections = sections.slice(zoneStartIdx);
+
         var html = '<h1 style="font-size:20px;font-weight:800;color:#191F28;margin:0 0 4px;">' + rsEsc(data.programName) + ' 사업계획서 초안</h1>';
         html += '<p style="font-size:12px;color:#8B95A1;margin:0 0 24px;">AI 생성 — ' + rsEsc(data.generatedAt || '') + '</p>';
-        html += sections.map(function (s) {
-          var badges = '';
-          var blocksHtml = (s.blocks || []).map(rsRenderBlock).join('');
-          return '<div class="rs-section">' + badges + '<div class="rs-headline">' + rsEsc(s.headline) + '</div>' + (s.lead ? '<p class="rs-lead">' + rsEsc(s.lead) + '</p>' : '') + blocksHtml + '</div>';
-        }).join('<hr style="border:none;border-top:1px solid #E5E8EB;margin:28px 0;" />');
+        html += visibleSections.map(rsRenderSection).join(hr);
+        if (zoneSections.length) {
+          if (visibleSections.length) html += hr;
+          html += '<div class="rs-locked-zone">' + zoneSections.map(rsRenderSection).join(hr) + rsPaywallHtml(data) + '</div>';
+        }
         document.getElementById('rsDoc').innerHTML = html;
         document.getElementById('rsLoading').style.display = 'none';
         document.getElementById('rsContent').style.display = 'block';
@@ -10114,10 +10354,27 @@ app.get('/gov-support/result/:id', (c) => {
         // 2026-10-31: 편집 가능한 .docx 다운로드 — 인증이 필요한 GET이라 process-image와
         // 같은 패턴으로 토큰을 쿼리스트링에 실어 보낸다(JS fetch+blob 대신 <a download>가
         // 브라우저 기본 다운로드 UI를 그대로 쓸 수 있어 더 단순하고 안정적).
+        // 2026-11-30: 결제 전에는 export-docx 자체가 402를 내려주므로(서버 쪽 가드),
+        // 링크를 거기로 보내는 대신 결제 플로우를 바로 띄운다.
         var rsDocxLink = document.getElementById('rsDocxLink');
         if (rsDocxLink) {
-          rsDocxLink.href = '/api/gov-support/projects/' + RS_PROJECT_ID + '/export-docx?token=' + encodeURIComponent(token);
+          if (data.unlocked) {
+            rsDocxLink.href = '/api/gov-support/projects/' + RS_PROJECT_ID + '/export-docx?token=' + encodeURIComponent(token);
+            rsDocxLink.onclick = null;
+            rsDocxLink.textContent = '워드로 다운로드';
+          } else {
+            rsDocxLink.href = '#';
+            rsDocxLink.textContent = '결제하고 다운로드';
+            rsDocxLink.onclick = function (e) { e.preventDefault(); rsStartUnlockPayment(); };
+          }
           rsDocxLink.style.display = 'inline-block';
+        }
+
+        // 결제 성공 후 되돌아온 경우(/payment/toss/success, /payment/return가
+        // ?paid=1로 리다이렉트) — 토스트만 띄우고 URL은 깨끗하게 정리한다.
+        if (new URLSearchParams(location.search).get('paid') === '1') {
+          showToast('결제가 완료됐어요! 전체 내용을 확인해보세요.', 'success');
+          history.replaceState(null, '', location.pathname);
         }
       } catch (e) {
         // 2026-10-27: 여기서 뭔가 던지면(네트워크 오류든 예상 못한 데이터 모양이든)
@@ -10775,7 +11032,7 @@ app.get('/api/admin/users/:id/payments', adminAuth, async (c) => {
     const offset = (page - 1) * limit
     const total: any = await db.prepare(`SELECT COUNT(*) as cnt FROM payment_logs WHERE user_id = ?`).bind(id).first()
     const payments = await db.prepare(
-      `SELECT order_id, amount, credits, status, pg_provider, currency, pg_method, created_at, paid_at
+      `SELECT order_id, amount, credits, status, pg_provider, currency, pg_method, product, created_at, paid_at
        FROM payment_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?`
     ).bind(id, limit, offset).all()
     return c.json({ success: true, payments: payments.results, total: total?.cnt || 0, page, limit })
@@ -11028,7 +11285,7 @@ app.get('/api/bfm/members/:id/payments', bfmAdminAuth, async (c) => {
     const offset = (page - 1) * limit
     const total: any = await db.prepare(`SELECT COUNT(*) as cnt FROM payment_logs WHERE user_id = ?`).bind(id).first()
     const payments = await db.prepare(
-      `SELECT order_id, amount, credits, status, pg_provider, currency, pg_method, created_at, paid_at
+      `SELECT order_id, amount, credits, status, pg_provider, currency, pg_method, product, created_at, paid_at
        FROM payment_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?`
     ).bind(id, limit, offset).all()
     return c.json({ success: true, payments: payments.results, total: total?.cnt || 0, page, limit })
@@ -11577,6 +11834,54 @@ app.post('/payment/stripe/webhook', async (c) => {
   }
 })
 
+// 2026-11-30: payment_logs가 "크레딧 충전"뿐 아니라 "사업계획서 잠금해제"(product=
+// 'gov_support_unlock')도 담게 되면서, 토스/나이스페이 승인(success/return)·취소
+// (webhook)·관리자 수동취소까지 총 5곳에서 "결제 성공/취소 시 뭘 지급·회수할지"가
+// log.product에 따라 갈린다 — 그 분기를 한곳에 모아 중복을 막는다.
+async function settlePaymentLogPaid(db: D1Database, log: any, orderId: string): Promise<void> {
+  if (log.product === 'gov_support_unlock') {
+    if (log.ref_id) {
+      await db.prepare(
+        `UPDATE gov_support_projects SET unlocked_at = datetime('now') WHERE id = ? AND user_id = ?`
+      ).bind(log.ref_id, log.user_id).run()
+    }
+    return
+  }
+  const userRow = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(log.user_id).first() as any
+  const prevBal = userRow?.credits ?? 0
+  const newBal = prevBal + Number(log.credits)
+  await db.prepare(`UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`).bind(newBal, log.user_id).run()
+  await db.prepare(
+    `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id) VALUES (?, 'grant', ?, ?, 'payment', ?)`
+  ).bind(log.user_id, log.credits, newBal, orderId).run()
+  await grantBfmTrendPerkIfEligible(db, log.user_id, Number(log.amount), orderId)
+}
+
+// 결제 취소(웹훅/관리자 수동) 시 지급했던 것을 되돌린다. 크레딧은 "지급액과 현재
+// 잔액 중 작은 쪽만" 회수(이미 다 써버렸으면 0 미만으로 내려가지 않음)하던 기존
+// 정책을 그대로 유지한다.
+async function revertPaymentLogCanceled(db: D1Database, log: any, orderId: string, reason: string): Promise<number> {
+  if (log.product === 'gov_support_unlock') {
+    if (log.ref_id) {
+      await db.prepare(`UPDATE gov_support_projects SET unlocked_at = NULL WHERE id = ? AND user_id = ?`).bind(log.ref_id, log.user_id).run()
+    }
+    return 0
+  }
+  const userRow = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(log.user_id).first() as any
+  const currentBalance = userRow?.credits ?? 0
+  const originallyGranted = Number(log.credits) || 0
+  const revokeAmount = Math.min(originallyGranted, currentBalance)
+  const newBalance = Math.max(0, currentBalance - revokeAmount)
+  if (revokeAmount > 0) {
+    await db.prepare(`UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`).bind(newBalance, log.user_id).run()
+    await db.prepare(
+      `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id) VALUES (?, 'revoke', ?, ?, ?, ?)`
+    ).bind(log.user_id, -revokeAmount, newBalance, reason, orderId).run()
+  }
+  await revertBfmTrendPerkIfAny(db, orderId)
+  return revokeAmount
+}
+
 // GET /payment/toss/success — 토스페이먼츠 결제위젯 successUrl (브라우저가 리다이렉트되는 주소)
 // 서버 승인 모델: paymentKey/orderId/amount를 승인(confirm) API로 보내야 실제 결제(승인)가 완료됨.
 // 나이스페이와 달리 별도 서명 계산이 필요 없다 — 토스가 confirm 시점에 자체 서버 기록과 대조해 검증한다.
@@ -11589,7 +11894,7 @@ app.get('/payment/toss/success', async (c) => {
 
     // payment_logs pending 레코드 조회 + 금액 검증
     const log = await db.prepare(
-      `SELECT id, user_id, amount, credits, status FROM payment_logs
+      `SELECT id, user_id, amount, credits, status, product, ref_id FROM payment_logs
        WHERE order_id = ? AND status = 'pending'`
     ).bind(orderId).first() as any
     if (!log) {
@@ -11636,23 +11941,12 @@ app.get('/payment/toss/success', async (c) => {
       orderId
     ).run()
 
-    // users.credits 증가
-    const userRow = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(log.user_id).first() as any
-    const prevBal = userRow?.credits ?? 0
-    const newBal  = prevBal + Number(log.credits)
-    await db.prepare(
-      `UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`
-    ).bind(newBal, log.user_id).run()
+    await settlePaymentLogPaid(db, log, orderId)
 
-    // credit_logs grant 기록
-    await db.prepare(
-      `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
-       VALUES (?, 'grant', ?, ?, 'payment', ?)`
-    ).bind(log.user_id, log.credits, newBal, orderId).run()
-
-    await grantBfmTrendPerkIfEligible(db, log.user_id, Number(log.amount), orderId)
-
-    return c.redirect(`/payment/success?orderId=${encodeURIComponent(orderId)}`, 302)
+    const redirectTo = (log.product === 'gov_support_unlock' && log.ref_id)
+      ? `/gov-support/result/${log.ref_id}?paid=1`
+      : `/payment/success?orderId=${encodeURIComponent(orderId)}`
+    return c.redirect(redirectTo, 302)
   } catch (err: any) {
     console.error('payment/toss/success error:', err)
     return c.redirect(`/payment/fail?message=${encodeURIComponent('결제 처리 중 오류가 발생했습니다.')}`, 302)
@@ -11702,7 +11996,7 @@ app.post('/payment/toss/webhook', async (c) => {
     }
 
     const log = await db.prepare(
-      `SELECT id, user_id, credits, status FROM payment_logs WHERE order_id = ? OR payment_key = ?`
+      `SELECT id, user_id, credits, status, product, ref_id FROM payment_logs WHERE order_id = ? OR payment_key = ?`
     ).bind(orderId, paymentKey).first() as any
 
     if (!log) {
@@ -11730,22 +12024,8 @@ app.post('/payment/toss/webhook', async (c) => {
       return ackOk()
     }
 
-    const userRow = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(log.user_id).first() as any
-    const currentBalance = userRow?.credits ?? 0
-    const originallyGranted = Number(log.credits) || 0
-    const revokeAmount = Math.min(originallyGranted, currentBalance)
-    const newBalance = Math.max(0, currentBalance - revokeAmount)
-
-    if (revokeAmount > 0) {
-      await db.prepare(`UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`).bind(newBalance, log.user_id).run()
-      await db.prepare(
-        `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
-         VALUES (?, 'revoke', ?, ?, 'payment_cancel', ?)`
-      ).bind(log.user_id, -revokeAmount, newBalance, orderId).run()
-    }
-
+    const revokeAmount = await revertPaymentLogCanceled(db, log, orderId, 'payment_cancel')
     await db.prepare(`UPDATE payment_logs SET status='canceled' WHERE id=?`).bind(log.id).run()
-    await revertBfmTrendPerkIfAny(db, orderId)
 
     console.log(`토스 웹훅: 결제취소 처리 완료 — orderId=${orderId}, 회수 크레딧=${revokeAmount}`)
     return ackOk()
@@ -11793,7 +12073,7 @@ app.post('/payment/return', async (c) => {
 
     // payment_logs pending 레코드 조회 + 금액 검증
     const log = await db.prepare(
-      `SELECT id, user_id, amount, credits, status FROM payment_logs
+      `SELECT id, user_id, amount, credits, status, product, ref_id FROM payment_logs
        WHERE order_id = ? AND status = 'pending'`
     ).bind(orderId).first() as any
     if (!log) {
@@ -11841,23 +12121,12 @@ app.post('/payment/return', async (c) => {
       orderId
     ).run()
 
-    // users.credits 증가
-    const userRow = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(log.user_id).first() as any
-    const prevBal = userRow?.credits ?? 0
-    const newBal  = prevBal + Number(log.credits)
-    await db.prepare(
-      `UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`
-    ).bind(newBal, log.user_id).run()
+    await settlePaymentLogPaid(db, log, orderId)
 
-    // credit_logs grant 기록
-    await db.prepare(
-      `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
-       VALUES (?, 'grant', ?, ?, 'payment', ?)`
-    ).bind(log.user_id, log.credits, newBal, orderId).run()
-
-    await grantBfmTrendPerkIfEligible(db, log.user_id, Number(log.amount), orderId)
-
-    return c.redirect(`/payment/success?orderId=${encodeURIComponent(orderId)}`, 302)
+    const redirectTo = (log.product === 'gov_support_unlock' && log.ref_id)
+      ? `/gov-support/result/${log.ref_id}?paid=1`
+      : `/payment/success?orderId=${encodeURIComponent(orderId)}`
+    return c.redirect(redirectTo, 302)
   } catch (err: any) {
     console.error('payment/return error:', err)
     return c.redirect(`/payment/fail?message=${encodeURIComponent('결제 처리 중 오류가 발생했습니다.')}`, 302)
@@ -11908,7 +12177,7 @@ app.post('/payment/webhook', async (c) => {
     }
 
     const log = await db.prepare(
-      `SELECT id, user_id, credits, status FROM payment_logs WHERE order_id = ? OR payment_key = ?`
+      `SELECT id, user_id, credits, status, product, ref_id FROM payment_logs WHERE order_id = ? OR payment_key = ?`
     ).bind(orderId, tid).first() as any
 
     if (!log) {
@@ -11920,22 +12189,8 @@ app.post('/payment/webhook', async (c) => {
       return ackOk()
     }
 
-    const userRow = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(log.user_id).first() as any
-    const currentBalance = userRow?.credits ?? 0
-    const originallyGranted = Number(log.credits) || 0
-    const revokeAmount = Math.min(originallyGranted, currentBalance)
-    const newBalance = Math.max(0, currentBalance - revokeAmount)
-
-    if (revokeAmount > 0) {
-      await db.prepare(`UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`).bind(newBalance, log.user_id).run()
-      await db.prepare(
-        `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
-         VALUES (?, 'revoke', ?, ?, 'payment_cancel', ?)`
-      ).bind(log.user_id, -revokeAmount, newBalance, orderId).run()
-    }
-
+    const revokeAmount = await revertPaymentLogCanceled(db, log, orderId, 'payment_cancel')
     await db.prepare(`UPDATE payment_logs SET status='canceled' WHERE id=?`).bind(log.id).run()
-    await revertBfmTrendPerkIfAny(db, orderId)
 
     console.log(`나이스페이 웹훅: 결제취소 처리 완료 — orderId=${orderId}, 회수 크레딧=${revokeAmount}`)
     return ackOk()
@@ -11975,31 +12230,17 @@ app.post('/api/admin/payments/:orderId/force-cancel', adminAuth, async (c) => {
   const orderId = c.req.param('orderId')
   try {
     const log = await db.prepare(
-      `SELECT id, user_id, credits, status FROM payment_logs WHERE order_id = ?`
+      `SELECT id, user_id, credits, status, product, ref_id FROM payment_logs WHERE order_id = ?`
     ).bind(orderId).first() as any
 
     if (!log) return c.json({ success: false, message: '해당 order_id의 결제 내역을 찾을 수 없습니다.' }, 404)
     if (log.status === 'canceled') return c.json({ success: true, message: '이미 취소 처리된 건입니다.', revokeAmount: 0 })
 
-    const userRow = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(log.user_id).first() as any
-    const currentBalance = userRow?.credits ?? 0
-    const originallyGranted = Number(log.credits) || 0
-    const revokeAmount = Math.min(originallyGranted, currentBalance)
-    const newBalance = Math.max(0, currentBalance - revokeAmount)
-
-    if (revokeAmount > 0) {
-      await db.prepare(`UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`).bind(newBalance, log.user_id).run()
-      await db.prepare(
-        `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
-         VALUES (?, 'revoke', ?, ?, 'payment_cancel_manual', ?)`
-      ).bind(log.user_id, -revokeAmount, newBalance, orderId).run()
-    }
-
+    const revokeAmount = await revertPaymentLogCanceled(db, log, orderId, 'payment_cancel_manual')
     await db.prepare(`UPDATE payment_logs SET status='canceled' WHERE id=?`).bind(log.id).run()
-    await revertBfmTrendPerkIfAny(db, orderId)
 
     console.log(`관리자 수동 결제취소 처리 완료 — orderId=${orderId}, 회수 크레딧=${revokeAmount}`)
-    return c.json({ success: true, revokeAmount, newBalance })
+    return c.json({ success: true, revokeAmount })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
@@ -20827,13 +21068,14 @@ app.get('/admin02', (c) => {
               <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">작성자</th>
               <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">지원사업</th>
               <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">상태</th>
+              <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">결제</th>
               <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">최종수정</th>
               <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">생성일</th>
               <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">관리</th>
             </tr>
           </thead>
           <tbody id="gsProjectsTableBody">
-            <tr><td colspan="6" style="text-align:center;padding:40px;color:#8b8ba0;font-size:13px;">로딩 중...</td></tr>
+            <tr><td colspan="7" style="text-align:center;padding:40px;color:#8b8ba0;font-size:13px;">로딩 중...</td></tr>
           </tbody>
         </table>
         </div>
@@ -21660,9 +21902,10 @@ async function loadUserDetailPayments(page) {
     document.getElementById('userDetailPayments').innerHTML = list.length
       ? '<div style="display:flex;flex-direction:column;gap:6px;">' + list.map(function(p) {
           var statusColor = p.status === 'paid' ? '#22c55e' : (p.status === 'refunded' ? '#ef4444' : '#8b8ba0')
+          var productLabel = p.product === 'gov_support_unlock' ? '사업계획서 다운로드' : ('+' + (p.credits || 0) + '크레딧')
           return '<div style="display:flex;justify-content:space-between;font-size:12px;background:#0f0f1a;border:1px solid #2e2e50;border-radius:8px;padding:8px 12px;">'
             + '<span>' + (p.created_at ? p.created_at.slice(0,16).replace('T',' ') : '-') + ' · ' + (p.pg_provider || '-') + '</span>'
-            + '<span>' + (p.amount != null ? p.amount.toLocaleString() : '-') + ' ' + (p.currency || '') + ' → +' + (p.credits || 0) + '크레딧</span>'
+            + '<span>' + (p.amount != null ? p.amount.toLocaleString() : '-') + ' ' + (p.currency || '') + ' → ' + productLabel + '</span>'
             + '<span style="color:' + statusColor + ';font-weight:600;">' + (p.status || '-') + '</span>'
             + '</div>'
         }).join('') + '</div>'
@@ -23093,7 +23336,7 @@ async function loadGsProjects() {
     renderGsProjectsPagination(data.total || 0, data.page || 1, data.limit || GS_PROJECTS_PER_PAGE)
   } catch (e) {
     document.getElementById('gsProjectsTableBody').innerHTML =
-      '<tr><td colspan="6" style="text-align:center;padding:40px;color:#ef4444;font-size:13px;">⚠️ 로딩 실패</td></tr>'
+      '<tr><td colspan="7" style="text-align:center;padding:40px;color:#ef4444;font-size:13px;">⚠️ 로딩 실패</td></tr>'
   }
 }
 
@@ -23106,14 +23349,18 @@ function renderGsProjectsTable(projects) {
   gsProjectsCache = projects
   const tbody = document.getElementById('gsProjectsTableBody')
   if (!projects.length) {
-    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:40px;color:#8b8ba0;font-size:13px;">조건에 맞는 작성 내역이 없습니다</td></tr>'
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:40px;color:#8b8ba0;font-size:13px;">조건에 맞는 작성 내역이 없습니다</td></tr>'
     return
   }
   tbody.innerHTML = projects.map(function(p) {
+    var unlockBadge = p.unlocked_at
+      ? '<span style="font-size:11px;background:#22c55e22;color:#22c55e;padding:2px 8px;border-radius:10px;border:1px solid #22c55e44;">결제완료</span>'
+      : '<span style="font-size:11px;background:#3a3a60;color:#8b8ba0;padding:2px 8px;border-radius:10px;">미결제</span>'
     return '<tr style="border-bottom:1px solid #1e1e3a;">'
       + '<td style="padding:12px 16px;font-size:12px;color:#c8c8dc;">' + escHtml(p.user_name || '-') + '<br/><span style="color:#8b8ba0;">' + escHtml(p.user_email || '') + '</span></td>'
       + '<td style="padding:12px 16px;font-size:12px;color:#e0e0f0;">' + escHtml(p.program_name || p.program_id || '') + '</td>'
       + '<td style="padding:12px 16px;text-align:center;">' + (GS_PROJ_STATUS_BADGE[p.status] || escHtml(p.status || '')) + '</td>'
+      + '<td style="padding:12px 16px;text-align:center;">' + unlockBadge + '</td>'
       + '<td style="padding:12px 16px;font-size:12px;color:#8b8ba0;white-space:nowrap;">' + (p.updated_at || '').replace('T',' ').slice(0,16) + '</td>'
       + '<td style="padding:12px 16px;font-size:12px;color:#8b8ba0;white-space:nowrap;">' + (p.generated_at ? (p.generated_at || '').replace('T',' ').slice(0,16) : '-') + '</td>'
       + '<td style="padding:12px 16px;text-align:center;"><button class="btn-sm" style="font-size:12px;padding:4px 10px;" onclick="showGsProjectDetail(\\'' + p.id + '\\')">상세</button></td>'
@@ -23132,6 +23379,7 @@ async function showGsProjectDetail(id) {
     let html = '<b>작성자</b> ' + escHtml(p.user_name || '-') + ' (' + escHtml(p.user_email || '') + ')<br/>'
       + '<b>지원사업</b> ' + escHtml(p.program_name || p.program_id || '') + '<br/>'
       + '<b>상태</b> ' + escHtml(p.status || '') + '<br/>'
+      + '<b>결제(전체보기/다운로드)</b> ' + (p.unlocked_at ? ('결제완료 — ' + escHtml((p.unlocked_at || '').replace('T',' ').slice(0,16))) : '미결제') + '<br/>'
       + '<b>최종수정</b> ' + escHtml((p.updated_at || '').replace('T',' ').slice(0,16)) + '<br/>'
       + '<b>생성일</b> ' + escHtml(p.generated_at ? (p.generated_at || '').replace('T',' ').slice(0,16) : '-') + '<br/><br/>'
       + '<b>── 답변(answers) ──</b><br/>' + escHtml(JSON.stringify(p.answers || {}, null, 2))
@@ -23256,7 +23504,7 @@ app.get('/bfm-admin', (c) => {
         <button onclick="closePaymentsModal()" class="text-gray-400 btn"><i class="fas fa-times"></i></button>
       </div>
       <table>
-        <thead><tr><th>주문번호</th><th>크레딧</th><th>금액</th><th>상태</th><th>결제일</th></tr></thead>
+        <thead><tr><th>주문번호</th><th>상품</th><th>크레딧</th><th>금액</th><th>상태</th><th>결제일</th></tr></thead>
         <tbody id="paymentsTbody"></tbody>
       </table>
       <p id="paymentsEmpty" class="text-sm text-gray-400 text-center py-6" hidden>결제 내역이 없습니다.</p>
@@ -23385,9 +23633,11 @@ app.get('/bfm-admin', (c) => {
           show('paymentsEmpty');
         } else {
           hide('paymentsEmpty');
+          var productLabel = { gov_support_unlock: '사업계획서 다운로드', credits: '크레딧 충전' };
           tbody.innerHTML = data.payments.map(function (p) {
             return '<tr>'
               + '<td class="text-gray-500">' + p.order_id + '</td>'
+              + '<td>' + (productLabel[p.product] || p.product || '크레딧 충전') + '</td>'
               + '<td>' + (p.credits ?? '-') + '</td>'
               + '<td>' + (p.amount != null ? Number(p.amount).toLocaleString() + (p.currency || '') : '-') + '</td>'
               + '<td>' + (statusLabel[p.status] || p.status) + '</td>'
