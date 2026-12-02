@@ -4084,7 +4084,6 @@ app.get('/trend-weekly', (c) => {
             <a href="/dashboard#history" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#B7B7C2;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#202127'" onmouseout="this.style.background=''">생성 내역</a>
             <a href="http://pf.kakao.com/_wFyCX/chat" target="_blank" onclick="gaEvent('kakao_channel_add_click', Object.assign({source:'user_menu'}, getStoredUtm())); document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#B7B7C2;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#202127'" onmouseout="this.style.background=''">카톡 문의</a>
             <a href="/gov-support" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#B7B7C2;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#202127'" onmouseout="this.style.background=''">지원사업 도우미</a>
-            <a href="/video-course" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#B7B7C2;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#202127'" onmouseout="this.style.background=''">작성팁 동영상강의</a>
             <a href="https://www.aifashion.co.kr/about" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#B7B7C2;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#202127'" onmouseout="this.style.background=''">서비스소개</a>
             <div style="height:1px;background:#2C2D35;margin:4px 0;"></div>
             <button onclick="handleLogout()" style="display:block;width:100%;text-align:left;padding:9px 12px;font-size:13px;color:#ef4444;background:none;border:none;cursor:pointer;border-radius:10px;" onmouseover="this.style.background='#ef444411'" onmouseout="this.style.background=''">로그아웃</button>
@@ -4623,7 +4622,6 @@ function govSupportTopNav(c: any, maxWidth: number): string {
           <a href="/dashboard#history" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''" data-i18n="nav-history">생성 내역</a>
           <a href="/trend-weekly" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">주간 트렌드 분석</a>
           <a href="/gov-support" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">지원사업 도우미</a>
-          <a href="/video-course" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">작성팁 동영상강의</a>
           <div style="height:1px;background:var(--gapp-border,#E5E8EB);margin:4px 0;"></div>
           <button onclick="handleLogout()" style="display:block;width:100%;text-align:left;padding:9px 12px;font-size:13px;color:#ef4444;background:none;border:none;cursor:pointer;border-radius:10px;" onmouseover="this.style.background='#ef444411'" onmouseout="this.style.background=''" data-i18n="nav-logout">로그아웃</button>
         </div>
@@ -4982,6 +4980,23 @@ app.get('/gov-support', async (c) => {
     .gs-next-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-top: 1px solid #E5E8EB; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 20; }
     .gs-next-btn { display: block; width: 100%; max-width: 448px; margin: 0 auto; padding: 15px; background: #3182F6; color: #fff; border: none; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; }
     .gs-next-btn:disabled { background: #D1D6DB; cursor: not-allowed; }
+    .gs-toptabs { display: flex; max-width: 480px; margin: 0 auto; padding: 0 16px; border-bottom: 1px solid #E5E8EB; }
+    .gs-toptab { flex: 1; padding: 14px 4px; background: none; border: none; font-size: 15px; font-weight: 600; color: #8B95A1; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+    .gs-toptab.active { color: #191F28; border-bottom-color: #3182F6; font-weight: 700; }
+    .vc-thumb { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 16px; background: #E5E8EB; margin: 20px 0 18px; }
+    .vc-title { font-size: 21px; font-weight: 800; color: #191F28; margin: 0 0 6px; }
+    .vc-subtitle { font-size: 14px; color: #4E5968; margin: 0 0 4px; }
+    .vc-duration { font-size: 12.5px; color: #8B95A1; margin: 0 0 18px; }
+    .vc-description { font-size: 14px; color: #333D4B; line-height: 1.7; white-space: pre-wrap; margin-bottom: 24px; }
+    .vc-paywall { position: fixed; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-top: 1px solid #E5E8EB; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); z-index: 20; }
+    .vc-paywall-inner { max-width: 448px; margin: 0 auto; }
+    .vc-paywall-price-row { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+    .vc-paywall-price { font-size: 20px; font-weight: 800; color: #191F28; }
+    .vc-paywall-credit-toggle { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #4E5968; margin-bottom: 10px; cursor: pointer; }
+    .vc-buy-btn { display: block; width: 100%; padding: 15px; background: #3182F6; color: #fff; border: none; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; }
+    .vc-buy-btn:disabled { background: #D1D6DB; cursor: not-allowed; }
+    .vc-watch-link { display: block; width: 100%; text-align: center; padding: 15px; background: #3182F6; color: #fff; border-radius: 14px; font-size: 16px; font-weight: 700; text-decoration: none; }
+    .vc-pending { text-align: center; padding: 80px 16px; color: #8B95A1; font-size: 14px; }
   </style>
 
   <div class="gs-wrap">
@@ -4992,20 +5007,41 @@ app.get('/gov-support', async (c) => {
       <a href="/gov-support/my" style="font-size:12.5px;font-weight:700;color:#3182F6;text-decoration:none;white-space:nowrap;">내 사업계획서</a>
     </div>
 
-    <div class="gs-inner">
-      <div class="gs-intro">
-        <h1>어떤 지원사업을<br/>준비하고 계신가요?</h1>
-        <p>신청하려는 사업을 선택해주세요.</p>
-      </div>
+    <div class="gs-toptabs">
+      <button type="button" class="gs-toptab active" id="gsTopTab-plan" onclick="gsSwitchTopTab('plan')">사업계획서 생성</button>
+      <button type="button" class="gs-toptab" id="gsTopTab-video" onclick="gsSwitchTopTab('video')">작성 팁 동영상 강의</button>
+    </div>
 
-      <div class="gs-prog-grid">
-        ${buttonsHtml}
-        ${isStandardReady
-          ? `<button type="button" class="gs-prog-btn gs-prog-btn-etc" id="gsBtn-standard" onclick="selectGsProgram('standard', '기타(사업계획서 표준형)')">기타(사업계획서 표준형)</button>`
-          : `<button type="button" class="gs-prog-btn gs-prog-btn-etc" id="gsBtn-standard" disabled>기타(사업계획서 표준형) <span class="gs-prog-pending-tag">AI 생성 준비 중</span></button>`}
-      </div>
+    <div id="gsPanelPlan">
+      <div class="gs-inner">
+        <div class="gs-intro">
+          <h1>어떤 지원사업을<br/>준비하고 계신가요?</h1>
+          <p>신청하려는 사업을 선택해주세요.</p>
+        </div>
 
-      <div class="gs-footer-disclaimer">본 콘텐츠는 정부지원사업 신청을 돕기 위한 참고 자료이며, 법률·세무 자문이 아닙니다.</div>
+        <div class="gs-prog-grid">
+          ${buttonsHtml}
+          ${isStandardReady
+            ? `<button type="button" class="gs-prog-btn gs-prog-btn-etc" id="gsBtn-standard" onclick="selectGsProgram('standard', '기타(사업계획서 표준형)')">기타(사업계획서 표준형)</button>`
+            : `<button type="button" class="gs-prog-btn gs-prog-btn-etc" id="gsBtn-standard" disabled>기타(사업계획서 표준형) <span class="gs-prog-pending-tag">AI 생성 준비 중</span></button>`}
+        </div>
+
+        <div class="gs-footer-disclaimer">본 콘텐츠는 정부지원사업 신청을 돕기 위한 참고 자료이며, 법률·세무 자문이 아닙니다.</div>
+      </div>
+    </div>
+
+    <div id="gsPanelVideo" style="display:none;">
+      <div class="gs-inner">
+        <div id="vcPending" class="vc-pending">불러오는 중...</div>
+        <div id="vcContent" style="display:none;">
+          <img id="vcThumb" class="vc-thumb" style="display:none;" />
+          <h1 id="vcTitle" class="vc-title"></h1>
+          <p id="vcSubtitle" class="vc-subtitle"></p>
+          <p id="vcDuration" class="vc-duration"></p>
+          <div id="vcDescription" class="vc-description"></div>
+        </div>
+      </div>
+      <div id="vcPaywall" style="display:none;"></div>
     </div>
 
     <div class="gs-next-bar" id="gsNextBar">
@@ -5014,6 +5050,25 @@ app.get('/gov-support', async (c) => {
   </div>
 
   <script>
+    // ─── 상단 탭(사업계획서 생성 / 작성 팁 동영상 강의) ───
+    // 2026-12-02 사용자 지시 — 두 기능을 별도 메뉴가 아니라 이 페이지 안의 탭으로
+    // 통합한다. 영상강의 탭 콘텐츠(가격/구매)는 처음 탭을 열 때 한 번만 불러온다.
+    var gsVideoTabLoaded = false;
+    function gsSwitchTopTab(name) {
+      document.getElementById('gsTopTab-plan').classList.toggle('active', name === 'plan');
+      document.getElementById('gsTopTab-video').classList.toggle('active', name === 'video');
+      document.getElementById('gsPanelPlan').style.display = name === 'plan' ? 'block' : 'none';
+      document.getElementById('gsPanelVideo').style.display = name === 'video' ? 'block' : 'none';
+      document.getElementById('gsNextBar').style.display = name === 'plan' ? 'block' : 'none';
+      var vp = document.getElementById('vcPaywall');
+      if (name === 'video') {
+        if (!gsVideoTabLoaded) { gsVideoTabLoaded = true; vcLoad(); }
+        else if (vp) vcRenderPaywall();
+      } else if (vp) {
+        vp.style.display = 'none';
+      }
+    }
+
     var gsSelected = null;
     var gsSelectedName = null;
     function selectGsProgram(id, name) {
@@ -5054,6 +5109,121 @@ app.get('/gov-support', async (c) => {
       }
     }
 
+    // ─── 작성 팁 동영상 강의 탭 콘텐츠 ───
+    var VC_COURSE = null;
+    var VC_ACCESS = null;
+
+    function vcRecalcPrice() {
+      var price = (VC_ACCESS && VC_ACCESS.price) || (VC_COURSE ? VC_COURSE.priceRegular : 0) || 0;
+      var useCredits = document.getElementById('vcUseCredits');
+      var credits = (VC_ACCESS && VC_ACCESS.credits) || 0;
+      var applied = (useCredits && useCredits.checked) ? Math.min(credits, price) : 0;
+      var remaining = Math.max(0, price - applied);
+      var priceEl = document.getElementById('vcPaywallPrice');
+      if (priceEl) priceEl.textContent = remaining.toLocaleString() + '원' + (applied > 0 ? ' (크레딧 ' + applied.toLocaleString() + ' 적용)' : '');
+    }
+
+    function vcRenderPaywall() {
+      var el = document.getElementById('vcPaywall');
+      if (!VC_COURSE || !VC_COURSE.available) {
+        el.style.display = 'none';
+        return;
+      }
+      if (VC_ACCESS && VC_ACCESS.purchased) {
+        el.innerHTML = '<div class="vc-paywall-inner"><a href="/video-course/watch" class="vc-watch-link">강의 보기</a></div>';
+        el.style.display = 'block';
+        return;
+      }
+      var price = (VC_ACCESS && VC_ACCESS.price) || VC_COURSE.priceRegular;
+      var credits = (VC_ACCESS && VC_ACCESS.credits) || 0;
+      var creditsToggle = credits > 0
+        ? '<label class="vc-paywall-credit-toggle"><input type="checkbox" id="vcUseCredits" onchange="vcRecalcPrice()"/>보유 크레딧 ' + credits.toLocaleString() + '개 사용</label>'
+        : '';
+      el.innerHTML = '<div class="vc-paywall-inner">' +
+        '<div class="vc-paywall-price-row"><span>🔒</span><span class="vc-paywall-price" id="vcPaywallPrice">' + Number(price || 0).toLocaleString() + '원</span></div>' +
+        creditsToggle +
+        '<button type="button" class="vc-buy-btn" id="vcBuyBtn" onclick="vcStartUnlockPayment()">구매하기</button>' +
+        '</div>';
+      el.style.display = 'block';
+    }
+
+    async function vcStartUnlockPayment() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      if (!token) { openModal('loginModal'); return; }
+      var btn = document.getElementById('vcBuyBtn');
+      var useCreditsEl = document.getElementById('vcUseCredits');
+      var creditsToApply = (useCreditsEl && useCreditsEl.checked) ? ((VC_ACCESS && VC_ACCESS.credits) || 0) : 0;
+      try {
+        if (btn) { btn.disabled = true; btn.textContent = '처리 중...'; }
+        var res = await fetch('/api/video-course/unlock/prepare', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
+          body: JSON.stringify({ creditsToApply: creditsToApply }),
+        });
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '결제 준비 실패');
+        if (data.fullyCoveredByCredits) {
+          showToast('보유 크레딧으로 구매가 완료됐어요!', 'success');
+          location.href = '/video-course/watch';
+          return;
+        }
+        if (data.pg === 'nicepay') { await startNicepayPayment(data, btn); }
+        else { await startTossPayment(data, btn); }
+      } catch (e) {
+        if (btn) { btn.disabled = false; btn.textContent = '구매하기'; }
+        if (e && e.code !== 'USER_CANCEL') {
+          showToast('결제 준비 중 오류가 발생했어요: ' + ((e && e.message) || ''), 'error');
+        }
+      }
+    }
+
+    async function vcLoad() {
+      try {
+        var token = localStorage.getItem('lookbook_token') || '';
+        var res = await fetch('/api/video-course');
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '불러오기 실패');
+        VC_COURSE = data.course;
+
+        if (token) {
+          try {
+            var accRes = await fetch('/api/video-course/access', { headers: { 'X-Session-Token': token } });
+            var accData = await accRes.json();
+            if (accData.success) VC_ACCESS = accData;
+          } catch (e) { /* 미로그인/만료 — 구매 전 가격(일반가)만 보여줌 */ }
+        }
+
+        document.getElementById('vcTitle').textContent = VC_COURSE.title || '사업계획서 작성팁 동영상 강의';
+        document.getElementById('vcSubtitle').textContent = VC_COURSE.subtitle || '';
+        document.getElementById('vcDuration').textContent = VC_COURSE.durationNote || '';
+        document.getElementById('vcDescription').textContent = VC_COURSE.description || '';
+        if (VC_COURSE.thumbnailB64) {
+          var thumb = document.getElementById('vcThumb');
+          thumb.src = VC_COURSE.thumbnailB64;
+          thumb.style.display = 'block';
+        }
+        if (!VC_COURSE.available) {
+          document.getElementById('vcDuration').textContent = '준비 중입니다.';
+        }
+
+        document.getElementById('vcPending').style.display = 'none';
+        document.getElementById('vcContent').style.display = 'block';
+        vcRenderPaywall();
+
+        if (new URLSearchParams(location.search).get('paid') === '1') {
+          showToast('결제가 완료됐어요! 강의를 시청해보세요.', 'success');
+          history.replaceState(null, '', location.pathname);
+        }
+      } catch (e) {
+        console.error('vcLoad error:', e);
+        document.getElementById('vcPending').innerHTML = '불러오는 중 오류가 발생했어요.<br/><button type="button" onclick="location.reload()" style="margin-top:10px;padding:8px 16px;border:none;border-radius:10px;background:#3182F6;color:#fff;font-size:13px;cursor:pointer;">새로고침</button>';
+        showToast('불러오기 중 오류가 발생했어요.', 'error');
+      }
+    }
+
+    (function () {
+      if (new URLSearchParams(location.search).get('tab') === 'video') gsSwitchTopTab('video');
+    })();
   </script>
   `, '', '패션 제조 브랜드를 위한 정부지원사업 사업계획서 작성 도우미 — 예비창업패키지·초기창업패키지 등 9개 사업', c.env.GA4_MEASUREMENT_ID))
 })
@@ -10423,8 +10593,8 @@ app.get('/api/admin/gov-support/examples/:programId/generation-status', adminAut
 })
 
 // ════════════════════════════════════════════
-// "작성팁 동영상강의" 판매 기능 (2026-12-01 사용자 지시) — 지원사업 도우미 옆에 새로 추가된
-// 상품. 강의는 1건뿐이라 video_course 싱글턴 행(id='main')으로 관리하고, ~1GB급 실제
+// "작성팁 동영상강의" 판매 기능 (2026-12-01 사용자 지시, 2026-12-02 /gov-support 페이지
+// 안의 탭으로 통합) — 강의는 1건뿐이라 video_course 싱글턴 행(id='main')으로 관리하고, ~1GB급 실제
 // 영상 파일은 D1/KV가 아니라 R2(VIDEO_COURSES_R2, migrations/0061 참고)에 저장한다.
 // 구매 여부는 payment_logs(product='video_course_unlock') 존재만으로 판단한다
 // (gov_support_unlock과 동일한 패턴 — 별도 "구매자" 테이블 없음).
@@ -11282,182 +11452,16 @@ app.get('/gov-support/result/:id', (c) => {
   `, '', 'AI가 생성한 지원사업 사업계획서 초안 — EZlook 지원사업 도우미', c.env.GA4_MEASUREMENT_ID))
 })
 
-// GET /video-course — "작성팁 동영상강의" 소개/구매 페이지. govSupportTopNav를 그대로
-// 재사용한다(지원사업 도우미 페이지들과 같은 로그인 아바타/드롭다운이 필요할 뿐, 이 메뉴
-// 자체에 "작성팁 동영상강의" 링크도 이미 들어있다). 로그인 없이도 소개는 볼 수 있고,
-// 구매 버튼을 누를 때만 로그인을 요구한다(gov-support 잠금해제 결제와 같은 흐름).
-app.get('/video-course', (c) => {
-  return c.html(htmlShell('작성팁 동영상강의', `
-  <div class="toast-container" id="toastContainer"></div>
-
-  <style>
-    body { background: #F2F4F6; }
-    .vc-wrap { min-height: 100vh; padding: 0 0 100px; background: #F2F4F6; }
-    .vc-inner { max-width: 480px; margin: 0 auto; padding: 0 16px; }
-    .vc-header { display:flex; align-items:center; gap:12px; max-width:480px; margin:0 auto; padding:16px; }
-    .vc-back { width: 40px; height: 40px; border: none; background: #FFFFFF; border-radius: 50%; color: #333D4B; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; text-decoration: none; box-shadow: 0 2px 8px rgba(15,23,42,0.06); }
-    .vc-thumb { width:100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 16px; background: #E5E8EB; margin-bottom: 18px; }
-    .vc-title { font-size: 21px; font-weight: 800; color: #191F28; margin: 0 0 6px; }
-    .vc-subtitle { font-size: 14px; color: #4E5968; margin: 0 0 4px; }
-    .vc-duration { font-size: 12.5px; color: #8B95A1; margin: 0 0 18px; }
-    .vc-description { font-size: 14px; color: #333D4B; line-height: 1.7; white-space: pre-wrap; margin-bottom: 24px; }
-    .vc-paywall { position: fixed; left:0; right:0; bottom:0; background:#FFFFFF; border-top:1px solid #E5E8EB; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); z-index: 20; }
-    .vc-paywall-inner { max-width: 448px; margin: 0 auto; }
-    .vc-paywall-price-row { display:flex; align-items:baseline; gap:8px; margin-bottom: 10px; }
-    .vc-paywall-price { font-size: 20px; font-weight: 800; color: #191F28; }
-    .vc-paywall-credit-toggle { display:flex; align-items:center; gap:6px; font-size:12.5px; color:#4E5968; margin-bottom:10px; cursor:pointer; }
-    .vc-buy-btn { display:block; width:100%; padding:15px; background:#3182F6; color:#fff; border:none; border-radius:14px; font-size:16px; font-weight:700; cursor:pointer; }
-    .vc-buy-btn:disabled { background:#D1D6DB; cursor:not-allowed; }
-    .vc-watch-link { display:block; width:100%; text-align:center; padding:15px; background:#3182F6; color:#fff; border-radius:14px; font-size:16px; font-weight:700; text-decoration:none; }
-    .vc-pending { text-align:center; padding:80px 16px; color:#8B95A1; font-size:14px; }
-  </style>
-
-  <div class="vc-wrap">
-    ${govSupportTopNav(c, 480)}
-    <div class="vc-header">
-      <a href="/gov-support" class="vc-back">‹</a>
-      <h1 style="font-size:17px;font-weight:700;color:#191F28;margin:0;">작성팁 동영상강의</h1>
-    </div>
-
-    <div class="vc-inner">
-      <div id="vcPending" class="vc-pending">불러오는 중...</div>
-      <div id="vcContent" style="display:none;">
-        <img id="vcThumb" class="vc-thumb" style="display:none;" />
-        <h1 id="vcTitle" class="vc-title"></h1>
-        <p id="vcSubtitle" class="vc-subtitle"></p>
-        <p id="vcDuration" class="vc-duration"></p>
-        <div id="vcDescription" class="vc-description"></div>
-      </div>
-    </div>
-
-    <div id="vcPaywall" style="display:none;"></div>
-  </div>
-
-  <script>
-    var VC_COURSE = null;
-    var VC_ACCESS = null;
-
-    function vcEsc(s) {
-      return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-    }
-
-    function vcRecalcPrice() {
-      var price = (VC_ACCESS && VC_ACCESS.price) || (VC_COURSE ? VC_COURSE.priceRegular : 0) || 0;
-      var useCredits = document.getElementById('vcUseCredits');
-      var credits = (VC_ACCESS && VC_ACCESS.credits) || 0;
-      var applied = (useCredits && useCredits.checked) ? Math.min(credits, price) : 0;
-      var remaining = Math.max(0, price - applied);
-      var priceEl = document.getElementById('vcPaywallPrice');
-      if (priceEl) priceEl.textContent = remaining.toLocaleString() + '원' + (applied > 0 ? ' (크레딧 ' + applied.toLocaleString() + ' 적용)' : '');
-    }
-
-    function vcRenderPaywall() {
-      var el = document.getElementById('vcPaywall');
-      if (!VC_COURSE || !VC_COURSE.available) {
-        el.style.display = 'none';
-        return;
-      }
-      if (VC_ACCESS && VC_ACCESS.purchased) {
-        el.innerHTML = '<div class="vc-paywall-inner"><a href="/video-course/watch" class="vc-watch-link">강의 보기</a></div>';
-        el.style.display = 'block';
-        return;
-      }
-      var price = (VC_ACCESS && VC_ACCESS.price) || VC_COURSE.priceRegular;
-      var credits = (VC_ACCESS && VC_ACCESS.credits) || 0;
-      var creditsToggle = credits > 0
-        ? '<label class="vc-paywall-credit-toggle"><input type="checkbox" id="vcUseCredits" onchange="vcRecalcPrice()"/>보유 크레딧 ' + credits.toLocaleString() + '개 사용</label>'
-        : '';
-      el.innerHTML = '<div class="vc-paywall-inner">' +
-        '<div class="vc-paywall-price-row"><span>🔒</span><span class="vc-paywall-price" id="vcPaywallPrice">' + Number(price || 0).toLocaleString() + '원</span></div>' +
-        creditsToggle +
-        '<button type="button" class="vc-buy-btn" id="vcBuyBtn" onclick="vcStartUnlockPayment()">구매하기</button>' +
-        '</div>';
-      el.style.display = 'block';
-    }
-
-    async function vcStartUnlockPayment() {
-      var token = localStorage.getItem('lookbook_token') || '';
-      if (!token) { openModal('loginModal'); return; }
-      var btn = document.getElementById('vcBuyBtn');
-      var useCreditsEl = document.getElementById('vcUseCredits');
-      var creditsToApply = (useCreditsEl && useCreditsEl.checked) ? ((VC_ACCESS && VC_ACCESS.credits) || 0) : 0;
-      try {
-        if (btn) { btn.disabled = true; btn.textContent = '처리 중...'; }
-        var res = await fetch('/api/video-course/unlock/prepare', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
-          body: JSON.stringify({ creditsToApply: creditsToApply }),
-        });
-        var data = await res.json();
-        if (!data.success) throw new Error(data.message || '결제 준비 실패');
-        if (data.fullyCoveredByCredits) {
-          showToast('보유 크레딧으로 구매가 완료됐어요!', 'success');
-          location.href = '/video-course/watch';
-          return;
-        }
-        if (data.pg === 'nicepay') { await startNicepayPayment(data, btn); }
-        else { await startTossPayment(data, btn); }
-      } catch (e) {
-        if (btn) { btn.disabled = false; btn.textContent = '구매하기'; }
-        if (e && e.code !== 'USER_CANCEL') {
-          showToast('결제 준비 중 오류가 발생했어요: ' + ((e && e.message) || ''), 'error');
-        }
-      }
-    }
-
-    async function vcLoad() {
-      try {
-        var token = localStorage.getItem('lookbook_token') || '';
-        var res = await fetch('/api/video-course');
-        var data = await res.json();
-        if (!data.success) throw new Error(data.message || '불러오기 실패');
-        VC_COURSE = data.course;
-
-        if (token) {
-          try {
-            var accRes = await fetch('/api/video-course/access', { headers: { 'X-Session-Token': token } });
-            var accData = await accRes.json();
-            if (accData.success) VC_ACCESS = accData;
-          } catch (e) { /* 미로그인/만료 — 구매 전 가격(일반가)만 보여줌 */ }
-        }
-
-        document.getElementById('vcTitle').textContent = VC_COURSE.title || '사업계획서 작성팁 동영상 강의';
-        document.getElementById('vcSubtitle').textContent = VC_COURSE.subtitle || '';
-        document.getElementById('vcDuration').textContent = VC_COURSE.durationNote || '';
-        document.getElementById('vcDescription').textContent = VC_COURSE.description || '';
-        if (VC_COURSE.thumbnailB64) {
-          var thumb = document.getElementById('vcThumb');
-          thumb.src = VC_COURSE.thumbnailB64;
-          thumb.style.display = 'block';
-        }
-        if (!VC_COURSE.available) {
-          document.getElementById('vcDuration').textContent = '준비 중입니다.';
-        }
-
-        document.getElementById('vcPending').style.display = 'none';
-        document.getElementById('vcContent').style.display = 'block';
-        vcRenderPaywall();
-
-        if (new URLSearchParams(location.search).get('paid') === '1') {
-          showToast('결제가 완료됐어요! 강의를 시청해보세요.', 'success');
-          history.replaceState(null, '', location.pathname);
-        }
-      } catch (e) {
-        console.error('vcLoad error:', e);
-        document.getElementById('vcPending').innerHTML = '불러오는 중 오류가 발생했어요.<br/><button type="button" onclick="location.reload()" style="margin-top:10px;padding:8px 16px;border:none;border-radius:10px;background:#3182F6;color:#fff;font-size:13px;cursor:pointer;">새로고침</button>';
-        showToast('불러오기 중 오류가 발생했어요.', 'error');
-      }
-    }
-
-    vcLoad();
-  </script>
-  `, '', '사업계획서 작성팁 동영상 강의 — 구매 후 기간 제한 없이 무제한 시청', c.env.GA4_MEASUREMENT_ID))
-})
+// GET /video-course — 2026-12-02 사용자 지시로 "작성팁 동영상강의"가 독립 페이지/메뉴가
+// 아니라 /gov-support 페이지 안의 탭("작성 팁 동영상 강의")으로 통합됐다. 혹시 남아있는
+// 북마크/링크가 있을 수 있어 그 탭으로 리다이렉트만 해준다(실제 소개/구매 UI는
+// 위 app.get('/gov-support', ...) 핸들러의 #gsPanelVideo 참고).
+app.get('/video-course', (c) => c.redirect('/gov-support?tab=video'))
 
 // GET /video-course/watch — 구매자 전용 강의 시청 페이지. 세션 토큰은 localStorage에만
 // 있어 서버에서 SSR 시점에 가드할 수 없으므로(쿠키 기반이 아님), gov-support/result
 // 페이지와 동일하게 클라이언트 JS가 로드 시점에 /api/video-course/access로 구매 여부를
-// 확인하고, 미구매/미로그인이면 /video-course로 돌려보낸다.
+// 확인하고, 미구매/미로그인이면 /gov-support 영상강의 탭으로 돌려보낸다.
 app.get('/video-course/watch', (c) => {
   return c.html(htmlShell('강의 시청', `
   <div class="toast-container" id="toastContainer"></div>
@@ -11475,7 +11479,7 @@ app.get('/video-course/watch', (c) => {
 
   <div class="vcw-wrap">
     <div class="vcw-header">
-      <a href="/video-course" class="vcw-back">‹</a>
+      <a href="/gov-support?tab=video" class="vcw-back">‹</a>
     </div>
     <div class="vcw-inner">
       <div id="vcwPending" class="vcw-pending">확인 중...</div>
@@ -11489,13 +11493,13 @@ app.get('/video-course/watch', (c) => {
   <script>
     async function vcwLoad() {
       var token = localStorage.getItem('lookbook_token') || '';
-      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/video-course'; return; }
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support?tab=video'; return; }
       try {
         var accRes = await fetch('/api/video-course/access', { headers: { 'X-Session-Token': token } });
         var accData = await accRes.json();
         if (!accData.success || !accData.purchased) {
           showToast('구매 후 시청할 수 있어요.', 'error');
-          location.href = '/video-course';
+          location.href = '/gov-support?tab=video';
           return;
         }
         var courseRes = await fetch('/api/video-course');
@@ -16099,7 +16103,6 @@ app.get('/about', (c) => {
             <a href="http://pf.kakao.com/_wFyCX/chat" target="_blank" onclick="gaEvent('kakao_channel_add_click', Object.assign({source:'user_menu'}, getStoredUtm())); document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:10px 14px;font-size:14px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">카톡 문의</a>
             <a href="/trend-weekly" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:10px 14px;font-size:14px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">주간 트렌드 분석</a>
             <a href="/gov-support" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:10px 14px;font-size:14px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">지원사업 도우미</a>
-            <a href="/video-course" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:10px 14px;font-size:14px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">작성팁 동영상강의</a>
             <a href="https://www.aifashion.co.kr/about" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:10px 14px;font-size:14px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">서비스소개</a>
             <div style="height:1px;background:#E5E8EB;margin:4px 0;"></div>
             <button onclick="handleLogout()" style="display:block;width:100%;text-align:left;padding:10px 14px;font-size:14px;color:#ef4444;background:none;border:none;cursor:pointer;border-radius:10px;" onmouseover="this.style.background='#ef444411'" onmouseout="this.style.background=''" data-i18n="nav-logout">로그아웃</button>
@@ -16779,12 +16782,6 @@ app.get('/dashboard', (c) => {
         <span class="db-menu-arrow">›</span>
       </a>
 
-      <!-- 작성팁 동영상강의 -->
-      <a href="/video-course" class="db-menu-item">
-        <span class="db-menu-label">작성팁 동영상강의</span>
-        <span class="db-menu-arrow">›</span>
-      </a>
-
       <!-- 서비스소개 -->
       <a href="https://www.aifashion.co.kr/about" class="db-menu-item">
         <span class="db-menu-label">서비스소개</span>
@@ -16839,7 +16836,6 @@ app.get('/dashboard', (c) => {
               <a href="http://pf.kakao.com/_wFyCX/chat" target="_blank" onclick="gaEvent('kakao_channel_add_click', Object.assign({source:'user_menu'}, getStoredUtm())); document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">카톡 문의</a>
               <a href="/trend-weekly" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">주간 트렌드 분석</a>
               <a href="/gov-support" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">지원사업 도우미</a>
-              <a href="/video-course" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">작성팁 동영상강의</a>
               <a href="https://www.aifashion.co.kr/about" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">서비스소개</a>
               <div style="height:1px;background:#E5E8EB;margin:4px 0;"></div>
               <button onclick="handleLogout()" style="display:block;width:100%;text-align:left;padding:9px 12px;font-size:13px;color:#ef4444;background:none;border:none;cursor:pointer;border-radius:10px;" onmouseover="this.style.background='#ef444411'" onmouseout="this.style.background=''" data-i18n="nav-logout">로그아웃</button>
@@ -17594,7 +17590,6 @@ const generatorPageHandler = (c: any, mode: 'model' | 'ghostcut' = 'model') => {
             <a href="http://pf.kakao.com/_wFyCX/chat" target="_blank" onclick="gaEvent('kakao_channel_add_click', Object.assign({source:'user_menu'}, getStoredUtm())); document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">카톡 문의</a>
             <a href="/trend-weekly" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">주간 트렌드 분석</a>
             <a href="/gov-support" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">지원사업 도우미</a>
-            <a href="/video-course" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">작성팁 동영상강의</a>
             <a href="https://www.aifashion.co.kr/about" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">서비스소개</a>
             <div style="height:1px;background:var(--gapp-border,#E5E8EB);margin:4px 0;"></div>
             <button onclick="handleLogout()" style="display:block;width:100%;text-align:left;padding:9px 12px;font-size:13px;color:#ef4444;background:none;border:none;cursor:pointer;border-radius:10px;" onmouseover="this.style.background='#ef444411'" onmouseout="this.style.background=''" data-i18n="nav-logout">로그아웃</button>
@@ -18643,7 +18638,6 @@ app.get('/my-production', (c) => {
             <a href="/dashboard#history" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#8B95A1;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">생성 내역</a>
             <a href="http://pf.kakao.com/_wFyCX/chat" target="_blank" onclick="gaEvent('kakao_channel_add_click', Object.assign({source:'user_menu'}, getStoredUtm())); document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#8B95A1;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">카톡 문의</a>
             <a href="/gov-support" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#8B95A1;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">지원사업 도우미</a>
-            <a href="/video-course" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#8B95A1;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">작성팁 동영상강의</a>
             <a href="https://www.aifashion.co.kr/about" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#8B95A1;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">서비스소개</a>
             <div style="height:1px;background:#E5E8EB;margin:4px 0;"></div>
             <button onclick="handleLogout()" style="display:block;width:100%;text-align:left;padding:9px 12px;font-size:13px;color:#ef4444;background:none;border:none;cursor:pointer;border-radius:10px;" onmouseover="this.style.background='#ef444411'" onmouseout="this.style.background=''">로그아웃</button>
@@ -22323,7 +22317,7 @@ app.get('/admin02', (c) => {
   <div class="tab-panel" id="tabVideoCourse">
     <div class="admin-body">
       <div class="page-title">🎬 작성팁 동영상강의 관리</div>
-      <div class="page-sub">지원사업 도우미 옆 "작성팁 동영상강의" 탭에 보여줄 소개/가격/영상 파일을 관리합니다. 강의는 1건뿐입니다.</div>
+      <div class="page-sub">지원사업 도우미 페이지 안의 "작성 팁 동영상 강의" 탭에 보여줄 소개/가격/영상 파일을 관리합니다. 강의는 1건뿐입니다.</div>
 
       <div class="section-card">
         <h3>소개 정보</h3>
