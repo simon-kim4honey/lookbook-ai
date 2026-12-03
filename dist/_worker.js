@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mx7gvyvn`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mx7h59tv`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3265,13 +3265,25 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
        덮이는 일이 없게). 콘텐츠 박스의 평평한 모서리만 활성 탭이 왼쪽/오른쪽 어느
        쪽인지에 따라 JS로 전환한다(gsSwitchTopTab의 gs-flat-left/gs-flat-right). */
     .gs-tabswrap { width: calc(100% - 32px); max-width: 480px; margin: 4px auto 0; }
-    .gs-toptabs { display: flex; gap: 6px; position: relative; }
+    .gs-toptabs { display: flex; gap: 6px; position: relative; align-items: flex-start; }
     .gs-toptab { flex: 1; min-width: 0; padding: 13px 8px; font-size: 14.5px; font-weight: 600; background: #F2F4F6; cursor: pointer; white-space: nowrap; text-align: center; position: relative; }
     /* 2026-12-03 — 비활성 탭 아래쪽 모서리를 각지게(활성 탭과 동일한 radius 패턴).
        콘텐츠 박스 뒤로 파고드는 부분이라 둥근 모서리가 직선 윗변에 애매하게 잘려
        보이던 문제 — 그 영역은 어차피 안 보이니 각지게 맞춰 깔끔하게 "눌려 들어간"
        느낌을 낸다. */
-    .gs-toptab:not(.active) { border: 1.5px solid #D7DBE0; border-radius: 14px 14px 0 0; color: #8B95A1; background: #E5E8EB; z-index: 1; }
+    /* 2026-12-03 — 비활성 탭과 콘텐츠 박스 사이에 빈 틈이 보이던 문제: 콘텐츠 박스
+       모서리는 둥글게(border-radius 20px) 깎여있는데, 비활성 탭은 사각 모서리인
+       채로 겨우 1.5px만 겹쳐서 카드 밑에 깔리다 보니, 카드 모서리가 둥글게 깎여
+       들어가는 구간(모서리에서 20px 폭)에서 비활성 탭이 못 미쳐 배경색이 비쳐
+       보였다. 비활성 탭의 아래쪽만 더 길게 늘려서(padding-bottom) 카드 모서리가
+       깎이는 구간까지 확실히 덮도록 한다.
+       margin-bottom을 똑같은 음수로 줘서 "늘어난 만큼"을 레이아웃에서는 상쇄
+       시킨다 — 안 그러면 flex 컨테이너(gs-toptabs) 자체 높이가 늘어난 패딩만큼
+       같이 커져서, 바로 아래 콘텐츠 박스(gs-tabcard)가 그만큼 밀려 내려가
+       버리고(카드가 덩달아 내려가면서 다시 틈이 생김) 활성 탭과 카드가 만나는
+       이음새도 깨진다. 늘어난 배경/테두리는 z-index로 카드 뒤에 깔리기만 하고,
+       레이아웃 위치에는 영향이 없어야 해서 이렇게 상쇄한다. */
+    .gs-toptab:not(.active) { border: 1.5px solid #D7DBE0; border-radius: 14px 14px 0 0; color: #8B95A1; background: #E5E8EB; padding-bottom: 34px; margin-bottom: -34px; z-index: 1; }
     .gs-toptab.active { border: 1.5px solid #3182F6; border-bottom: none; border-radius: 14px 14px 0 0; color: #3182F6; font-weight: 700; z-index: 3; }
     .gs-tabcard { width: 100%; margin-top: -1.5px; position: relative; z-index: 2; background: #F2F4F6; border: 1.5px solid #3182F6; border-radius: 20px; overflow: hidden; box-sizing: border-box; }
     .gs-tabcard.gs-flat-left { border-top-left-radius: 0; }
