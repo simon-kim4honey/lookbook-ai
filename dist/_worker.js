@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mx6xod29`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mx6y4yj1`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -13387,11 +13387,14 @@ function vcAdminRenderFileList(sessionNo) {
   if (!files.length) { wrap.innerHTML = '<span style="font-size:12.5px;color:#8b8ba0;">아직 업로드된 영상이 없습니다.</span>'; return }
   wrap.innerHTML = files.map((f, i) => {
     const mb = f.file_size_bytes ? (f.file_size_bytes / 1024 / 1024).toFixed(1) : '?'
-    const title = sessionNo + '교시' + (i + 1) + '강'
+    const label = sessionNo + '교시' + (i + 1) + '강'
+    // 어드민은 "1교시1강" 같은 순번만으로는 어떤 파일인지 구분이 안 되니(사용자 피드백),
+    // 업로드했던 원본 파일명도 함께 보여준다 — 사용자 화면(시청 페이지)에는 순번만 노출.
+    const origName = (f.title || '').replace(/</g, '&lt;')
     const upDisabled = i === 0 ? 'disabled' : ''
     const downDisabled = i === files.length - 1 ? 'disabled' : ''
     return '<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#1a1a2e;border-radius:8px;margin-bottom:6px;font-size:13px;">' +
-      '<span>' + title + ' <span style="color:#8b8ba0;">(' + mb + 'MB)</span></span>' +
+      '<span>' + label + (origName ? ' <span style="color:#6b6b85;">— ' + origName + '</span>' : '') + ' <span style="color:#8b8ba0;">(' + mb + 'MB)</span></span>' +
       '<span style="display:flex;gap:4px;">' +
       '<button type="button" class="btn-sm" ' + upDisabled + ' onclick="vcAdminMoveFile(\\'' + f.id + '\\',\\'up\\')">▲</button>' +
       '<button type="button" class="btn-sm" ' + downDisabled + ' onclick="vcAdminMoveFile(\\'' + f.id + '\\',\\'down\\')">▼</button>' +
