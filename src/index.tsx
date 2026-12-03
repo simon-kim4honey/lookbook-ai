@@ -10747,6 +10747,36 @@ app.delete('/api/admin/video-course/files/:fileId', adminAuth, async (c) => {
   }
 })
 
+// POST /api/admin/video-course/files/:fileId/move — 같은 교시 안에서 바로 위/아래
+// 파일과 sort_order를 맞바꿔 순서를 한 칸 옮긴다(드래그 정렬 대신 단순 위/아래 버튼).
+app.post('/api/admin/video-course/files/:fileId/move', adminAuth, async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const fileId = c.req.param('fileId')
+    const body = await c.req.json().catch(() => ({})) as any
+    const direction = body.direction === 'up' ? 'up' : 'down'
+    const file = await db.prepare(`SELECT session_no, sort_order FROM video_course_files WHERE id = ?`).bind(fileId).first() as any
+    if (!file) return c.json({ success: false, message: '파일을 찾을 수 없습니다.' }, 404)
+
+    const neighbor = direction === 'up'
+      ? await db.prepare(
+          `SELECT id, sort_order FROM video_course_files WHERE session_no = ? AND sort_order < ? ORDER BY sort_order DESC LIMIT 1`
+        ).bind(file.session_no, file.sort_order).first() as any
+      : await db.prepare(
+          `SELECT id, sort_order FROM video_course_files WHERE session_no = ? AND sort_order > ? ORDER BY sort_order ASC LIMIT 1`
+        ).bind(file.session_no, file.sort_order).first() as any
+    if (!neighbor) return c.json({ success: false, message: '이미 끝입니다.' }, 400)
+
+    await db.batch([
+      db.prepare(`UPDATE video_course_files SET sort_order = ?, updated_at = datetime('now') WHERE id = ?`).bind(neighbor.sort_order, fileId),
+      db.prepare(`UPDATE video_course_files SET sort_order = ?, updated_at = datetime('now') WHERE id = ?`).bind(file.sort_order, neighbor.id),
+    ])
+    return c.json({ success: true })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
 // POST /api/admin/video-course/upload/abort — 업로드 중단(새로고침/실패 등으로 이어서
 // 진행할 수 없게 됐을 때 R2 쪽 미완성 멀티파트 업로드 + 비어있는 파일 행을 정리)
 app.post('/api/admin/video-course/upload/abort', adminAuth, async (c) => {
@@ -10911,12 +10941,21 @@ app.get('/api/video-course/access', async (c) => {
 
     // 구매자에게만 커리큘럼(교시별 파일 목록, id/제목만 — r2_key는 노출하지 않고
     // 실제 재생은 /api/video-course/stream/:fileId가 별도로 구매 여부를 다시 확인한다)
+    // + 이 사용자가 저장해둔 마지막 재생 위치(이어보기)도 같이 내려준다.
     let files: any[] = []
     if (purchased) {
       const { results } = await db.prepare(
         `SELECT id, session_no, sort_order, title FROM video_course_files WHERE r2_key IS NOT NULL ORDER BY session_no, sort_order`
       ).all()
-      files = (results || []).map((r: any) => ({ id: r.id, sessionNo: r.session_no, title: r.title }))
+      const { results: progressRows } = await db.prepare(
+        `SELECT file_id, position_seconds FROM video_course_progress WHERE user_id = ?`
+      ).bind(sess.user_id).all()
+      const progressByFile: Record<string, number> = {}
+      for (const p of (progressRows || []) as any[]) progressByFile[p.file_id] = p.position_seconds
+      files = (results || []).map((r: any) => ({
+        id: r.id, sessionNo: r.session_no, title: r.title,
+        lastPosition: progressByFile[r.id] || 0,
+      }))
     }
 
     return c.json({
@@ -10926,6 +10965,39 @@ app.get('/api/video-course/access', async (c) => {
       credits: Math.max(0, Math.floor(Number(sess.credits) || 0)),
       files,
     })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// POST /api/video-course/progress — 재생 위치 저장(이어보기). 재생 중 주기적으로(10초
+// 간격) + pause/이탈 시 호출된다. 사용자×파일당 1행만 유지(UPSERT).
+app.post('/api/video-course/progress', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    if (!sessionToken) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+    const sess = await db.prepare(
+      `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: false, message: '세션이 만료되었습니다.' }, 401)
+
+    const body = await c.req.json().catch(() => ({})) as any
+    const fileId = String(body.fileId || '')
+    const position = Math.max(0, Number(body.position) || 0)
+    if (!fileId) return c.json({ success: false, message: '잘못된 요청입니다.' }, 400)
+
+    const purchased = await db.prepare(
+      `SELECT 1 FROM payment_logs WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'paid' LIMIT 1`
+    ).bind(sess.user_id).first()
+    if (!purchased) return c.json({ success: false, message: '구매 후 이용할 수 있어요.' }, 403)
+
+    await db.prepare(
+      `INSERT INTO video_course_progress (user_id, file_id, position_seconds, updated_at) VALUES (?, ?, ?, datetime('now'))
+       ON CONFLICT(user_id, file_id) DO UPDATE SET position_seconds = excluded.position_seconds, updated_at = excluded.updated_at`
+    ).bind(sess.user_id, fileId, position).run()
+
+    return c.json({ success: true })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
@@ -11672,13 +11744,44 @@ app.get('/video-course/watch', (c) => {
   <script>
     var VCW_TOKEN = '';
     var VCW_FILES = [];
+    var VCW_CURRENT_FILE_ID = null;
+
+    // 2026-12-03 사용자 지시 — 다른 기기에서도 이어보기가 되도록 서버(D1)에 재생 위치를
+    // 저장한다. 재생 중 10초마다 + 일시정지/탭 숨김/이탈 시 저장, 파일을 전환하기 직전에도
+    // 저장한다(그 사이 몇 초 유실은 감수 — 매 초 저장은 서버 부담이 불필요하게 큼).
+    function vcwSaveProgress() {
+      var video = document.getElementById('vcwVideo');
+      if (!VCW_CURRENT_FILE_ID || !video || !(video.currentTime > 0)) return;
+      fetch('/api/video-course/progress', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Session-Token': VCW_TOKEN },
+        body: JSON.stringify({ fileId: VCW_CURRENT_FILE_ID, position: video.currentTime }),
+        keepalive: true,
+      }).catch(function () {});
+    }
+
+    function vcwFindFile(fileId) {
+      for (var i = 0; i < VCW_FILES.length; i++) { if (VCW_FILES[i].id === fileId) return VCW_FILES[i]; }
+      return null;
+    }
 
     function vcwPlay(fileId, title) {
-      document.getElementById('vcwVideo').src = '/api/video-course/stream/' + fileId + '?token=' + encodeURIComponent(VCW_TOKEN);
+      vcwSaveProgress();
+      VCW_CURRENT_FILE_ID = fileId;
+      var video = document.getElementById('vcwVideo');
+      video.src = '/api/video-course/stream/' + fileId + '?token=' + encodeURIComponent(VCW_TOKEN);
       document.getElementById('vcwNowPlaying').textContent = title || '';
       document.querySelectorAll('.vcw-file-item').forEach(function (el) {
         el.classList.toggle('active', el.getAttribute('data-file-id') === fileId);
       });
+      var file = vcwFindFile(fileId);
+      if (file && file.lastPosition > 5) {
+        var onLoaded = function () {
+          video.currentTime = file.lastPosition;
+          video.removeEventListener('loadedmetadata', onLoaded);
+        };
+        video.addEventListener('loadedmetadata', onLoaded);
+      }
     }
 
     function vcwRenderCurriculum() {
@@ -11692,10 +11795,10 @@ app.get('/video-course/watch', (c) => {
       sessionNos.forEach(function (sn) {
         html += '<div class="vcw-session-block"><div class="vcw-session-label">' + sn + '교시</div>';
         bySession[sn].forEach(function (f, i) {
-          var safeTitle = String(f.title || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-          var displayTitle = f.title
-            ? String(f.title).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-            : (sn + '교시 ' + (i + 1) + '강');
+          // 2026-12-03 사용자 지시 — 업로드 파일명/제목과 무관하게 "1교시1강" 식으로
+          // 교시·순서 기준 고정 번호를 항상 표시 이름으로 쓴다.
+          var displayTitle = sn + '교시' + (i + 1) + '강';
+          var safeTitle = displayTitle.replace(/'/g, "\\'");
           html += '<button type="button" class="vcw-file-item" data-file-id="' + f.id + '" onclick="vcwPlay(\\'' + f.id + '\\', \\'' + safeTitle + '\\')">' +
             '<span class="vcw-file-idx">' + (i + 1) + '</span><span>' + displayTitle + '</span>' +
             '</button>';
@@ -11739,6 +11842,10 @@ app.get('/video-course/watch', (c) => {
     }
 
     vcwLoad();
+    setInterval(vcwSaveProgress, 10000);
+    document.getElementById('vcwVideo').addEventListener('pause', vcwSaveProgress);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') vcwSaveProgress(); });
+    window.addEventListener('pagehide', vcwSaveProgress);
   </script>
   `, '', '구매한 작성팁 동영상 강의 시청', c.env.GA4_MEASUREMENT_ID))
 })
@@ -22780,18 +22887,41 @@ async function vcAdminLoadFiles() {
 
 let vcAdminFilesCache = []
 
+// 2026-12-03 사용자 지시 — 업로드 파일명과 무관하게 "1교시1강" 식 고정 번호를
+// 표시 이름으로 쓰고, 어드민에서 ▲▼ 버튼으로 교시 내 순서를 바꿀 수 있게 한다.
 function vcAdminRenderFileList(sessionNo) {
   const wrap = document.getElementById('vcAdminFileList-' + sessionNo)
   const files = vcAdminFilesCache.filter((f) => f.session_no === sessionNo && f.r2_key)
   if (!files.length) { wrap.innerHTML = '<span style="font-size:12.5px;color:#8b8ba0;">아직 업로드된 영상이 없습니다.</span>'; return }
   wrap.innerHTML = files.map((f, i) => {
     const mb = f.file_size_bytes ? (f.file_size_bytes / 1024 / 1024).toFixed(1) : '?'
-    const title = (f.title || ('' + sessionNo + '교시 ' + (i + 1) + '강')).replace(/</g, '&lt;')
+    const title = sessionNo + '교시' + (i + 1) + '강'
+    const upDisabled = i === 0 ? 'disabled' : ''
+    const downDisabled = i === files.length - 1 ? 'disabled' : ''
     return '<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#1a1a2e;border-radius:8px;margin-bottom:6px;font-size:13px;">' +
-      '<span>' + (i + 1) + '. ' + title + ' <span style="color:#8b8ba0;">(' + mb + 'MB)</span></span>' +
+      '<span>' + title + ' <span style="color:#8b8ba0;">(' + mb + 'MB)</span></span>' +
+      '<span style="display:flex;gap:4px;">' +
+      '<button type="button" class="btn-sm" ' + upDisabled + ' onclick="vcAdminMoveFile(\\'' + f.id + '\\',\\'up\\')">▲</button>' +
+      '<button type="button" class="btn-sm" ' + downDisabled + ' onclick="vcAdminMoveFile(\\'' + f.id + '\\',\\'down\\')">▼</button>' +
       '<button type="button" class="btn-sm" onclick="vcAdminDeleteFile(\\'' + f.id + '\\')">삭제</button>' +
+      '</span>' +
       '</div>'
   }).join('')
+}
+
+async function vcAdminMoveFile(fileId, direction) {
+  try {
+    const res = await fetch('/api/admin/video-course/files/' + fileId + '/move', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPassword },
+      body: JSON.stringify({ direction }),
+    })
+    const data = await res.json()
+    if (!data.success) throw new Error(data.message || '순서 변경 실패')
+    await vcAdminLoadFiles()
+  } catch (e) {
+    alert('순서 변경 실패: ' + e.message)
+  }
 }
 
 async function vcAdminDeleteFile(fileId) {
