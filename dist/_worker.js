@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mx7ap6k4`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mx7bdpir`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3220,12 +3220,34 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     .gs-prog-item { display: flex; flex-direction: row; align-items: center; gap: 8px; }
     .gs-prog-item .gs-prog-btn { flex: 1; width: auto; min-width: 0; }
     .gs-prog-example-link { flex-shrink: 0; font-size: 12.5px; font-weight: 600; color: #3182F6; background: none; border: none; cursor: pointer; padding: 0; text-decoration: none; white-space: nowrap; }
-    /* 2026-12-03 사용자 지시 — 팝업 크기를 사용자가 직접 늘리고 줄일 수 있게(브라우저
-       기본 리사이즈 핸들, 우하단 모서리를 드래그). iframe이 flex:1이라 박스 크기가
-       바뀌면 그 안의 내용도 같이 맞춰 늘어난다. */
-    .gs-example-modal .modal-box { max-width: 95vw; width: 480px; height: 85vh; min-width: 320px; min-height: 300px; max-height: 95vh; padding: 0; overflow: auto; resize: both; display: flex; flex-direction: column; }
+    /* 2026-12-03 사용자 지시 — 팝업 크기를 사용자가 직접 늘리고 줄일 수 있게.
+       브라우저 기본 resize는 우하단 모서리만 지원해서, 상하좌우 변(가로/세로면)에도
+       드래그 가능한 커스텀 핸들 8개(변 4 + 모서리 4)를 둔다. 박스를 화면 중앙에
+       position:absolute + transform으로 고정해서, 어느 핸들을 끌어도 중앙 기준으로
+       대칭 확대/축소되어 항상 화면 중앙에 머문다(JS에서 드래그 거리의 2배로 너비/
+       높이를 조절하는 이유 — 중앙 고정이라 한쪽 변이 늘어나는 만큼 반대쪽도 같이
+       움직이기 때문에, 핸들이 커서를 그대로 따라가려면 실제 폭 변화가 2배 필요). */
+    /* 클래스 선택자(.gs-example-modal .modal-box)가 아닌 ID 선택자를 쓰는 이유 —
+       public/static/app.js에 전역 openModal()이 따로 있어 이 모달을 열 때 'open'이
+       아닌 'active' 클래스가 실제로 붙는다(동일 이름 함수가 나중에 로드되어 덮어씀).
+       style.css의 기존 인증모달 규칙 .modal-overlay.active .modal-box(클래스 3개)가
+       클래스 2개짜리 규칙보다 우선순위가 높아 transform(중앙 정렬)을 가로채가므로,
+       절대 밀리지 않는 ID 선택자로 고정한다. */
+    #gsExampleViewModal .modal-box { max-width: 95vw; width: 480px; height: 85vh; min-width: 320px; min-height: 300px; max-height: 95vh; padding: 0; overflow: auto; display: flex; flex-direction: column; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
     .gs-example-modal-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid #E5E8EB; flex-shrink: 0; }
     .gs-example-modal iframe { flex: 1; width: 100%; border: none; }
+    .gs-resize-handle { position: absolute; z-index: 5; touch-action: none; }
+    .gs-resize-handle.n, .gs-resize-handle.s { left: 14px; right: 14px; height: 10px; cursor: ns-resize; }
+    .gs-resize-handle.n { top: 0; }
+    .gs-resize-handle.s { bottom: 0; }
+    .gs-resize-handle.e, .gs-resize-handle.w { top: 14px; bottom: 14px; width: 10px; cursor: ew-resize; }
+    .gs-resize-handle.e { right: 0; }
+    .gs-resize-handle.w { left: 0; }
+    .gs-resize-handle.ne, .gs-resize-handle.nw, .gs-resize-handle.se, .gs-resize-handle.sw { width: 18px; height: 18px; }
+    .gs-resize-handle.ne { top: 0; right: 0; cursor: nesw-resize; }
+    .gs-resize-handle.nw { top: 0; left: 0; cursor: nwse-resize; }
+    .gs-resize-handle.se { bottom: 0; right: 0; cursor: nwse-resize; }
+    .gs-resize-handle.sw { bottom: 0; left: 0; cursor: nesw-resize; }
     .gs-footer-disclaimer { font-size: 11.5px; color: #8B95A1; line-height: 1.6; margin-top: 20px; text-align: center; padding-bottom: 90px; }
     .gs-next-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-top: 1px solid #E5E8EB; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 20; }
     .gs-next-btn { display: block; width: 100%; max-width: 448px; margin: 0 auto; padding: 15px; background: #3182F6; color: #fff; border: none; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; }
@@ -3330,6 +3352,14 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
         <button type="button" onclick="closeModal('gsExampleViewModal');document.getElementById('gsExampleViewFrame').src='about:blank';" style="background:none;border:none;color:#8B95A1;font-size:24px;cursor:pointer;line-height:1;">×</button>
       </div>
       <iframe id="gsExampleViewFrame" src="about:blank"></iframe>
+      <div class="gs-resize-handle n" data-dir="n"></div>
+      <div class="gs-resize-handle s" data-dir="s"></div>
+      <div class="gs-resize-handle e" data-dir="e"></div>
+      <div class="gs-resize-handle w" data-dir="w"></div>
+      <div class="gs-resize-handle ne" data-dir="ne"></div>
+      <div class="gs-resize-handle nw" data-dir="nw"></div>
+      <div class="gs-resize-handle se" data-dir="se"></div>
+      <div class="gs-resize-handle sw" data-dir="sw"></div>
     </div>
   </div>
 
@@ -3338,6 +3368,38 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
       document.getElementById('gsExampleViewFrame').src = '/gov-support/result/example-' + programId;
       openModal('gsExampleViewModal');
     }
+
+    // ─── 결과물 예시 팝업 리사이즈(변 4 + 모서리 4, 중앙 고정 대칭 확대/축소) ───
+    (function () {
+      var dragBox = null, dragDir = '', startW = 0, startH = 0, startX = 0, startY = 0;
+      function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+      function onMove(e) {
+        if (!dragBox) return;
+        var dx = e.clientX - startX, dy = e.clientY - startY;
+        var maxW = window.innerWidth * 0.95, maxH = window.innerHeight * 0.95;
+        if (dragDir.indexOf('e') !== -1) dragBox.style.width = clamp(startW + dx * 2, 320, maxW) + 'px';
+        if (dragDir.indexOf('w') !== -1) dragBox.style.width = clamp(startW - dx * 2, 320, maxW) + 'px';
+        if (dragDir.indexOf('s') !== -1) dragBox.style.height = clamp(startH + dy * 2, 300, maxH) + 'px';
+        if (dragDir.indexOf('n') !== -1) dragBox.style.height = clamp(startH - dy * 2, 300, maxH) + 'px';
+      }
+      function onUp() {
+        dragBox = null;
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onUp);
+      }
+      document.querySelectorAll('.gs-resize-handle').forEach(function (h) {
+        h.addEventListener('pointerdown', function (e) {
+          e.preventDefault();
+          dragBox = h.closest('.modal-box');
+          dragDir = h.getAttribute('data-dir');
+          var rect = dragBox.getBoundingClientRect();
+          startW = rect.width; startH = rect.height;
+          startX = e.clientX; startY = e.clientY;
+          document.addEventListener('pointermove', onMove);
+          document.addEventListener('pointerup', onUp);
+        });
+      });
+    })();
 
     // ─── 상단 탭(사업계획서 생성 / 작성 팁 동영상 강의) ───
     // 2026-12-02 사용자 지시 — 두 기능을 별도 메뉴가 아니라 이 페이지 안의 탭으로
