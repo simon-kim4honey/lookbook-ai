@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mx78kdjc`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mx78nc26`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3098,7 +3098,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     body { background: #F2F4F6; }
     .gsm-wrap { min-height: 100vh; padding: 0 0 60px; background: #F2F4F6; }
     .gsm-inner { max-width: 480px; margin: 0 auto; padding: 0 16px; }
-    .gsm-header { position: sticky; top: 0; z-index: 10; background: #F2F4F6; padding: 16px; display: flex; align-items: center; justify-content: space-between; }
+    .gsm-header { position: sticky; top: 0; z-index: 10; background: #F2F4F6; padding: 16px; display: flex; align-items: center; justify-content: space-between; max-width: 480px; margin: 0 auto; }
     .gsm-back { width: 40px; height: 40px; border: none; background: #FFFFFF; border-radius: 50%; color: #333D4B; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; text-decoration: none; box-shadow: 0 2px 8px rgba(15,23,42,0.06); }
     .gsm-new-btn { font-size: 13px; padding: 8px 14px; background: #3182F6; color: #fff; border-radius: 20px; font-weight: 700; text-decoration: none; }
     .gsm-empty { text-align: center; padding: 60px 20px; color: #8B95A1; font-size: 14px; line-height: 1.7; }
