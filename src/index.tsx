@@ -4984,10 +4984,15 @@ app.get('/gov-support', async (c) => {
     .gs-next-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-top: 1px solid #E5E8EB; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 20; }
     .gs-next-btn { display: block; width: 100%; max-width: 448px; margin: 0 auto; padding: 15px; background: #3182F6; color: #fff; border: none; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; }
     .gs-next-btn:disabled { background: #D1D6DB; cursor: not-allowed; }
-    .gs-tabcard { width: calc(100% - 32px); max-width: 480px; margin: 4px auto 0; background: #F2F4F6; border: 1.5px solid #3182F6; border-radius: 20px; overflow: hidden; }
-    .gs-toptabs { display: flex; padding: 0 14px; border-bottom: 1px solid #E2E5E9; }
-    .gs-toptab { flex: 1; padding: 16px 4px 13px; margin-bottom: -1px; background: none; border: none; border-bottom: 2px solid transparent; font-size: 15px; font-weight: 600; color: #8B95A1; cursor: pointer; white-space: nowrap; }
-    .gs-toptab.active { color: #3182F6; border-bottom-color: #3182F6; font-weight: 700; }
+    /* 2026-12-03 사용자 지시 — 탭 2개는 서로 분리되어 보이고, 활성 탭만 아래 상세
+       콘텐츠 박스와 이음새 없이 "하나로" 연결되어 보이도록(브라우저 탭 느낌). 비활성
+       탭은 완전히 닫힌 테두리의 별도 알약 모양으로 살짝 겹쳐 뒤에 있는 것처럼 배치. */
+    .gs-tabswrap { width: calc(100% - 32px); max-width: 480px; margin: 4px auto 0; }
+    .gs-toptabs { display: flex; position: relative; }
+    .gs-toptab { padding: 13px 18px; font-size: 14.5px; font-weight: 600; background: #F2F4F6; cursor: pointer; white-space: nowrap; position: relative; }
+    .gs-toptab:not(.active) { border: 1.5px solid #D7DBE0; border-radius: 14px; color: #8B95A1; margin-left: -10px; top: 4px; z-index: 1; }
+    .gs-toptab.active { border: 1.5px solid #3182F6; border-bottom: none; border-radius: 14px 14px 0 0; color: #3182F6; font-weight: 700; z-index: 2; }
+    .gs-tabcard { width: calc(100% - 32px); max-width: 480px; margin: -1.5px auto 0; position: relative; z-index: 0; background: #F2F4F6; border: 1.5px solid #3182F6; border-top-left-radius: 0; border-radius: 0 20px 20px 20px; overflow: hidden; }
     .vc-thumb { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 16px; background: #E5E8EB; margin: 20px 0 18px; }
     .vc-title { font-size: 21px; font-weight: 800; color: #191F28; margin: 0 0 6px; }
     .vc-subtitle { font-size: 14px; color: #4E5968; margin: 0 0 4px; }
@@ -5014,12 +5019,13 @@ app.get('/gov-support', async (c) => {
       <a href="/gov-support/my" id="gsMyLink" style="font-size:12.5px;font-weight:700;color:#3182F6;text-decoration:none;white-space:nowrap;">내 사업계획서</a>
     </div>
 
-    <div class="gs-tabcard">
+    <div class="gs-tabswrap">
       <div class="gs-toptabs">
         <button type="button" class="gs-toptab active" id="gsTopTab-plan" onclick="gsSwitchTopTab('plan')">사업계획서 생성</button>
         <button type="button" class="gs-toptab" id="gsTopTab-video" onclick="gsSwitchTopTab('video')">작성 팁 동영상 강의</button>
       </div>
 
+      <div class="gs-tabcard">
       <div id="gsPanelPlan">
         <div class="gs-inner">
           <div class="gs-intro">
@@ -5050,6 +5056,7 @@ app.get('/gov-support', async (c) => {
             <div id="vcDetailImages" class="vc-detail-images"></div>
           </div>
         </div>
+      </div>
       </div>
     </div>
 
