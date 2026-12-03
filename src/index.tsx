@@ -10645,17 +10645,49 @@ app.patch('/api/admin/video-course', adminAuth, async (c) => {
   }
 })
 
-// POST /api/admin/video-course/upload/init — R2 멀티파트 업로드 시작. ~1GB급 영상은
-// 한 번에 올릴 수 없어(Workers 요청 본문 크기 한도) 프런트가 File.slice()로 쪼갠
-// 조각을 아래 /upload/part로 순서대로 올리고 /upload/complete로 마무리한다.
+// ─── 강의 영상 파일(복수) 관리 ───
+// 2026-12-03 사용자 지시로 영상이 단일 파일이 아니라 "1교시 11개, 2교시 7개, 총 7GB"
+// 구성임이 확인됐다 — video_course 싱글턴 행 하나의 r2_key로는 표현이 안 돼 전용 테이블
+// (video_course_files, migrations/0063)로 옮긴다. 업로드 메커니즘(멀티파트 청크 분할)은
+// 그대로지만, init/complete가 이제 교시(session_no)·순서(sort_order)별 파일 행 하나를
+// 만들고 채운다.
+app.get('/api/admin/video-course/files', adminAuth, async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const { results } = await db.prepare(
+      `SELECT id, session_no, sort_order, title, r2_key, file_size_bytes FROM video_course_files ORDER BY session_no, sort_order`
+    ).all()
+    return c.json({ success: true, files: results || [] })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// POST /api/admin/video-course/upload/init — 새 영상 파일 행을 만들고(session_no 안에서
+// sort_order는 자동으로 맨 뒤) R2 멀티파트 업로드를 시작한다. ~수백MB~GB급 영상은 한
+// 번에 올릴 수 없어(Workers 요청 본문 크기 한도) 프런트가 File.slice()로 쪼갠 조각을
+// 아래 /upload/part로 순서대로 올리고 /upload/complete로 마무리한다.
 app.post('/api/admin/video-course/upload/init', adminAuth, async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
   try {
     const body = await c.req.json().catch(() => ({})) as any
+    const sessionNo = parseInt(body.sessionNo, 10)
+    if (sessionNo !== 1 && sessionNo !== 2) return c.json({ success: false, message: '잘못된 교시입니다.' }, 400)
+    const title = String(body.title || body.filename || '').slice(0, 200)
     const ext = (String(body.filename || '').match(/\.[a-zA-Z0-9]+$/)?.[0] || '.mp4').toLowerCase()
-    const key = `video-course/main-${Date.now()}${ext}`
+    const key = `video-course/s${sessionNo}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`
     const contentType = body.contentType || 'video/mp4'
     const upload = await c.env.VIDEO_COURSES_R2.createMultipartUpload(key, { httpMetadata: { contentType } })
-    return c.json({ success: true, key, uploadId: upload.uploadId })
+
+    const maxOrder = await db.prepare(
+      `SELECT COALESCE(MAX(sort_order), -1) AS m FROM video_course_files WHERE session_no = ?`
+    ).bind(sessionNo).first() as any
+    const fileId = crypto.randomUUID()
+    await db.prepare(
+      `INSERT INTO video_course_files (id, session_no, sort_order, title) VALUES (?, ?, ?, ?)`
+    ).bind(fileId, sessionNo, (maxOrder?.m ?? -1) + 1, title).run()
+
+    return c.json({ success: true, fileId, key, uploadId: upload.uploadId })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
@@ -10680,40 +10712,52 @@ app.put('/api/admin/video-course/upload/part', adminAuth, async (c) => {
 })
 
 // POST /api/admin/video-course/upload/complete — 모든 조각 업로드 후 확정하고
-// video_course.r2_key/file_size_bytes를 갱신한다. 이전에 올려둔 파일이 있었다면
-// 더 이상 쓰이지 않으므로 함께 지운다(실패해도 메인 응답에는 영향 없음).
+// 해당 파일 행의 r2_key/file_size_bytes를 채운다.
 app.post('/api/admin/video-course/upload/complete', adminAuth, async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
     const body = await c.req.json().catch(() => ({})) as any
-    const { key, uploadId, parts } = body
-    if (!key || !uploadId || !Array.isArray(parts) || !parts.length) {
+    const { fileId, key, uploadId, parts } = body
+    if (!fileId || !key || !uploadId || !Array.isArray(parts) || !parts.length) {
       return c.json({ success: false, message: '잘못된 요청입니다.' }, 400)
     }
     const multipart = c.env.VIDEO_COURSES_R2.resumeMultipartUpload(key, uploadId)
     const obj = await multipart.complete(parts.map((p: any) => ({ partNumber: p.partNumber, etag: p.etag })))
 
-    const prev = await db.prepare(`SELECT r2_key FROM video_course WHERE id = 'main'`).first() as any
-    await db.prepare(`UPDATE video_course SET r2_key = ?, file_size_bytes = ?, updated_at = datetime('now') WHERE id = 'main'`)
-      .bind(key, obj.size).run()
-    if (prev?.r2_key && prev.r2_key !== key) {
-      await c.env.VIDEO_COURSES_R2.delete(prev.r2_key).catch(() => {})
-    }
-    return c.json({ success: true, key, size: obj.size })
+    await db.prepare(`UPDATE video_course_files SET r2_key = ?, file_size_bytes = ?, updated_at = datetime('now') WHERE id = ?`)
+      .bind(key, obj.size, fileId).run()
+    return c.json({ success: true, fileId, key, size: obj.size })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// DELETE /api/admin/video-course/files/:fileId — 파일 행 + R2 오브젝트 삭제.
+app.delete('/api/admin/video-course/files/:fileId', adminAuth, async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const fileId = c.req.param('fileId')
+    const row = await db.prepare(`SELECT r2_key FROM video_course_files WHERE id = ?`).bind(fileId).first() as any
+    if (!row) return c.json({ success: false, message: '파일을 찾을 수 없습니다.' }, 404)
+    await db.prepare(`DELETE FROM video_course_files WHERE id = ?`).bind(fileId).run()
+    if (row.r2_key) await c.env.VIDEO_COURSES_R2.delete(row.r2_key).catch(() => {})
+    return c.json({ success: true })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
 })
 
 // POST /api/admin/video-course/upload/abort — 업로드 중단(새로고침/실패 등으로 이어서
-// 진행할 수 없게 됐을 때 R2 쪽 미완성 멀티파트 업로드를 정리)
+// 진행할 수 없게 됐을 때 R2 쪽 미완성 멀티파트 업로드 + 비어있는 파일 행을 정리)
 app.post('/api/admin/video-course/upload/abort', adminAuth, async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
   try {
     const body = await c.req.json().catch(() => ({})) as any
-    const { key, uploadId } = body
+    const { fileId, key, uploadId } = body
     if (key && uploadId) {
       await c.env.VIDEO_COURSES_R2.resumeMultipartUpload(key, uploadId).abort().catch(() => {})
     }
+    if (fileId) await db.prepare(`DELETE FROM video_course_files WHERE id = ? AND r2_key IS NULL`).bind(fileId).run().catch(() => {})
     return c.json({ success: true })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
@@ -10810,14 +10854,24 @@ app.get('/api/video-course/detail-image/:idx', async (c) => {
 })
 
 // GET /api/video-course — 공개 정보(로그인 불필요). r2_key는 노출하지 않는다.
+// 2026-12-03: 영상이 단일 파일이 아니라 교시(1/2교시)별 여러 파일 구성이 되면서,
+// "구매 가능/시청 가능" 여부는 더 이상 video_course.r2_key 유무가 아니라
+// video_course_files에 실제로 업로드 완료된(r2_key IS NOT NULL) 파일이 하나라도
+// 있는지로 판단한다.
+async function vcHasUploadedFiles(db: D1Database): Promise<boolean> {
+  const row = await db.prepare(`SELECT 1 FROM video_course_files WHERE r2_key IS NOT NULL LIMIT 1`).first()
+  return !!row
+}
+
 app.get('/api/video-course', async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
     const row = await db.prepare(
-      `SELECT title, subtitle, description, thumbnail_b64, price_regular, price_bfm, duration_note, status, r2_key, detail_images FROM video_course WHERE id = 'main'`
+      `SELECT title, subtitle, description, thumbnail_b64, price_regular, price_bfm, duration_note, status, detail_images FROM video_course WHERE id = 'main'`
     ).first() as any
     let detailCount = 0
     try { const arr = JSON.parse(row?.detail_images || '[]'); detailCount = Array.isArray(arr) ? arr.length : 0 } catch {}
+    const hasFiles = await vcHasUploadedFiles(db)
     return c.json({
       success: true,
       course: {
@@ -10828,7 +10882,7 @@ app.get('/api/video-course', async (c) => {
         priceRegular: row?.price_regular || 0,
         priceBfm: row?.price_bfm || 0,
         durationNote: row?.duration_note || '',
-        available: row?.status === 'published' && !!row?.r2_key,
+        available: row?.status === 'published' && hasFiles,
         detailImageUrls: Array.from({ length: detailCount }, (_, i) => `/api/video-course/detail-image/${i}`),
       },
     })
@@ -10855,11 +10909,22 @@ app.get('/api/video-course/access', async (c) => {
       `SELECT 1 FROM payment_logs WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'paid' LIMIT 1`
     ).bind(sess.user_id).first())
 
+    // 구매자에게만 커리큘럼(교시별 파일 목록, id/제목만 — r2_key는 노출하지 않고
+    // 실제 재생은 /api/video-course/stream/:fileId가 별도로 구매 여부를 다시 확인한다)
+    let files: any[] = []
+    if (purchased) {
+      const { results } = await db.prepare(
+        `SELECT id, session_no, sort_order, title FROM video_course_files WHERE r2_key IS NOT NULL ORDER BY session_no, sort_order`
+      ).all()
+      files = (results || []).map((r: any) => ({ id: r.id, sessionNo: r.session_no, title: r.title }))
+    }
+
     return c.json({
       success: true,
       purchased,
       price: videoCoursePriceFor(course || { price_regular: 0, price_bfm: 0 }, sess.referrer),
       credits: Math.max(0, Math.floor(Number(sess.credits) || 0)),
+      files,
     })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
@@ -10881,8 +10946,8 @@ app.post('/api/video-course/unlock/prepare', async (c) => {
     ).bind(sessionToken).first() as any
     if (!sess) return c.json({ success: false, message: '세션이 만료되었습니다.' }, 401)
 
-    const course = await db.prepare(`SELECT title, price_regular, price_bfm, status, r2_key FROM video_course WHERE id = 'main'`).first() as any
-    if (!course || course.status !== 'published' || !course.r2_key) {
+    const course = await db.prepare(`SELECT title, price_regular, price_bfm, status FROM video_course WHERE id = 'main'`).first() as any
+    if (!course || course.status !== 'published' || !(await vcHasUploadedFiles(db))) {
       return c.json({ success: false, message: '아직 구매할 수 없는 강의입니다.' }, 400)
     }
 
@@ -10958,10 +11023,12 @@ app.post('/api/video-course/unlock/prepare', async (c) => {
   }
 })
 
-// GET /api/video-course/stream — 구매자 전용 영상 스트리밍(Range 지원). <video src>는
-// 커스텀 헤더를 못 보내므로 토큰을 쿼리스트링으로도 받는다(기존 process-image와 동일 패턴).
-// Range 헤더를 그대로 R2 바인딩에 넘기면 R2가 직접 파싱해 부분 응답을 만들어준다.
-app.get('/api/video-course/stream', async (c) => {
+// GET /api/video-course/stream/:fileId — 구매자 전용 영상 스트리밍(Range 지원).
+// 2026-12-03: 영상이 단일 파일에서 교시별 다중 파일로 바뀌면서 fileId로 특정한다.
+// <video src>는 커스텀 헤더를 못 보내므로 토큰을 쿼리스트링으로도 받는다(기존
+// process-image와 동일 패턴). Range 헤더를 그대로 R2 바인딩에 넘기면 R2가 직접
+// 파싱해 부분 응답을 만들어준다.
+app.get('/api/video-course/stream/:fileId', async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
     const sessionToken = c.req.header('X-Session-Token') || c.req.query('token') || ''
@@ -10976,11 +11043,11 @@ app.get('/api/video-course/stream', async (c) => {
     ).bind(sess.user_id).first()
     if (!purchased) return c.text('Forbidden', 403)
 
-    const course = await db.prepare(`SELECT r2_key FROM video_course WHERE id = 'main'`).first() as any
-    if (!course?.r2_key) return c.text('Not found', 404)
+    const file = await db.prepare(`SELECT r2_key FROM video_course_files WHERE id = ?`).bind(c.req.param('fileId')).first() as any
+    if (!file?.r2_key) return c.text('Not found', 404)
 
     const rangeHeader = c.req.header('Range')
-    const obj = await c.env.VIDEO_COURSES_R2.get(course.r2_key, rangeHeader ? { range: c.req.raw.headers } : undefined)
+    const obj = await c.env.VIDEO_COURSES_R2.get(file.r2_key, rangeHeader ? { range: c.req.raw.headers } : undefined)
     if (!obj) return c.text('Not found', 404)
 
     const headers = new Headers()
@@ -11575,40 +11642,94 @@ app.get('/video-course/watch', (c) => {
     .vcw-inner { max-width: 720px; margin: 0 auto; padding: 0 16px; }
     .vcw-header { display:flex; align-items:center; gap:12px; max-width:720px; margin:0 auto; padding:16px; }
     .vcw-back { width: 40px; height: 40px; border: none; background: rgba(255,255,255,0.1); border-radius: 50%; color: #fff; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; text-decoration: none; }
-    .vcw-title { font-size: 17px; font-weight: 700; color: #fff; margin: 16px 0 0; }
+    .vcw-course-title { font-size: 15px; font-weight: 700; color: #fff; margin: 0; opacity: .85; }
     .vcw-pending { text-align:center; padding:120px 16px; color:#8B95A1; font-size:14px; }
     video#vcwVideo { width:100%; border-radius:12px; background:#000; display:block; }
+    .vcw-now-playing { font-size: 15px; font-weight: 700; color: #fff; margin: 14px 0 20px; }
+    .vcw-session-label { font-size: 13px; font-weight: 700; color: #8B95A1; margin: 0 0 8px; }
+    .vcw-session-block { margin-bottom: 20px; }
+    .vcw-file-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 12px 14px; border-radius: 10px; background: rgba(255,255,255,0.04); border: none; color: #D8DCE3; font-size: 14px; cursor: pointer; margin-bottom: 6px; }
+    .vcw-file-item:hover { background: rgba(255,255,255,0.08); }
+    .vcw-file-item.active { background: rgba(49,130,246,0.2); color: #fff; font-weight: 700; }
+    .vcw-file-idx { font-size: 12px; color: #8B95A1; min-width: 18px; }
   </style>
 
   <div class="vcw-wrap">
     <div class="vcw-header">
       <a href="/gov-support?tab=video" class="vcw-back">‹</a>
+      <h1 id="vcwCourseTitle" class="vcw-course-title"></h1>
     </div>
     <div class="vcw-inner">
       <div id="vcwPending" class="vcw-pending">확인 중...</div>
       <div id="vcwContent" style="display:none;">
         <video id="vcwVideo" controls playsinline preload="metadata"></video>
-        <h1 id="vcwTitle" class="vcw-title"></h1>
+        <h2 id="vcwNowPlaying" class="vcw-now-playing"></h2>
+        <div id="vcwCurriculum"></div>
       </div>
     </div>
   </div>
 
   <script>
+    var VCW_TOKEN = '';
+    var VCW_FILES = [];
+
+    function vcwPlay(fileId, title) {
+      document.getElementById('vcwVideo').src = '/api/video-course/stream/' + fileId + '?token=' + encodeURIComponent(VCW_TOKEN);
+      document.getElementById('vcwNowPlaying').textContent = title || '';
+      document.querySelectorAll('.vcw-file-item').forEach(function (el) {
+        el.classList.toggle('active', el.getAttribute('data-file-id') === fileId);
+      });
+    }
+
+    function vcwRenderCurriculum() {
+      var bySession = {};
+      VCW_FILES.forEach(function (f) {
+        if (!bySession[f.sessionNo]) bySession[f.sessionNo] = [];
+        bySession[f.sessionNo].push(f);
+      });
+      var sessionNos = Object.keys(bySession).sort(function (a, b) { return a - b; });
+      var html = '';
+      sessionNos.forEach(function (sn) {
+        html += '<div class="vcw-session-block"><div class="vcw-session-label">' + sn + '교시</div>';
+        bySession[sn].forEach(function (f, i) {
+          var safeTitle = String(f.title || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+          var displayTitle = f.title
+            ? String(f.title).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            : (sn + '교시 ' + (i + 1) + '강');
+          html += '<button type="button" class="vcw-file-item" data-file-id="' + f.id + '" onclick="vcwPlay(\'' + f.id + '\', \'' + safeTitle + '\')">' +
+            '<span class="vcw-file-idx">' + (i + 1) + '</span><span>' + displayTitle + '</span>' +
+            '</button>';
+        });
+        html += '</div>';
+      });
+      document.getElementById('vcwCurriculum').innerHTML = html;
+    }
+
     async function vcwLoad() {
-      var token = localStorage.getItem('lookbook_token') || '';
-      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support?tab=video'; return; }
+      VCW_TOKEN = localStorage.getItem('lookbook_token') || '';
+      if (!VCW_TOKEN) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support?tab=video'; return; }
       try {
-        var accRes = await fetch('/api/video-course/access', { headers: { 'X-Session-Token': token } });
+        var accRes = await fetch('/api/video-course/access', { headers: { 'X-Session-Token': VCW_TOKEN } });
         var accData = await accRes.json();
         if (!accData.success || !accData.purchased) {
           showToast('구매 후 시청할 수 있어요.', 'error');
           location.href = '/gov-support?tab=video';
           return;
         }
+        VCW_FILES = accData.files || [];
+        if (!VCW_FILES.length) {
+          showToast('아직 올라온 영상이 없어요.', 'error');
+          location.href = '/gov-support?tab=video';
+          return;
+        }
+
         var courseRes = await fetch('/api/video-course');
         var courseData = await courseRes.json();
-        document.getElementById('vcwTitle').textContent = (courseData.success && courseData.course && courseData.course.title) || '';
-        document.getElementById('vcwVideo').src = '/api/video-course/stream?token=' + encodeURIComponent(token);
+        document.getElementById('vcwCourseTitle').textContent = (courseData.success && courseData.course && courseData.course.title) || '';
+
+        vcwRenderCurriculum();
+        vcwPlay(VCW_FILES[0].id, VCW_FILES[0].title);
+
         document.getElementById('vcwPending').style.display = 'none';
         document.getElementById('vcwContent').style.display = 'block';
       } catch (e) {
@@ -22468,16 +22589,28 @@ app.get('/admin02', (c) => {
       </div>
 
       <div class="section-card">
-        <h3>강의 영상 파일</h3>
-        <div id="vcAdminFileInfo" class="section-desc" style="margin-bottom:10px;">불러오는 중...</div>
-        <input type="file" id="vcAdminVideoInput" accept="video/*" onchange="vcAdminPickVideo(event)" />
-        <div id="vcAdminUploadProgress" style="display:none;margin-top:14px;">
+        <h3>강의 영상 파일 — 1교시</h3>
+        <div id="vcAdminFileList-1" style="margin-bottom:10px;"></div>
+        <input type="file" id="vcAdminVideoInput-1" accept="video/*" multiple onchange="vcAdminPickVideos(event, 1)" />
+        <div id="vcAdminUploadProgress-1" style="display:none;margin-top:14px;">
           <div style="background:#1e1e36;border-radius:8px;height:10px;overflow:hidden;">
-            <div id="vcAdminUploadBar" style="background:#5B9DF7;height:100%;width:0%;transition:width .2s;"></div>
+            <div id="vcAdminUploadBar-1" style="background:#5B9DF7;height:100%;width:0%;transition:width .2s;"></div>
           </div>
-          <div id="vcAdminUploadText" style="font-size:12.5px;color:#8b8ba0;margin-top:6px;"></div>
+          <div id="vcAdminUploadText-1" style="font-size:12.5px;color:#8b8ba0;margin-top:6px;"></div>
         </div>
-        <div class="section-desc" style="margin-top:10px;">용량이 커서(최대 수 GB) 업로드 중 창을 닫거나 새로고침하면 처음부터 다시 올려야 합니다. 완료 전까지 탭을 유지해주세요.</div>
+      </div>
+
+      <div class="section-card">
+        <h3>강의 영상 파일 — 2교시</h3>
+        <div id="vcAdminFileList-2" style="margin-bottom:10px;"></div>
+        <input type="file" id="vcAdminVideoInput-2" accept="video/*" multiple onchange="vcAdminPickVideos(event, 2)" />
+        <div id="vcAdminUploadProgress-2" style="display:none;margin-top:14px;">
+          <div style="background:#1e1e36;border-radius:8px;height:10px;overflow:hidden;">
+            <div id="vcAdminUploadBar-2" style="background:#5B9DF7;height:100%;width:0%;transition:width .2s;"></div>
+          </div>
+          <div id="vcAdminUploadText-2" style="font-size:12.5px;color:#8b8ba0;margin-top:6px;"></div>
+        </div>
+        <div class="section-desc" style="margin-top:10px;">여러 파일을 한 번에 선택하면 선택한 순서대로 차례차례 업로드됩니다(총 용량이 커서 업로드 중 창을 닫거나 새로고침하면 그 파일은 처음부터 다시 올려야 해요 — 완료 전까지 탭을 유지해주세요).</div>
       </div>
 
       <div class="section-card">
@@ -22624,16 +22757,55 @@ async function vcAdminLoad() {
       preview.src = vcAdminCourse.thumbnail_b64
       preview.style.display = 'block'
     }
-    const fileInfo = document.getElementById('vcAdminFileInfo')
-    if (vcAdminCourse.r2_key) {
-      const mb = vcAdminCourse.file_size_bytes ? (vcAdminCourse.file_size_bytes / 1024 / 1024).toFixed(1) : '?'
-      fileInfo.textContent = '업로드됨 (' + mb + 'MB) — 새 파일을 선택하면 교체됩니다.'
-    } else {
-      fileInfo.textContent = '아직 업로드된 영상이 없습니다.'
-    }
     vcAdminRenderDetailImages()
+    await vcAdminLoadFiles()
   } catch (e) {
     console.error('vcAdminLoad error:', e)
+  }
+}
+
+// ─── 강의 영상 파일(교시별 여러 개) 관리 ───
+async function vcAdminLoadFiles() {
+  try {
+    const res = await fetch('/api/admin/video-course/files', { headers: { 'X-Admin-Password': adminPassword } })
+    const data = await res.json()
+    if (!data.success) return
+    vcAdminFilesCache = data.files || []
+    vcAdminRenderFileList(1)
+    vcAdminRenderFileList(2)
+  } catch (e) {
+    console.error('vcAdminLoadFiles error:', e)
+  }
+}
+
+let vcAdminFilesCache = []
+
+function vcAdminRenderFileList(sessionNo) {
+  const wrap = document.getElementById('vcAdminFileList-' + sessionNo)
+  const files = vcAdminFilesCache.filter((f) => f.session_no === sessionNo && f.r2_key)
+  if (!files.length) { wrap.innerHTML = '<span style="font-size:12.5px;color:#8b8ba0;">아직 업로드된 영상이 없습니다.</span>'; return }
+  wrap.innerHTML = files.map((f, i) => {
+    const mb = f.file_size_bytes ? (f.file_size_bytes / 1024 / 1024).toFixed(1) : '?'
+    const title = (f.title || ('' + sessionNo + '교시 ' + (i + 1) + '강')).replace(/</g, '&lt;')
+    return '<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#1a1a2e;border-radius:8px;margin-bottom:6px;font-size:13px;">' +
+      '<span>' + (i + 1) + '. ' + title + ' <span style="color:#8b8ba0;">(' + mb + 'MB)</span></span>' +
+      '<button type="button" class="btn-sm" onclick="vcAdminDeleteFile(\'' + f.id + '\')">삭제</button>' +
+      '</div>'
+  }).join('')
+}
+
+async function vcAdminDeleteFile(fileId) {
+  if (!confirm('이 영상 파일을 삭제할까요?')) return
+  try {
+    const res = await fetch('/api/admin/video-course/files/' + fileId, {
+      method: 'DELETE',
+      headers: { 'X-Admin-Password': adminPassword },
+    })
+    const data = await res.json()
+    if (!data.success) throw new Error(data.message || '삭제 실패')
+    await vcAdminLoadFiles()
+  } catch (e) {
+    alert('삭제 실패: ' + e.message)
   }
 }
 
@@ -22758,31 +22930,22 @@ async function vcAdminSave() {
 }
 
 // ─── 영상 파일 청크 업로드(멀티파트, R2 파트 최소 크기 5MiB 이상 규격에 맞춰 8MB씩) ───
+// 2026-12-03: "1교시 11개, 2교시 7개, 총 7GB" 다중 파일 구성으로 바뀌면서, 교시별로
+// 여러 파일을 선택하면 선택한 순서대로 하나씩 순차 업로드한다(동시 업로드는 Workers
+// 쪽 동시 요청 부담이 커서 피한다).
 const VC_UPLOAD_CHUNK_SIZE = 8 * 1024 * 1024
 
-async function vcAdminPickVideo(evt) {
-  const file = evt.target.files[0]
-  if (!file) return
-  if (!confirm('"' + file.name + '" (' + (file.size / 1024 / 1024).toFixed(0) + 'MB)을 업로드할까요? 완료 전까지 탭을 유지해야 합니다.')) {
-    evt.target.value = ''
-    return
-  }
-  const progressWrap = document.getElementById('vcAdminUploadProgress')
-  const bar = document.getElementById('vcAdminUploadBar')
-  const text = document.getElementById('vcAdminUploadText')
-  progressWrap.style.display = 'block'
-  bar.style.width = '0%'
-  text.textContent = '업로드 시작 중...'
-
-  let key = null, uploadId = null
+async function vcAdminUploadOneVideo(file, sessionNo, bar, text, labelPrefix) {
+  let fileId = null, key = null, uploadId = null
   try {
     const initRes = await fetch('/api/admin/video-course/upload/init', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPassword },
-      body: JSON.stringify({ filename: file.name, contentType: file.type || 'video/mp4' }),
+      body: JSON.stringify({ sessionNo: sessionNo, title: file.name, filename: file.name, contentType: file.type || 'video/mp4' }),
     })
     const initData = await initRes.json()
     if (!initData.success) throw new Error(initData.message || '업로드 시작 실패')
+    fileId = initData.fileId
     key = initData.key
     uploadId = initData.uploadId
 
@@ -22793,7 +22956,7 @@ async function vcAdminPickVideo(evt) {
       const end = Math.min(start + VC_UPLOAD_CHUNK_SIZE, file.size)
       const chunk = file.slice(start, end)
       const partNumber = i + 1
-      const qs = new URLSearchParams({ key, uploadId, partNumber: String(partNumber) })
+      const qs = new URLSearchParams({ key: key, uploadId: uploadId, partNumber: String(partNumber) })
       const partRes = await fetch('/api/admin/video-course/upload/part?' + qs.toString(), {
         method: 'PUT',
         headers: { 'X-Admin-Password': adminPassword },
@@ -22805,35 +22968,55 @@ async function vcAdminPickVideo(evt) {
 
       const pct = Math.round(((i + 1) / totalParts) * 100)
       bar.style.width = pct + '%'
-      text.textContent = '업로드 중... ' + pct + '% (' + (i + 1) + '/' + totalParts + ')'
+      text.textContent = labelPrefix + ' 업로드 중... ' + pct + '%'
     }
 
-    text.textContent = '업로드 마무리 중...'
+    text.textContent = labelPrefix + ' 마무리 중...'
     const completeRes = await fetch('/api/admin/video-course/upload/complete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPassword },
-      body: JSON.stringify({ key, uploadId, parts }),
+      body: JSON.stringify({ fileId: fileId, key: key, uploadId: uploadId, parts: parts }),
     })
     const completeData = await completeRes.json()
     if (!completeData.success) throw new Error(completeData.message || '업로드 완료 처리 실패')
-
-    text.textContent = '업로드 완료!'
-    alert('영상 업로드가 완료됐어요!')
-    vcAdminLoad()
   } catch (e) {
-    console.error('vcAdminPickVideo error:', e)
-    text.textContent = '업로드 실패: ' + e.message
-    alert('업로드 실패: ' + e.message)
-    if (key && uploadId) {
-      fetch('/api/admin/video-course/upload/abort', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPassword },
-        body: JSON.stringify({ key, uploadId }),
-      }).catch(() => {})
-    }
-  } finally {
-    evt.target.value = ''
+    fetch('/api/admin/video-course/upload/abort', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPassword },
+      body: JSON.stringify({ fileId: fileId, key: key, uploadId: uploadId }),
+    }).catch(() => {})
+    throw e
   }
+}
+
+async function vcAdminPickVideos(evt, sessionNo) {
+  const files = Array.from(evt.target.files || [])
+  if (!files.length) return
+  const totalMb = files.reduce((s, f) => s + f.size, 0) / 1024 / 1024
+  if (!confirm(files.length + '개 파일(총 ' + totalMb.toFixed(0) + 'MB)을 ' + sessionNo + '교시에 업로드할까요? 완료 전까지 탭을 유지해야 합니다.')) {
+    evt.target.value = ''
+    return
+  }
+  const progressWrap = document.getElementById('vcAdminUploadProgress-' + sessionNo)
+  const bar = document.getElementById('vcAdminUploadBar-' + sessionNo)
+  const text = document.getElementById('vcAdminUploadText-' + sessionNo)
+  progressWrap.style.display = 'block'
+
+  for (let i = 0; i < files.length; i++) {
+    bar.style.width = '0%'
+    const labelPrefix = '(' + (i + 1) + '/' + files.length + ') ' + files[i].name
+    text.textContent = labelPrefix + ' 업로드 시작 중...'
+    try {
+      await vcAdminUploadOneVideo(files[i], sessionNo, bar, text, labelPrefix)
+      await vcAdminLoadFiles()
+    } catch (e) {
+      console.error('vcAdminPickVideos error:', e)
+      text.textContent = labelPrefix + ' 업로드 실패: ' + e.message
+      alert(labelPrefix + ' 업로드 실패: ' + e.message)
+    }
+  }
+  text.textContent = '모든 업로드가 끝났습니다.'
+  evt.target.value = ''
 }
 
 // ══════════════════════════════════════════════
