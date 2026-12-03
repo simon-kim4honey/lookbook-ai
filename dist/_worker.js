@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mx79ucwz`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mx7a2x3w`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3229,13 +3229,17 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     .gs-next-btn:disabled { background: #D1D6DB; cursor: not-allowed; }
     /* 2026-12-03 사용자 지시 — 탭 2개는 서로 분리되어 보이고, 활성 탭만 아래 상세
        콘텐츠 박스와 이음새 없이 "하나로" 연결되어 보이도록(브라우저 탭 느낌). 비활성
-       탭은 완전히 닫힌 테두리의 별도 알약 모양으로 살짝 겹쳐 뒤에 있는 것처럼 배치. */
+       탭은 완전히 닫힌 테두리의 별도 알약 모양으로 아래쪽에 살짝 내려앉아 보이도록.
+       - 탭 2개 폭의 합이 콘텐츠 박스 폭과 정확히 같아야 해서 flex:1로 반반 분할.
+       - 왼쪽 열을 맞추려면 활성 탭이 항상 행의 맨 왼쪽(= 콘텐츠 박스 왼쪽 모서리와
+         동일 x좌표)에 와야 하므로, DOM 순서와 무관하게 order:-1로 항상 1번째 자리에 둔다
+         (콘텐츠 박스의 border-top-left-radius:0도 그래서 항상 고정값으로 맞는다). */
     .gs-tabswrap { width: calc(100% - 32px); max-width: 480px; margin: 4px auto 0; }
-    .gs-toptabs { display: flex; position: relative; }
-    .gs-toptab { padding: 13px 18px; font-size: 14.5px; font-weight: 600; background: #F2F4F6; cursor: pointer; white-space: nowrap; position: relative; }
-    .gs-toptab:not(.active) { border: 1.5px solid #D7DBE0; border-radius: 14px; color: #8B95A1; margin-left: -10px; top: 4px; z-index: 1; }
-    .gs-toptab.active { border: 1.5px solid #3182F6; border-bottom: none; border-radius: 14px 14px 0 0; color: #3182F6; font-weight: 700; z-index: 2; }
-    .gs-tabcard { width: calc(100% - 32px); max-width: 480px; margin: -1.5px auto 0; position: relative; z-index: 0; background: #F2F4F6; border: 1.5px solid #3182F6; border-top-left-radius: 0; border-radius: 0 20px 20px 20px; overflow: hidden; }
+    .gs-toptabs { display: flex; gap: 6px; position: relative; }
+    .gs-toptab { flex: 1; min-width: 0; padding: 13px 8px; font-size: 14.5px; font-weight: 600; background: #F2F4F6; cursor: pointer; white-space: nowrap; text-align: center; position: relative; }
+    .gs-toptab:not(.active) { border: 1.5px solid #D7DBE0; border-radius: 14px; color: #8B95A1; padding-top: 17px; top: 8px; z-index: 1; }
+    .gs-toptab.active { order: -1; border: 1.5px solid #3182F6; border-bottom: none; border-radius: 14px 14px 0 0; color: #3182F6; font-weight: 700; z-index: 2; }
+    .gs-tabcard { width: 100%; margin-top: -1.5px; position: relative; z-index: 0; background: #F2F4F6; border: 1.5px solid #3182F6; border-top-left-radius: 0; border-radius: 0 20px 20px 20px; overflow: hidden; box-sizing: border-box; }
     .vc-thumb { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 16px; background: #E5E8EB; margin: 20px 0 18px; }
     .vc-title { font-size: 21px; font-weight: 800; color: #191F28; margin: 0 0 6px; }
     .vc-subtitle { font-size: 14px; color: #4E5968; margin: 0 0 4px; }
