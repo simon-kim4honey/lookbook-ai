@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=`mx7hhya3`;function My(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ny=e=>e?`
+`,jy=`mx7htxpg`;function My(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ny=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3205,7 +3205,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     }
     gsmLoad();
   <\/script>
-  `)))),Q.get(`/gov-support`,async e=>{e.header(`Cache-Control`,`no-store`);let t=e.env.LOOKBOOK_DB,n=new Set((await Promise.all(Ex.map(async e=>[e.id,await Px(t,e.id)]))).filter(([,e])=>e).map(([e])=>e)),r=n.has(`standard`),i=Ex.filter(e=>e.id!==`standard`).slice().sort((e,t)=>!n.has(e.id)-+!n.has(t.id)),a=new Set(((await t.prepare(`SELECT program_id FROM gov_support_projects WHERE is_example = 1 AND status = 'generated'`).all()).results||[]).map(e=>e.program_id)),o=i.map(e=>{let t=n.has(e.id),r=t&&a.has(e.id)?`<button type="button" class="gs-prog-example-link" onclick="event.stopPropagation();gsOpenExampleModal('${e.id}')">📄 결과물 예시보기</button>`:``;return t?`<div class="gs-prog-item"><button type="button" class="gs-prog-btn" id="gsBtn-${e.id}" onclick="selectGsProgram('${e.id}', '${e.name.replace(/'/g,`\\'`)}')">${e.name}</button>${r}</div>`:`<div class="gs-prog-item"><button type="button" class="gs-prog-btn" id="gsBtn-${e.id}" disabled>${e.name} <span class="gs-prog-pending-tag">AI 생성 준비 중</span></button></div>`}).join(``);return e.html(sC(`지원사업 도우미`,`
+  `)))),Q.get(`/gov-support`,async e=>{e.header(`Cache-Control`,`no-store`);let t=e.env.LOOKBOOK_DB,n=new Set((await Promise.all(Ex.map(async e=>[e.id,await Px(t,e.id)]))).filter(([,e])=>e).map(([e])=>e)),r=n.has(`standard`),i=Ex.filter(e=>e.id!==`standard`).slice().sort((e,t)=>!n.has(e.id)-+!n.has(t.id));new Set(((await t.prepare(`SELECT program_id FROM gov_support_projects WHERE is_example = 1 AND status = 'generated'`).all()).results||[]).map(e=>e.program_id));let a=i.map(e=>n.has(e.id)?`<div class="gs-prog-item"><button type="button" class="gs-prog-btn" id="gsBtn-${e.id}" onclick="selectGsProgram('${e.id}', '${e.name.replace(/'/g,`\\'`)}')">${e.name}</button></div>`:`<div class="gs-prog-item"><button type="button" class="gs-prog-btn" id="gsBtn-${e.id}" disabled>${e.name} <span class="gs-prog-pending-tag">AI 생성 준비 중</span></button></div>`).join(``);return e.html(sC(`지원사업 도우미`,`
   <div class="toast-container" id="toastContainer"></div>
 
   <style>
@@ -3337,7 +3337,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
           </div>
 
           <div class="gs-prog-grid">
-            ${o}
+            ${a}
             ${r?`<button type="button" class="gs-prog-btn gs-prog-btn-etc" id="gsBtn-standard" onclick="selectGsProgram('standard', '기타(사업계획서 표준형)')">기타(사업계획서 표준형)</button>`:`<button type="button" class="gs-prog-btn gs-prog-btn-etc" id="gsBtn-standard" disabled>기타(사업계획서 표준형) <span class="gs-prog-pending-tag">AI 생성 준비 중</span></button>`}
           </div>
 
