@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mx7a2x3w`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mx7aih9g`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3220,7 +3220,10 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     .gs-prog-item { display: flex; flex-direction: row; align-items: center; gap: 8px; }
     .gs-prog-item .gs-prog-btn { flex: 1; width: auto; min-width: 0; }
     .gs-prog-example-link { flex-shrink: 0; font-size: 12.5px; font-weight: 600; color: #3182F6; background: none; border: none; cursor: pointer; padding: 0; text-decoration: none; white-space: nowrap; }
-    .gs-example-modal .modal-box { max-width: 480px; width: 100%; height: 85vh; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+    /* 2026-12-03 사용자 지시 — 팝업 크기를 사용자가 직접 늘리고 줄일 수 있게(브라우저
+       기본 리사이즈 핸들, 우하단 모서리를 드래그). iframe이 flex:1이라 박스 크기가
+       바뀌면 그 안의 내용도 같이 맞춰 늘어난다. */
+    .gs-example-modal .modal-box { max-width: 95vw; width: 480px; height: 85vh; min-width: 320px; min-height: 300px; max-height: 95vh; padding: 0; overflow: auto; resize: both; display: flex; flex-direction: column; }
     .gs-example-modal-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid #E5E8EB; flex-shrink: 0; }
     .gs-example-modal iframe { flex: 1; width: 100%; border: none; }
     .gs-footer-disclaimer { font-size: 11.5px; color: #8B95A1; line-height: 1.6; margin-top: 20px; text-align: center; padding-bottom: 90px; }
@@ -3234,12 +3237,19 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
        - 왼쪽 열을 맞추려면 활성 탭이 항상 행의 맨 왼쪽(= 콘텐츠 박스 왼쪽 모서리와
          동일 x좌표)에 와야 하므로, DOM 순서와 무관하게 order:-1로 항상 1번째 자리에 둔다
          (콘텐츠 박스의 border-top-left-radius:0도 그래서 항상 고정값으로 맞는다). */
+    /* 2026-12-03 — 탭 위치는 "사업계획서 생성"=왼쪽, "작성 팁 동영상 강의"=오른쪽으로
+       고정(절대 서로 자리를 바꾸지 않음). 활성 탭만 파란 테두리+콘텐츠와 연결, 비활성
+       탭은 더 낮은 z-index로 항상 콘텐츠 박스/활성 탭 "아래"에 깔리도록(위로 올라와
+       덮이는 일이 없게). 콘텐츠 박스의 평평한 모서리만 활성 탭이 왼쪽/오른쪽 어느
+       쪽인지에 따라 JS로 전환한다(gsSwitchTopTab의 gs-flat-left/gs-flat-right). */
     .gs-tabswrap { width: calc(100% - 32px); max-width: 480px; margin: 4px auto 0; }
     .gs-toptabs { display: flex; gap: 6px; position: relative; }
     .gs-toptab { flex: 1; min-width: 0; padding: 13px 8px; font-size: 14.5px; font-weight: 600; background: #F2F4F6; cursor: pointer; white-space: nowrap; text-align: center; position: relative; }
     .gs-toptab:not(.active) { border: 1.5px solid #D7DBE0; border-radius: 14px; color: #8B95A1; padding-top: 17px; top: 8px; z-index: 1; }
-    .gs-toptab.active { order: -1; border: 1.5px solid #3182F6; border-bottom: none; border-radius: 14px 14px 0 0; color: #3182F6; font-weight: 700; z-index: 2; }
-    .gs-tabcard { width: 100%; margin-top: -1.5px; position: relative; z-index: 0; background: #F2F4F6; border: 1.5px solid #3182F6; border-top-left-radius: 0; border-radius: 0 20px 20px 20px; overflow: hidden; box-sizing: border-box; }
+    .gs-toptab.active { border: 1.5px solid #3182F6; border-bottom: none; border-radius: 14px 14px 0 0; color: #3182F6; font-weight: 700; z-index: 3; }
+    .gs-tabcard { width: 100%; margin-top: -1.5px; position: relative; z-index: 2; background: #F2F4F6; border: 1.5px solid #3182F6; border-radius: 20px; overflow: hidden; box-sizing: border-box; }
+    .gs-tabcard.gs-flat-left { border-top-left-radius: 0; }
+    .gs-tabcard.gs-flat-right { border-top-right-radius: 0; }
     .vc-thumb { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 16px; background: #E5E8EB; margin: 20px 0 18px; }
     .vc-title { font-size: 21px; font-weight: 800; color: #191F28; margin: 0 0 6px; }
     .vc-subtitle { font-size: 14px; color: #4E5968; margin: 0 0 4px; }
@@ -3272,7 +3282,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
         <button type="button" class="gs-toptab" id="gsTopTab-video" onclick="gsSwitchTopTab('video')">작성 팁 동영상 강의</button>
       </div>
 
-      <div class="gs-tabcard">
+      <div class="gs-tabcard gs-flat-left" id="gsTabCard">
       <div id="gsPanelPlan">
         <div class="gs-inner">
           <div class="gs-intro">
@@ -3339,6 +3349,9 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
       document.getElementById('gsPanelPlan').style.display = name === 'plan' ? 'block' : 'none';
       document.getElementById('gsPanelVideo').style.display = name === 'video' ? 'block' : 'none';
       document.getElementById('gsNextBar').style.display = name === 'plan' ? 'block' : 'none';
+      var tabCard = document.getElementById('gsTabCard');
+      tabCard.classList.toggle('gs-flat-left', name === 'plan');
+      tabCard.classList.toggle('gs-flat-right', name === 'video');
       var myLink = document.getElementById('gsMyLink');
       if (name === 'video') { myLink.textContent = '내 강의실'; myLink.href = '/video-course/watch'; }
       else { myLink.textContent = '내 사업계획서'; myLink.href = '/gov-support/my'; }
