@@ -4960,18 +4960,18 @@ app.get('/gov-support', async (c) => {
   <style>
     body { background: #F2F4F6; }
     .gs-wrap { min-height: 100vh; padding: 0 0 80px; background: #F2F4F6; }
-    .gs-inner { max-width: 480px; margin: 0 auto; padding: 0 16px; }
+    .gs-inner { padding: 20px 16px 8px; }
     .gs-header { position: sticky; top: 0; z-index: 10; background: #F2F4F6; padding: 16px; }
     .gs-back { width: 40px; height: 40px; border: none; background: #FFFFFF; border-radius: 50%; color: #333D4B; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; text-decoration: none; box-shadow: 0 2px 8px rgba(15,23,42,0.06); }
     .gs-intro { margin: 4px 0 24px; }
     .gs-intro h1 { font-size: 22px; font-weight: 800; color: #191F28; margin: 0 0 8px; }
     .gs-intro p { font-size: 14px; color: #4E5968; line-height: 1.6; margin: 0; }
     .gs-prog-grid { display: flex; flex-direction: column; gap: 10px; }
-    .gs-prog-btn { width: 100%; text-align: left; padding: 18px 20px; background: #FFFFFF; border: 2px solid transparent; border-radius: 14px; box-shadow: 0 2px 10px rgba(15,23,42,0.06); font-size: 16px; font-weight: 700; color: #191F28; cursor: pointer; transition: border-color .12s, transform .08s; }
+    .gs-prog-btn { width: 100%; text-align: left; padding: 18px 20px; background: #FFFFFF; border: 1px solid #EDEFF2; border-radius: 14px; box-shadow: 0 1px 4px rgba(15,23,42,0.04); font-size: 16px; font-weight: 700; color: #191F28; cursor: pointer; transition: border-color .12s, transform .08s; }
     .gs-prog-btn:active { transform: scale(.98); }
     .gs-prog-btn.selected { border-color: #3182F6; color: #3182F6; background: #EAF2FF; }
     .gs-prog-btn-etc { color: #4E5968; }
-    .gs-prog-btn:disabled { background: #F2F4F6; color: #B0B8C1; box-shadow: none; cursor: not-allowed; }
+    .gs-prog-btn:disabled { background: #F7F8FA; color: #B0B8C1; box-shadow: none; cursor: not-allowed; }
     .gs-prog-btn:disabled:active { transform: none; }
     .gs-prog-pending-tag { font-size: 11.5px; font-weight: 700; color: #B0B8C1; margin-left: 2px; }
     .gs-prog-item { display: flex; flex-direction: column; }
@@ -4980,8 +4980,9 @@ app.get('/gov-support', async (c) => {
     .gs-next-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-top: 1px solid #E5E8EB; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 20; }
     .gs-next-btn { display: block; width: 100%; max-width: 448px; margin: 0 auto; padding: 15px; background: #3182F6; color: #fff; border: none; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; }
     .gs-next-btn:disabled { background: #D1D6DB; cursor: not-allowed; }
-    .gs-toptabs { display: flex; max-width: 480px; margin: 0 auto; padding: 0 16px; border-bottom: 1px solid #E5E8EB; }
-    .gs-toptab { flex: 1; padding: 14px 4px; background: none; border: none; font-size: 15px; font-weight: 600; color: #8B95A1; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+    .gs-tabcard { width: calc(100% - 32px); max-width: 480px; margin: 4px auto 0; background: #FFFFFF; border-radius: 20px; box-shadow: 0 2px 14px rgba(15,23,42,0.05); overflow: hidden; }
+    .gs-toptabs { display: flex; padding: 0 12px; border-bottom: 1px solid #EDEFF2; }
+    .gs-toptab { flex: 1; padding: 18px 4px 14px; margin-bottom: -1px; background: none; border: none; font-size: 15px; font-weight: 600; color: #8B95A1; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
     .gs-toptab.active { color: #191F28; border-bottom-color: #3182F6; font-weight: 700; }
     .vc-thumb { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 16px; background: #E5E8EB; margin: 20px 0 18px; }
     .vc-title { font-size: 21px; font-weight: 800; color: #191F28; margin: 0 0 6px; }
@@ -5007,42 +5008,45 @@ app.get('/gov-support', async (c) => {
       <a href="/gov-support/my" style="font-size:12.5px;font-weight:700;color:#3182F6;text-decoration:none;white-space:nowrap;">내 사업계획서</a>
     </div>
 
-    <div class="gs-toptabs">
-      <button type="button" class="gs-toptab active" id="gsTopTab-plan" onclick="gsSwitchTopTab('plan')">사업계획서 생성</button>
-      <button type="button" class="gs-toptab" id="gsTopTab-video" onclick="gsSwitchTopTab('video')">작성 팁 동영상 강의</button>
-    </div>
+    <div class="gs-tabcard">
+      <div class="gs-toptabs">
+        <button type="button" class="gs-toptab active" id="gsTopTab-plan" onclick="gsSwitchTopTab('plan')">사업계획서 생성</button>
+        <button type="button" class="gs-toptab" id="gsTopTab-video" onclick="gsSwitchTopTab('video')">작성 팁 동영상 강의</button>
+      </div>
 
-    <div id="gsPanelPlan">
-      <div class="gs-inner">
-        <div class="gs-intro">
-          <h1>어떤 지원사업을<br/>준비하고 계신가요?</h1>
-          <p>신청하려는 사업을 선택해주세요.</p>
+      <div id="gsPanelPlan">
+        <div class="gs-inner">
+          <div class="gs-intro">
+            <h1>어떤 지원사업을<br/>준비하고 계신가요?</h1>
+            <p>신청하려는 사업을 선택해주세요.</p>
+          </div>
+
+          <div class="gs-prog-grid">
+            ${buttonsHtml}
+            ${isStandardReady
+              ? `<button type="button" class="gs-prog-btn gs-prog-btn-etc" id="gsBtn-standard" onclick="selectGsProgram('standard', '기타(사업계획서 표준형)')">기타(사업계획서 표준형)</button>`
+              : `<button type="button" class="gs-prog-btn gs-prog-btn-etc" id="gsBtn-standard" disabled>기타(사업계획서 표준형) <span class="gs-prog-pending-tag">AI 생성 준비 중</span></button>`}
+          </div>
+
+          <div class="gs-footer-disclaimer">본 콘텐츠는 정부지원사업 신청을 돕기 위한 참고 자료이며, 법률·세무 자문이 아닙니다.</div>
         </div>
+      </div>
 
-        <div class="gs-prog-grid">
-          ${buttonsHtml}
-          ${isStandardReady
-            ? `<button type="button" class="gs-prog-btn gs-prog-btn-etc" id="gsBtn-standard" onclick="selectGsProgram('standard', '기타(사업계획서 표준형)')">기타(사업계획서 표준형)</button>`
-            : `<button type="button" class="gs-prog-btn gs-prog-btn-etc" id="gsBtn-standard" disabled>기타(사업계획서 표준형) <span class="gs-prog-pending-tag">AI 생성 준비 중</span></button>`}
+      <div id="gsPanelVideo" style="display:none;">
+        <div class="gs-inner" style="padding-bottom:28px;">
+          <div id="vcPending" class="vc-pending">불러오는 중...</div>
+          <div id="vcContent" style="display:none;">
+            <img id="vcThumb" class="vc-thumb" style="display:none;" />
+            <h1 id="vcTitle" class="vc-title"></h1>
+            <p id="vcSubtitle" class="vc-subtitle"></p>
+            <p id="vcDuration" class="vc-duration"></p>
+            <div id="vcDescription" class="vc-description"></div>
+          </div>
         </div>
-
-        <div class="gs-footer-disclaimer">본 콘텐츠는 정부지원사업 신청을 돕기 위한 참고 자료이며, 법률·세무 자문이 아닙니다.</div>
       </div>
     </div>
 
-    <div id="gsPanelVideo" style="display:none;">
-      <div class="gs-inner">
-        <div id="vcPending" class="vc-pending">불러오는 중...</div>
-        <div id="vcContent" style="display:none;">
-          <img id="vcThumb" class="vc-thumb" style="display:none;" />
-          <h1 id="vcTitle" class="vc-title"></h1>
-          <p id="vcSubtitle" class="vc-subtitle"></p>
-          <p id="vcDuration" class="vc-duration"></p>
-          <div id="vcDescription" class="vc-description"></div>
-        </div>
-      </div>
-      <div id="vcPaywall" style="display:none;"></div>
-    </div>
+    <div id="vcPaywall" style="display:none;"></div>
 
     <div class="gs-next-bar" id="gsNextBar">
       <button type="button" class="gs-next-btn" id="gsNextBtn" disabled onclick="goToGsWizard()">다음</button>
