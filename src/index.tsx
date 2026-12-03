@@ -4949,9 +4949,13 @@ app.get('/gov-support', async (c) => {
     ((await db.prepare(`SELECT program_id FROM gov_support_projects WHERE is_example = 1 AND status = 'generated'`).all()).results || [])
       .map((r: any) => r.program_id)
   )
+  // 2026-12-03 사용자 지시 — "결과물 예시보기" 노출 보류. 데이터/생성 파이프라인/
+  // 어드민 관리 화면/모달 코드는 그대로 두고, 이 노출 스위치만 꺼서 버튼만 숨긴다
+  // (나중에 다시 노출하려면 이 값만 true로 되돌리면 된다).
+  const SHOW_EXAMPLE_LINK = false
   const buttonsHtml = sortedPrograms.map((p) => {
     const ready = generationReadyIds.has(p.id)
-    const exampleLink = (ready && exampleReadyIds.has(p.id))
+    const exampleLink = (SHOW_EXAMPLE_LINK && ready && exampleReadyIds.has(p.id))
       ? `<button type="button" class="gs-prog-example-link" onclick="event.stopPropagation();gsOpenExampleModal('${p.id}')">📄 결과물 예시보기</button>`
       : ''
     if (!ready) {
