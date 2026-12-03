@@ -5034,7 +5034,7 @@ app.get('/gov-support', async (c) => {
        콘텐츠 박스 뒤로 파고드는 부분이라 둥근 모서리가 직선 윗변에 애매하게 잘려
        보이던 문제 — 그 영역은 어차피 안 보이니 각지게 맞춰 깔끔하게 "눌려 들어간"
        느낌을 낸다. */
-    .gs-toptab:not(.active) { border: 1.5px solid #D7DBE0; border-radius: 14px 14px 0 0; color: #8B95A1; padding-top: 17px; top: 8px; z-index: 1; }
+    .gs-toptab:not(.active) { border: 1.5px solid #D7DBE0; border-radius: 14px 14px 0 0; color: #8B95A1; background: #E5E8EB; z-index: 1; }
     .gs-toptab.active { border: 1.5px solid #3182F6; border-bottom: none; border-radius: 14px 14px 0 0; color: #3182F6; font-weight: 700; z-index: 3; }
     .gs-tabcard { width: 100%; margin-top: -1.5px; position: relative; z-index: 2; background: #F2F4F6; border: 1.5px solid #3182F6; border-radius: 20px; overflow: hidden; box-sizing: border-box; }
     .gs-tabcard.gs-flat-left { border-top-left-radius: 0; }
