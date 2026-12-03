@@ -4998,6 +4998,8 @@ app.get('/gov-support', async (c) => {
     .vc-buy-btn:disabled { background: #D1D6DB; cursor: not-allowed; }
     .vc-watch-link { display: block; width: 100%; text-align: center; padding: 15px; background: #3182F6; color: #fff; border-radius: 14px; font-size: 16px; font-weight: 700; text-decoration: none; }
     .vc-pending { text-align: center; padding: 80px 16px; color: #8B95A1; font-size: 14px; }
+    .vc-detail-images { margin: 16px -16px 0; }
+    .vc-detail-images img { display: block; width: 100%; }
   </style>
 
   <div class="gs-wrap">
@@ -5041,6 +5043,7 @@ app.get('/gov-support', async (c) => {
             <p id="vcSubtitle" class="vc-subtitle"></p>
             <p id="vcDuration" class="vc-duration"></p>
             <div id="vcDescription" class="vc-description"></div>
+            <div id="vcDetailImages" class="vc-detail-images"></div>
           </div>
         </div>
       </div>
@@ -5201,6 +5204,10 @@ app.get('/gov-support', async (c) => {
         document.getElementById('vcSubtitle').textContent = VC_COURSE.subtitle || '';
         document.getElementById('vcDuration').textContent = VC_COURSE.durationNote || '';
         document.getElementById('vcDescription').textContent = VC_COURSE.description || '';
+        var detailUrls = VC_COURSE.detailImageUrls || [];
+        document.getElementById('vcDetailImages').innerHTML = detailUrls.map(function (u, i) {
+          return '<img src="' + u + '" loading="' + (i < 2 ? 'eager' : 'lazy') + '" alt="" />';
+        }).join('');
         if (VC_COURSE.thumbnailB64) {
           var thumb = document.getElementById('vcThumb');
           thumb.src = VC_COURSE.thumbnailB64;
@@ -10713,13 +10720,104 @@ app.post('/api/admin/video-course/upload/abort', adminAuth, async (c) => {
   }
 })
 
+// ─── 상세페이지 이미지(GIF 등, 가로 860px 권장) 관리 ───
+// 2026-12-03 사용자 지시 — 소개 페이지의 실제 상세내용은 설명 텍스트 한 줄이 아니라
+// 가로폭 860px GIF 13~15장을 세로로 이어붙인 "상세페이지" 형태. 장당 수백 KB~수 MB라
+// D1 TEXT에 base64로 욱여넣지 않고 영상과 같은 R2 버킷에 저장하며, video_course.
+// detail_images에는 R2 키의 순서 배열(JSON)만 둔다 — 배열 순서가 곧 화면에 세로로
+// 쌓이는 순서다. 멀티파트가 필요 없을 만큼 장당 용량이 작아 한 번에 통째로 업로드한다.
+async function vcGetDetailImageKeys(db: D1Database): Promise<string[]> {
+  const row = await db.prepare(`SELECT detail_images FROM video_course WHERE id = 'main'`).first() as any
+  try {
+    const arr = JSON.parse(row?.detail_images || '[]')
+    return Array.isArray(arr) ? arr : []
+  } catch {
+    return []
+  }
+}
+
+// POST /api/admin/video-course/detail-images — 이미지 1장을 순서 배열 맨 끝에 추가.
+// 프런트에서 여러 장을 고르면 선택한 순서대로 이 엔드포인트를 반복 호출한다.
+app.post('/api/admin/video-course/detail-images', adminAuth, async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const contentType = c.req.query('contentType') || c.req.header('Content-Type') || 'image/gif'
+    const ext = contentType.includes('gif') ? 'gif' : contentType.includes('png') ? 'png' : contentType.includes('webp') ? 'webp' : 'jpg'
+    const buf = await c.req.arrayBuffer()
+    const key = `video-course/detail/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+    await c.env.VIDEO_COURSES_R2.put(key, buf, { httpMetadata: { contentType } })
+
+    const keys = await vcGetDetailImageKeys(db)
+    keys.push(key)
+    await db.prepare(`UPDATE video_course SET detail_images = ?, updated_at = datetime('now') WHERE id = 'main'`)
+      .bind(JSON.stringify(keys)).run()
+
+    return c.json({ success: true, key, count: keys.length })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// DELETE /api/admin/video-course/detail-images/:idx — 순서 배열에서 한 장만 제거.
+app.delete('/api/admin/video-course/detail-images/:idx', adminAuth, async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const idx = parseInt(c.req.param('idx'), 10)
+    const keys = await vcGetDetailImageKeys(db)
+    if (!(idx >= 0 && idx < keys.length)) return c.json({ success: false, message: '잘못된 인덱스입니다.' }, 400)
+    const [removed] = keys.splice(idx, 1)
+    await db.prepare(`UPDATE video_course SET detail_images = ?, updated_at = datetime('now') WHERE id = 'main'`)
+      .bind(JSON.stringify(keys)).run()
+    if (removed) await c.env.VIDEO_COURSES_R2.delete(removed).catch(() => {})
+    return c.json({ success: true, count: keys.length })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// POST /api/admin/video-course/detail-images/clear — 전체 삭제(기존 세트를 통째로
+// 새 세트로 교체할 때, 하나씩 지우지 않고 한 번에 비운 뒤 새로 올리기 위한 용도).
+app.post('/api/admin/video-course/detail-images/clear', adminAuth, async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const keys = await vcGetDetailImageKeys(db)
+    await Promise.all(keys.map((k) => c.env.VIDEO_COURSES_R2.delete(k).catch(() => {})))
+    await db.prepare(`UPDATE video_course SET detail_images = '[]', updated_at = datetime('now') WHERE id = 'main'`).run()
+    return c.json({ success: true })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// GET /api/video-course/detail-image/:idx — 공개(비로그인) 상세페이지 이미지 서빙.
+// 마케팅용 소개 콘텐츠라 영상 스트리밍과 달리 구매 여부와 무관하게 누구나 볼 수 있다.
+app.get('/api/video-course/detail-image/:idx', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const idx = parseInt(c.req.param('idx'), 10)
+    const keys = await vcGetDetailImageKeys(db)
+    const key = keys[idx]
+    if (!key) return c.text('Not found', 404)
+    const obj = await c.env.VIDEO_COURSES_R2.get(key)
+    if (!obj) return c.text('Not found', 404)
+    const headers = new Headers()
+    obj.writeHttpMetadata(headers)
+    headers.set('cache-control', 'public, max-age=300')
+    return new Response(obj.body, { status: 200, headers })
+  } catch (err: any) {
+    return c.text('Error: ' + err.message, 500)
+  }
+})
+
 // GET /api/video-course — 공개 정보(로그인 불필요). r2_key는 노출하지 않는다.
 app.get('/api/video-course', async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
     const row = await db.prepare(
-      `SELECT title, subtitle, description, thumbnail_b64, price_regular, price_bfm, duration_note, status, r2_key FROM video_course WHERE id = 'main'`
+      `SELECT title, subtitle, description, thumbnail_b64, price_regular, price_bfm, duration_note, status, r2_key, detail_images FROM video_course WHERE id = 'main'`
     ).first() as any
+    let detailCount = 0
+    try { const arr = JSON.parse(row?.detail_images || '[]'); detailCount = Array.isArray(arr) ? arr.length : 0 } catch {}
     return c.json({
       success: true,
       course: {
@@ -10731,6 +10829,7 @@ app.get('/api/video-course', async (c) => {
         priceBfm: row?.price_bfm || 0,
         durationNote: row?.duration_note || '',
         available: row?.status === 'published' && !!row?.r2_key,
+        detailImageUrls: Array.from({ length: detailCount }, (_, i) => `/api/video-course/detail-image/${i}`),
       },
     })
   } catch (err: any) {
@@ -22380,6 +22479,15 @@ app.get('/admin02', (c) => {
         </div>
         <div class="section-desc" style="margin-top:10px;">용량이 커서(최대 수 GB) 업로드 중 창을 닫거나 새로고침하면 처음부터 다시 올려야 합니다. 완료 전까지 탭을 유지해주세요.</div>
       </div>
+
+      <div class="section-card">
+        <h3>상세페이지 이미지(GIF 등, 가로 860px 권장)</h3>
+        <div class="section-desc" style="margin-bottom:10px;">소개 페이지에 세로로 이어붙여 보여줄 이미지들입니다. 여러 장을 한 번에 선택하면 선택한 순서 그대로 맨 끝에 추가됩니다. 세트를 통째로 교체하려면 먼저 "전체 삭제"로 비운 뒤 새로 올려주세요.</div>
+        <div id="vcAdminDetailImages" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;"></div>
+        <input type="file" id="vcAdminDetailInput" accept="image/*" multiple onchange="vcAdminPickDetailImages(event)" />
+        <button type="button" class="btn-sm" style="margin-left:10px;" onclick="vcAdminClearDetailImages()">전체 삭제</button>
+        <div id="vcAdminDetailStatus" style="font-size:12.5px;color:#8b8ba0;margin-top:10px;"></div>
+      </div>
     </div>
   </div>
 
@@ -22523,8 +22631,89 @@ async function vcAdminLoad() {
     } else {
       fileInfo.textContent = '아직 업로드된 영상이 없습니다.'
     }
+    vcAdminRenderDetailImages()
   } catch (e) {
     console.error('vcAdminLoad error:', e)
+  }
+}
+
+// ─── 상세페이지 이미지(GIF 등) 관리 ───
+function vcAdminDetailCount() {
+  try {
+    const arr = JSON.parse((vcAdminCourse && vcAdminCourse.detail_images) || '[]')
+    return Array.isArray(arr) ? arr.length : 0
+  } catch (e) { return 0 }
+}
+
+function vcAdminRenderDetailImages() {
+  const wrap = document.getElementById('vcAdminDetailImages')
+  const count = vcAdminDetailCount()
+  if (!count) { wrap.innerHTML = '<span style="font-size:12.5px;color:#8b8ba0;">아직 등록된 이미지가 없습니다.</span>'; return }
+  let html = ''
+  for (let i = 0; i < count; i++) {
+    html += '<div style="position:relative;">' +
+      '<img src="/api/video-course/detail-image/' + i + '" style="width:100px;height:60px;object-fit:cover;border-radius:6px;border:1px solid #2e2e50;" />' +
+      '<button type="button" onclick="vcAdminDeleteDetailImage(' + i + ')" style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:#ef4444;color:#fff;border:none;font-size:12px;cursor:pointer;line-height:1;">×</button>' +
+      '</div>'
+  }
+  wrap.innerHTML = html
+}
+
+async function vcAdminPickDetailImages(evt) {
+  const files = Array.from(evt.target.files || [])
+  if (!files.length) return
+  const statusEl = document.getElementById('vcAdminDetailStatus')
+  for (let i = 0; i < files.length; i++) {
+    statusEl.textContent = '업로드 중... (' + (i + 1) + '/' + files.length + ')'
+    try {
+      const qs = new URLSearchParams({ contentType: files[i].type || 'image/gif' })
+      const res = await fetch('/api/admin/video-course/detail-images?' + qs.toString(), {
+        method: 'POST',
+        headers: { 'X-Admin-Password': adminPassword, 'Content-Type': files[i].type || 'image/gif' },
+        body: files[i],
+      })
+      const data = await res.json()
+      if (!data.success) throw new Error(data.message || '업로드 실패')
+    } catch (e) {
+      statusEl.textContent = (i + 1) + '번째 이미지 업로드 실패: ' + e.message
+      evt.target.value = ''
+      await vcAdminLoad()
+      return
+    }
+  }
+  statusEl.textContent = '업로드 완료!'
+  evt.target.value = ''
+  await vcAdminLoad()
+}
+
+async function vcAdminDeleteDetailImage(idx) {
+  if (!confirm((idx + 1) + '번째 이미지를 삭제할까요?')) return
+  try {
+    const res = await fetch('/api/admin/video-course/detail-images/' + idx, {
+      method: 'DELETE',
+      headers: { 'X-Admin-Password': adminPassword },
+    })
+    const data = await res.json()
+    if (!data.success) throw new Error(data.message || '삭제 실패')
+    await vcAdminLoad()
+  } catch (e) {
+    alert('삭제 실패: ' + e.message)
+  }
+}
+
+async function vcAdminClearDetailImages() {
+  if (!vcAdminDetailCount()) return
+  if (!confirm('등록된 이미지 ' + vcAdminDetailCount() + '장을 전부 삭제할까요?')) return
+  try {
+    const res = await fetch('/api/admin/video-course/detail-images/clear', {
+      method: 'POST',
+      headers: { 'X-Admin-Password': adminPassword },
+    })
+    const data = await res.json()
+    if (!data.success) throw new Error(data.message || '삭제 실패')
+    await vcAdminLoad()
+  } catch (e) {
+    alert('삭제 실패: ' + e.message)
   }
 }
 
