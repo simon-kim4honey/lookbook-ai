@@ -4913,6 +4913,12 @@ app.get('/gov-support/my', (c) => {
 })
 
 app.get('/gov-support', async (c) => {
+  // 2026-12-03 — 이 페이지를 이번 세션에서 여러 차례 디자인 수정했는데, 매번 사용자가
+  // 새 배포 후에도 구버전 화면을 보고 "안 바뀌었다"고 리포트하는 일이 반복됐다.
+  // /gov-support/my, /gov-support/result/:id와 같은 이유(이 zone의 캐시 레벨이
+  // aggressive라 동적 페이지의 과거 HTML이 엣지/브라우저에 남아있을 수 있음) —
+  // no-store로 막아서 더 이상 하드리프레시를 안내할 필요가 없도록 한다.
+  c.header('Cache-Control', 'no-store')
   const db: D1Database = c.env.LOOKBOOK_DB
   // 2026-11-25 사용자 지시 — AI 초안 생성까지 가능한 지원사업(gsIsGenerationReady, 실제
   // 생성 라우트가 쓰는 것과 동일한 판정 기준)은 평소대로 활성화해 보여주고, 위저드(입력
