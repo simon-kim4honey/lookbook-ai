@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mx795z9b`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mx79cv0u`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3227,10 +3227,10 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     .gs-next-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-top: 1px solid #E5E8EB; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 20; }
     .gs-next-btn { display: block; width: 100%; max-width: 448px; margin: 0 auto; padding: 15px; background: #3182F6; color: #fff; border: none; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; }
     .gs-next-btn:disabled { background: #D1D6DB; cursor: not-allowed; }
-    .gs-tabcard { width: calc(100% - 32px); max-width: 480px; margin: 4px auto 0; background: #F2F4F6; border: 1px solid #E2E5E9; border-radius: 20px; overflow: hidden; }
+    .gs-tabcard { width: calc(100% - 32px); max-width: 480px; margin: 4px auto 0; background: #F2F4F6; border: 1.5px solid #3182F6; border-radius: 20px; overflow: hidden; }
     .gs-toptabs { display: flex; padding: 0 14px; border-bottom: 1px solid #E2E5E9; }
     .gs-toptab { flex: 1; padding: 16px 4px 13px; margin-bottom: -1px; background: none; border: none; border-bottom: 2px solid transparent; font-size: 15px; font-weight: 600; color: #8B95A1; cursor: pointer; white-space: nowrap; }
-    .gs-toptab.active { color: #191F28; border-bottom-color: #3182F6; font-weight: 700; }
+    .gs-toptab.active { color: #3182F6; border-bottom-color: #3182F6; font-weight: 700; }
     .vc-thumb { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 16px; background: #E5E8EB; margin: 20px 0 18px; }
     .vc-title { font-size: 21px; font-weight: 800; color: #191F28; margin: 0 0 6px; }
     .vc-subtitle { font-size: 14px; color: #4E5968; margin: 0 0 4px; }
