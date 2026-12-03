@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mx7bdpir`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mx7gbfo2`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3267,7 +3267,11 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     .gs-tabswrap { width: calc(100% - 32px); max-width: 480px; margin: 4px auto 0; }
     .gs-toptabs { display: flex; gap: 6px; position: relative; }
     .gs-toptab { flex: 1; min-width: 0; padding: 13px 8px; font-size: 14.5px; font-weight: 600; background: #F2F4F6; cursor: pointer; white-space: nowrap; text-align: center; position: relative; }
-    .gs-toptab:not(.active) { border: 1.5px solid #D7DBE0; border-radius: 14px; color: #8B95A1; padding-top: 17px; top: 8px; z-index: 1; }
+    /* 2026-12-03 — 비활성 탭 아래쪽 모서리를 각지게(활성 탭과 동일한 radius 패턴).
+       콘텐츠 박스 뒤로 파고드는 부분이라 둥근 모서리가 직선 윗변에 애매하게 잘려
+       보이던 문제 — 그 영역은 어차피 안 보이니 각지게 맞춰 깔끔하게 "눌려 들어간"
+       느낌을 낸다. */
+    .gs-toptab:not(.active) { border: 1.5px solid #D7DBE0; border-radius: 14px 14px 0 0; color: #8B95A1; padding-top: 17px; top: 8px; z-index: 1; }
     .gs-toptab.active { border: 1.5px solid #3182F6; border-bottom: none; border-radius: 14px 14px 0 0; color: #3182F6; font-weight: 700; z-index: 3; }
     .gs-tabcard { width: 100%; margin-top: -1.5px; position: relative; z-index: 2; background: #F2F4F6; border: 1.5px solid #3182F6; border-radius: 20px; overflow: hidden; box-sizing: border-box; }
     .gs-tabcard.gs-flat-left { border-top-left-radius: 0; }
