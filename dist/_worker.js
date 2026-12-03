@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mx7hrzgu`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mx7htz8y`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -2378,7 +2378,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
       <div id="resetSuccessBox" style="display:none;text-align:center;padding:12px 0;">
         <div style="font-size:32px;margin-bottom:8px;">✅</div>
         <p style="font-size:14px;font-weight:600;color:var(--text-primary);margin-bottom:16px;">비밀번호가 변경됐어요!</p>
-        <a href="/" class="btn btn-primary btn-full btn-lg">로그인하러 가기</a>
+        <a href="/model" class="btn btn-primary btn-full btn-lg">로그인하러 가기</a>
       </div>
     </div>
   </div>
@@ -2477,7 +2477,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
                 <button onclick="event.preventDefault();event.stopPropagation();openChargePanel();toggleUserMenu();" style="font-size:14.85px;padding:3px 10px;background:linear-gradient(135deg,#166534,#1E3A8A);color:white;border:none;border-radius:20px;cursor:pointer;font-weight:600;">충전</button>
               </div>
             </a>
-            <a href="/" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#B7B7C2;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#202127'" onmouseout="this.style.background=''">모델컷 만들기</a>
+            <a href="/model" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#B7B7C2;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#202127'" onmouseout="this.style.background=''">모델컷 만들기</a>
             <a href="/ghostcut" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#B7B7C2;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#202127'" onmouseout="this.style.background=''">누끼컷 만들기</a>
             <a href="/dashboard#history" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#B7B7C2;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#202127'" onmouseout="this.style.background=''">생성 내역</a>
             <a href="http://pf.kakao.com/_wFyCX/chat" target="_blank" onclick="gaEvent('kakao_channel_add_click', Object.assign({source:'user_menu'}, getStoredUtm())); document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#B7B7C2;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#202127'" onmouseout="this.style.background=''">카톡 문의</a>
@@ -2491,7 +2491,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     </div>
     <div class="tw-inner">
       <div style="display:flex;align-items:center;gap:12px;margin:12px 0 10px;">
-        <a href="/" class="tw-back">‹</a>
+        <a href="/model" class="tw-back">‹</a>
         <h1 style="font-size:21px;font-weight:700;color:#F2F2F5;margin:0;">주간 트렌드 분석</h1>
       </div>
 
@@ -2500,7 +2500,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
       <!-- 로그인 필요 -->
       <div id="twNeedLogin" style="display:none;text-align:center;padding:60px 20px;">
         <p style="font-size:16px;color:#B7B7C2;margin-bottom:16px;">로그인 후 이용할 수 있어요.</p>
-        <a href="/" class="tw-cta" style="display:inline-block;width:auto;padding:10px 22px;border-radius:24px;">홈에서 로그인하기</a>
+        <a href="/model" class="tw-cta" style="display:inline-block;width:auto;padding:10px 22px;border-radius:24px;">홈에서 로그인하기</a>
       </div>
 
       <!-- 미구독: 소개 + 무료체험 -->
@@ -3005,7 +3005,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
               <button onclick="event.preventDefault();event.stopPropagation();openChargePanel();toggleUserMenu();" style="font-size:12px;padding:3px 10px;background:var(--gapp-gradient,#3182F6);color:white;border:none;border-radius:20px;cursor:pointer;font-weight:600;" data-i18n="nav-charge">충전</button>
             </div>
           </a>
-          <a href="/" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">모델컷 만들기</a>
+          <a href="/model" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">모델컷 만들기</a>
           <a href="/ghostcut" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">누끼컷 만들기</a>
           ${Ty(e)?`<a href="/techpack" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">도식화 만들기</a>`:``}
           <a href="/dashboard#history" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''" data-i18n="nav-history">생성 내역</a>
@@ -3178,10 +3178,10 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     }
     async function gsmLoad() {
       var token = localStorage.getItem('lookbook_token') || '';
-      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/'; return; }
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
       try {
         var res = await fetch('/api/gov-support/projects', { headers: authHeaders() });
-        if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/'; return; }
+        if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
         var data = await res.json();
         var list = document.getElementById('gsmList');
         if (!data.success) { list.innerHTML = '<div class="gsm-empty">불러오지 못했어요.</div>'; return; }
@@ -3848,10 +3848,10 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
 
     async function wzLoad() {
       var token = localStorage.getItem('lookbook_token') || '';
-      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/'; return; }
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
       try {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID, { headers: authHeaders() });
-        if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/'; return; }
+        if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
         var data = await res.json();
         if (!data.success) { showToast(data.message || '불러오기에 실패했어요.', 'error'); location.href = '/gov-support'; return; }
 
@@ -4466,10 +4466,10 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
 
     async function wzLoad() {
       var token = localStorage.getItem('lookbook_token') || '';
-      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/'; return; }
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
       try {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID, { headers: authHeaders() });
-        if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/'; return; }
+        if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
         var data = await res.json();
         if (!data.success) { showToast(data.message || '불러오기에 실패했어요.', 'error'); location.href = '/gov-support'; return; }
 
@@ -5368,10 +5368,10 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
 
     async function wzLoad() {
       var token = localStorage.getItem('lookbook_token') || '';
-      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/'; return; }
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
       try {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID, { headers: authHeaders() });
-        if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/'; return; }
+        if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
         var data = await res.json();
         if (!data.success) { showToast(data.message || '불러오기에 실패했어요.', 'error'); location.href = '/gov-support'; return; }
 
@@ -6188,10 +6188,10 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
 
     async function wzLoad() {
       var token = localStorage.getItem('lookbook_token') || '';
-      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/'; return; }
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
       try {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID, { headers: authHeaders() });
-        if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/'; return; }
+        if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
         var data = await res.json();
         if (!data.success) { showToast(data.message || '불러오기에 실패했어요.', 'error'); location.href = '/gov-support'; return; }
 
@@ -7291,7 +7291,7 @@ ${JSON.stringify(f)}
 
     async function rsLoad() {
       var token = localStorage.getItem('lookbook_token') || '';
-      if (!token && !RS_IS_EXAMPLE) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/'; return; }
+      if (!token && !RS_IS_EXAMPLE) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
       try {
         var res = await fetch('/api/gov-support/projects/' + RS_PROJECT_ID + '/result', { headers: { 'X-Session-Token': token }, signal: AbortSignal.timeout(20000) });
         var data = await res.json();
@@ -7844,7 +7844,7 @@ ${t}
 </div>
 
 </body>
-</html>`;Q.get(`/share/:jobId/:idx`,async e=>{let t=e.env.LOOKBOOK_DB,n=e.req.param(`jobId`),r=parseInt(e.req.param(`idx`)||`0`,10),i=t=>{let i=`${hS(e)}/share/${n}/${r}`,a=t.isGhostCut?`상품 이미지로 누끼컷 만들기`:`상품 이미지로 모델컷 만들기`,o=t.isGhostCut?`클릭1번으로 AI누끼컷이 무료로 만들어 진다고?`:`클릭4번으로 AI모델컷이 무료로 만들어 진다고?`,s=t.isGhostCut?`/ghostcut`:`/`,l=``;if(t.state===`ok`){let e=t.sourceTabs||[];l=`
+</html>`;Q.get(`/share/:jobId/:idx`,async e=>{let t=e.env.LOOKBOOK_DB,n=e.req.param(`jobId`),r=parseInt(e.req.param(`idx`)||`0`,10),i=t=>{let i=`${hS(e)}/share/${n}/${r}`,a=t.isGhostCut?`상품 이미지로 누끼컷 만들기`:`상품 이미지로 모델컷 만들기`,o=t.isGhostCut?`클릭1번으로 AI누끼컷이 무료로 만들어 진다고?`:`클릭4번으로 AI모델컷이 무료로 만들어 진다고?`,s=t.isGhostCut?`/ghostcut`:`/model`,l=``;if(t.state===`ok`){let e=t.sourceTabs||[];l=`
         <div class="share-card">
           ${e.length>0?`
           <div class="share-tabs">
@@ -7875,12 +7875,12 @@ ${t}
         <div class="share-card share-message">
           <span class="share-emoji">⏰</span>
           <p class="share-msg-text">다운로드 기간 14일이 만료되어 파일을 불러올 수 없어요.</p>
-          <a href="/" class="share-cta"><i class="fas fa-wand-magic-sparkles"></i> 나도 만들어보기</a>
+          <a href="${s}" class="share-cta"><i class="fas fa-wand-magic-sparkles"></i> 나도 만들어보기</a>
         </div>`:`
         <div class="share-card share-message">
           <span class="share-emoji">🔍</span>
           <p class="share-msg-text">이미지를 찾을 수 없어요.</p>
-          <a href="/" class="share-cta"><i class="fas fa-wand-magic-sparkles"></i> 나도 만들어보기</a>
+          <a href="${s}" class="share-cta"><i class="fas fa-wand-magic-sparkles"></i> 나도 만들어보기</a>
         </div>`;return`<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -8172,7 +8172,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
           </div>
         </div>
         <button class="btn btn-ghost" id="navLoginBtn" onclick="openModal('loginModal')" data-i18n="nav-login">로그인</button>
-        <button class="btn btn-primary" id="navSignupBtn" onclick="location.href='/'" data-i18n="nav-signup">무료 시작</button>
+        <button class="btn btn-primary" id="navSignupBtn" onclick="location.href='/model'" data-i18n="nav-signup">무료 시작</button>
         <button class="navbar-toggle" id="navbarToggle" onclick="toggleMobileNav()" aria-label="메뉴 열기" aria-expanded="false">
           <i class="fas fa-bars"></i>
         </button>
@@ -8191,7 +8191,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
                 <button onclick="event.preventDefault();event.stopPropagation();openChargePanel();toggleUserMenu();" style="font-size:14.85px;padding:3px 10px;background:#3182F6;color:white;border:none;border-radius:20px;cursor:pointer;font-weight:600;" data-i18n="nav-charge">충전</button>
               </div>
             </a>
-            <a href="/" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:10px 14px;font-size:14px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">모델컷 만들기</a>
+            <a href="/model" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:10px 14px;font-size:14px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">모델컷 만들기</a>
             <a href="/ghostcut" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:10px 14px;font-size:14px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">누끼컷 만들기</a>
             ${Ty(e)?`<a href="/techpack" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:10px 14px;font-size:14px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">도식화 만들기</a>`:``}
             <a href="/dashboard#history" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:10px 14px;font-size:14px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''" data-i18n="nav-history">생성 내역</a>
@@ -8241,7 +8241,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
           </div>
         </div>
         <div class="hero-cta">
-          <button class="btn btn-primary btn-lg" onclick="location.href='/'">
+          <button class="btn btn-primary btn-lg" onclick="location.href='/model'">
             <i class="fas fa-bolt"></i>
             무료로 시작하기
           </button>
@@ -8325,7 +8325,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
             </div>
           </div>
           <div style="text-align:left;margin-top:48px;">
-            <a href="/" class="btn btn-primary btn-lg">
+            <a href="/model" class="btn btn-primary btn-lg">
               <i class="fas fa-wand-magic-sparkles"></i>
               지금 바로 시작하기
             </a>
@@ -8395,7 +8395,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
             <li><span class="check">✓</span> 스타일샷 세트 생성</li>
             <li><span class="check">✓</span> 일괄 다운로드</li>
           </ul>
-          <button class="btn btn-primary btn-full" onclick="location.href='/'">충전하고 시작하기</button>
+          <button class="btn btn-primary btn-full" onclick="location.href='/model'">충전하고 시작하기</button>
         </div>
       </div>
     </div>
@@ -8425,7 +8425,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
         <h2 class="cta-title">지금 바로 <span class="highlight">무료로 체험</span>하세요</h2>
         <p class="cta-desc">신용카드 없이 4,000크레딧을 무료로 받고<br />AI 룩북 제작을 경험해보세요.</p>
         <div class="cta-actions">
-          <button class="btn btn-primary btn-lg" onclick="location.href='/'">
+          <button class="btn btn-primary btn-lg" onclick="location.href='/model'">
             <i class="fas fa-rocket"></i>
             무료로 시작하기 →
           </button>
@@ -8450,7 +8450,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
             <li><a href="#features">기능 소개</a></li>
             <li><a href="#how-it-works">이용 방법</a></li>
             <li><a href="#pricing">요금제</a></li>
-            <li><a href="/">데모</a></li>
+            <li><a href="/model">데모</a></li>
           </ul>
         </div>
         <div class="footer-col">
@@ -8824,7 +8824,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
       </div>
 
       <!-- 모델컷 만들기 -->
-      <a href="/" class="db-menu-item">
+      <a href="/model" class="db-menu-item">
         <span class="db-menu-label">모델컷 만들기</span>
         <span class="db-menu-arrow">›</span>
       </a>
@@ -8889,7 +8889,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
     </div>
 
     <!-- 이미지 생성 바로가기 -->
-    <a href="/" class="db-gen-btn">
+    <a href="/model" class="db-gen-btn">
       <i class="fas fa-wand-magic-sparkles"></i> 이미지 생성 바로가기
     </a>
 
@@ -8920,7 +8920,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
                   <button onclick="event.preventDefault();event.stopPropagation();openChargePanel();toggleUserMenu();" style="font-size:14.85px;padding:3px 10px;background:#3182F6;color:white;border:none;border-radius:20px;cursor:pointer;font-weight:600;" data-i18n="nav-charge">충전</button>
                 </div>
               </a>
-              <a href="/" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">모델컷 만들기</a>
+              <a href="/model" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">모델컷 만들기</a>
               <a href="/ghostcut" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">누끼컷 만들기</a>
               ${Ty(e)?`<a href="/techpack" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">도식화 만들기</a>`:``}
               <a href="http://pf.kakao.com/_wFyCX/chat" target="_blank" onclick="gaEvent('kakao_channel_add_click', Object.assign({source:'user_menu'}, getStoredUtm())); document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">카톡 문의</a>
@@ -9009,7 +9009,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
     await verifySession();
     const user = AppState.user;
     if (!user) {
-      window.location.href = '/';
+      window.location.href = '/model';
       return;
     }
     // 프로필 채우기
@@ -9606,13 +9606,13 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
     document.addEventListener('DOMContentLoaded', async () => {
       await verifySession();
       if (!AppState.user) {
-        window.location.href = '/';
+        window.location.href = '/model';
         return;
       }
       loadCreditHistory();
     });
   <\/script>
-  `,``,`내 크레딧 충전/사용 내역과 잔여 크레딧을 확인하세요.`,e.env.GA4_MEASUREMENT_ID)));var rC=(e,t=`model`)=>{let n=t===`ghostcut`?`상품(옷) 이미지 한 장만 업로드하면 AI가 카테고리를 자동 인식해 고스트 마네킹(투명 마네킹) 스타일의 상품컷으로 변환해드립니다.`:`옷 사진을 업로드하고 AI 모델과 배경을 선택하면 평균 30초 만에 온모델 피팅컷이 완성됩니다. 신용카드 없이 무료로 체험해보세요.`,r=t===`ghostcut`?`무료 AI 누끼컷 생성기`:`무료 AI 룩북 생성기`,i=t===`ghostcut`?`/ghostcut`:`/`,a=`<script>window.__EZLOOK_MODE__=${JSON.stringify(t)};window.__TECHPACK_APP_ORIGIN__=${JSON.stringify(new URL(Ay).origin)};if(new URLSearchParams(location.search).get('techpack_popup')==='1'){document.write('<style>#gapp{display:none!important}</style>')}<\/script>\n  <link rel="canonical" href="${ky}${i}" />\n  <meta property="og:url" content="${ky}${i}" />`;return e.html(eC(r,`
+  `,``,`내 크레딧 충전/사용 내역과 잔여 크레딧을 확인하세요.`,e.env.GA4_MEASUREMENT_ID)));var rC=(e,t=`model`)=>{let n=t===`ghostcut`?`상품(옷) 이미지 한 장만 업로드하면 AI가 카테고리를 자동 인식해 고스트 마네킹(투명 마네킹) 스타일의 상품컷으로 변환해드립니다.`:`옷 사진을 업로드하고 AI 모델과 배경을 선택하면 평균 30초 만에 온모델 피팅컷이 완성됩니다. 신용카드 없이 무료로 체험해보세요.`,r=t===`ghostcut`?`무료 AI 누끼컷 생성기`:`무료 AI 룩북 생성기`,i=t===`ghostcut`?`/ghostcut`:`/model`,a=`<script>window.__EZLOOK_MODE__=${JSON.stringify(t)};window.__TECHPACK_APP_ORIGIN__=${JSON.stringify(new URL(Ay).origin)};if(new URLSearchParams(location.search).get('techpack_popup')==='1'){document.write('<style>#gapp{display:none!important}</style>')}<\/script>\n  <link rel="canonical" href="${ky}${i}" />\n  <meta property="og:url" content="${ky}${i}" />`;return e.html(eC(r,`
   <div class="toast-container" id="toastContainer"></div>
   <h1 class="sr-only">AI 룩북 생성기 — 옷 사진 한 장으로 온모델 피팅컷 무료 제작</h1>
 
@@ -9645,7 +9645,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
                 <button onclick="event.preventDefault();event.stopPropagation();openChargePanel();toggleUserMenu();" style="font-size:14.85px;padding:3px 10px;background:var(--gapp-gradient,#3182F6);color:white;border:none;border-radius:20px;cursor:pointer;font-weight:600;" data-i18n="nav-charge">충전</button>
               </div>
             </a>
-            <a href="/" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">모델컷 만들기</a>
+            <a href="/model" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">모델컷 만들기</a>
             <a href="/ghostcut" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">누끼컷 만들기</a>
             ${Ty(e)?`<a href="/techpack" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''">도식화 만들기</a>`:``}
             <a href="/dashboard#history" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:var(--gapp-text-secondary,#333D4B);text-decoration:none;border-radius:10px;" onmouseover="this.style.background='var(--gapp-surface-2,#F2F4F6)'" onmouseout="this.style.background=''" data-i18n="nav-history">생성 내역</a>
@@ -9915,7 +9915,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
               <span class="rnb-main"><i class="fas fa-film"></i> 2K 영상 생성</span>
               <span class="rnb-sub" id="videoActionSub">7초 · <s class="rnb-strike">24000</s> <i class="fas fa-coins"></i> 12000</span>
             </button>
-            <button class="result-nav-btn" id="newProjectBtnCard" onclick="window.location.href='/'">
+            <button class="result-nav-btn" id="newProjectBtnCard" onclick="window.location.href = (window.__EZLOOK_MODE__==='ghostcut' ? '/ghostcut' : '/model')">
               <span class="rnb-main"><i class="fas fa-plus"></i> 새 프로젝트</span>
             </button>
             <button class="result-nav-btn" id="regenBtnCard" onclick="regenFromCard(0)">
@@ -10099,7 +10099,54 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
     </div>
   </div>
   ${$S()}
-  `,a,n,e.env.GA4_MEASUREMENT_ID))};Q.get(`/`,e=>rC(e,`model`)),Q.get(`/generator`,e=>e.redirect(`/`,301)),Q.get(`/ghostcut`,e=>rC(e,`ghostcut`)),Q.get(`/api/toss/generator-html`,e=>rC(e,`model`)),Q.get(`/techpack`,e=>{let t=`<link rel="canonical" href="${ky}/techpack" />`;return e.html(eC(`AI 도식화 만들기`,`
+  `,a,n,e.env.GA4_MEASUREMENT_ID))};Q.get(`/`,e=>{let t=`<link rel="canonical" href="${ky}/" />\n  <meta property="og:url" content="${ky}/" />`;return e.html(eC(`옷 사진으로 AI 피팅컷부터 지원사업 서류까지`,`
+  <div class="toast-container" id="toastContainer"></div>
+  <style>
+    .hub-wrap { min-height: 100vh; background: #F2F4F6; display: flex; flex-direction: column; }
+    .hub-header { padding: 20px 16px; display: flex; align-items: center; justify-content: space-between; max-width: 960px; margin: 0 auto; width: 100%; box-sizing: border-box; }
+    .hub-logo { font-size: 20px; font-weight: 800; text-decoration: none; letter-spacing: -0.3px; }
+    .hub-logo .ez { color: #191F28; } .hub-logo .look { color: #3182F6; }
+    .hub-login-link { font-size: 14px; font-weight: 600; color: #4E5968; text-decoration: none; padding: 8px 14px; border-radius: 999px; border: 1px solid #E5E8EB; background: #fff; }
+    .hub-main { flex: 1; max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; width: 100%; box-sizing: border-box; }
+    .hub-hero { text-align: center; margin-bottom: 36px; }
+    .hub-hero h1 { font-size: 26px; font-weight: 800; color: #191F28; line-height: 1.4; margin: 0 0 8px; }
+    .hub-hero p { font-size: 15px; color: #6B7684; margin: 0; }
+    .hub-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    @media (max-width: 720px) { .hub-slots { grid-template-columns: 1fr; } .hub-hero h1 { font-size: 22px; } }
+    .hub-slot { display: block; background: #fff; border: 1px solid #E5E8EB; border-radius: 20px; padding: 28px 22px; text-decoration: none; transition: transform .15s, box-shadow .15s; }
+    .hub-slot:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(15,23,42,0.08); border-color: #3182F6; }
+    .hub-slot-emoji { font-size: 34px; display: inline-flex; align-items: center; justify-content: center; width: 60px; height: 60px; border-radius: 16px; background: #F2F4F6; margin-bottom: 16px; }
+    .hub-slot-title { font-size: 17px; font-weight: 700; color: #191F28; margin: 0 0 6px; }
+    .hub-slot-desc { font-size: 13.5px; color: #8B95A1; line-height: 1.5; margin: 0 0 14px; }
+    .hub-slot-cta { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #3182F6; }
+    .hub-footer { text-align: center; padding: 20px 16px 32px; font-size: 12px; color: #8B95A1; }
+    .hub-footer a { color: #8B95A1; text-decoration: underline; }
+  </style>
+  <div class="hub-wrap">
+    <header class="hub-header">
+      <a href="/" class="hub-logo"><span class="ez">EZ</span><span class="look">look</span></a>
+      <a href="/model" class="hub-login-link">시작하기</a>
+    </header>
+    <main class="hub-main">
+      <div class="hub-hero">
+        <h1>무엇을 도와드릴까요?</h1>
+        <p>원하는 작업을 선택하면 바로 시작할 수 있어요</p>
+      </div>
+      <div class="hub-slots">
+        ${[{href:`/gov-support`,emoji:`📋`,title:`정부지원사업 도우미`,desc:`사업계획서 초안을 AI가 함께 작성해드려요`,accent:`#3182F6`},{href:`/model`,emoji:`🧍`,title:`모델컷 만들기`,desc:`옷 사진 한 장으로 AI 모델 피팅컷을 생성해요`,accent:`#1B64DA`},{href:`/ghostcut`,emoji:`🛍️`,title:`누끼컷 만들기`,desc:`상품 사진을 깔끔한 누끼컷으로 변환해요`,accent:`#3182F6`}].map(e=>`
+        <a href="${e.href}" class="hub-slot">
+          <span class="hub-slot-emoji">${e.emoji}</span>
+          <h2 class="hub-slot-title">${e.title}</h2>
+          <p class="hub-slot-desc">${e.desc}</p>
+          <span class="hub-slot-cta" style="color:${e.accent};">바로가기 <i class="fas fa-arrow-right"></i></span>
+        </a>`).join(``)}
+      </div>
+    </main>
+    <footer class="hub-footer">
+      <a href="/about">서비스소개</a> · <a href="/terms" target="_blank">이용약관</a> · <a href="/privacy" target="_blank">개인정보처리방침</a>
+    </footer>
+  </div>
+  `,t,`EZlook에서 모델컷 생성, 누끼컷 생성, 정부지원사업 서류 작성까지 한 곳에서 시작하세요.`,e.env.GA4_MEASUREMENT_ID))}),Q.get(`/model`,e=>rC(e,`model`)),Q.get(`/generator`,e=>e.redirect(`/model`,301)),Q.get(`/ghostcut`,e=>rC(e,`ghostcut`)),Q.get(`/api/toss/generator-html`,e=>rC(e,`model`)),Q.get(`/techpack`,e=>{let t=`<link rel="canonical" href="${ky}/techpack" />`;return e.html(eC(`AI 도식화 만들기`,`
   <div class="toast-container" id="toastContainer"></div>
 
   <div id="techpackMobileGate" class="techpack-mobile-gate">
@@ -10196,7 +10243,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
                 <button onclick="event.preventDefault();event.stopPropagation();openChargePanel();toggleUserMenu();" style="font-size:14.85px;padding:3px 10px;background:#3182F6;color:white;border:none;border-radius:20px;cursor:pointer;font-weight:600;">충전</button>
               </div>
             </a>
-            <a href="/" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#8B95A1;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">모델컷 만들기</a>
+            <a href="/model" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#8B95A1;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">모델컷 만들기</a>
             <a href="/ghostcut" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#8B95A1;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">누끼컷 만들기</a>
             <a href="/dashboard#history" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#8B95A1;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">생성 내역</a>
             <a href="http://pf.kakao.com/_wFyCX/chat" target="_blank" onclick="gaEvent('kakao_channel_add_click', Object.assign({source:'user_menu'}, getStoredUtm())); document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#8B95A1;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">카톡 문의</a>
@@ -10211,7 +10258,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
 
     <div class="mp-inner">
       <div style="display:flex;align-items:center;gap:12px;margin:12px 0 4px;">
-        <a href="/" class="mp-back">‹</a>
+        <a href="/model" class="mp-back">‹</a>
         <h1 style="font-size:21px;font-weight:700;color:#191F28;margin:0;">생산 문의·발주 현황</h1>
       </div>
 
@@ -10219,7 +10266,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
 
       <div id="mpNeedLogin" style="display:none;text-align:center;padding:60px 20px;">
         <p style="font-size:16px;color:#8B95A1;margin-bottom:16px;">로그인 후 이용할 수 있어요.</p>
-        <a href="/" class="mp-cta" style="display:inline-block;width:auto;padding:10px 22px;border-radius:24px;">홈에서 로그인하기</a>
+        <a href="/model" class="mp-cta" style="display:inline-block;width:auto;padding:10px 22px;border-radius:24px;">홈에서 로그인하기</a>
       </div>
 
       <div id="mpMain" style="display:none;">
@@ -16515,7 +16562,7 @@ function gsOpenBuilder() {
       }
     }
 
-    function goHome() { location.href = '/' }
+    function goHome() { location.href = '/model' }
 
     if (!orderId) {
       document.getElementById('loadingState').classList.add('hidden')
@@ -16545,7 +16592,7 @@ function gsOpenBuilder() {
     <h1 class="text-gray-900 text-2xl font-bold mb-2">결제가 취소되었습니다</h1>
     <p class="text-gray-500 text-sm mb-2" id="errMsg"></p>
     <p class="text-gray-400 text-xs mb-6" id="errCode"></p>
-    <button onclick="location.href='/'" class="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl py-3 font-semibold transition-colors">
+    <button onclick="location.href='/model'" class="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl py-3 font-semibold transition-colors">
       홈으로 돌아가기
     </button>
   </div>
