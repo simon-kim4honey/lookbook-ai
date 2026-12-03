@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mx78nc26`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mx795z9b`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3197,7 +3197,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     }
     gsmLoad();
   <\/script>
-  `)))),Q.get(`/gov-support`,async e=>{let t=e.env.LOOKBOOK_DB,n=new Set((await Promise.all(yx.map(async e=>[e.id,await Dx(t,e.id)]))).filter(([,e])=>e).map(([e])=>e)),r=n.has(`standard`),i=yx.filter(e=>e.id!==`standard`).slice().sort((e,t)=>!n.has(e.id)-+!n.has(t.id)),a=new Set(((await t.prepare(`SELECT program_id FROM gov_support_projects WHERE is_example = 1 AND status = 'generated'`).all()).results||[]).map(e=>e.program_id)),o=i.map(e=>{let t=n.has(e.id),r=t&&a.has(e.id)?`<a href="/gov-support/result/example-${e.id}" target="_blank" rel="noopener" class="gs-prog-example-link">📄 결과물 예시보기</a>`:``;return t?`<div class="gs-prog-item"><button type="button" class="gs-prog-btn" id="gsBtn-${e.id}" onclick="selectGsProgram('${e.id}', '${e.name.replace(/'/g,`\\'`)}')">${e.name}</button>${r}</div>`:`<div class="gs-prog-item"><button type="button" class="gs-prog-btn" id="gsBtn-${e.id}" disabled>${e.name} <span class="gs-prog-pending-tag">AI 생성 준비 중</span></button></div>`}).join(``);return e.html(eC(`지원사업 도우미`,`
+  `)))),Q.get(`/gov-support`,async e=>{let t=e.env.LOOKBOOK_DB,n=new Set((await Promise.all(yx.map(async e=>[e.id,await Dx(t,e.id)]))).filter(([,e])=>e).map(([e])=>e)),r=n.has(`standard`),i=yx.filter(e=>e.id!==`standard`).slice().sort((e,t)=>!n.has(e.id)-+!n.has(t.id)),a=new Set(((await t.prepare(`SELECT program_id FROM gov_support_projects WHERE is_example = 1 AND status = 'generated'`).all()).results||[]).map(e=>e.program_id)),o=i.map(e=>{let t=n.has(e.id),r=t&&a.has(e.id)?`<button type="button" class="gs-prog-example-link" onclick="event.stopPropagation();gsOpenExampleModal('${e.id}')">📄 결과물 예시보기</button>`:``;return t?`<div class="gs-prog-item"><button type="button" class="gs-prog-btn" id="gsBtn-${e.id}" onclick="selectGsProgram('${e.id}', '${e.name.replace(/'/g,`\\'`)}')">${e.name}</button>${r}</div>`:`<div class="gs-prog-item"><button type="button" class="gs-prog-btn" id="gsBtn-${e.id}" disabled>${e.name} <span class="gs-prog-pending-tag">AI 생성 준비 중</span></button></div>`}).join(``);return e.html(eC(`지원사업 도우미`,`
   <div class="toast-container" id="toastContainer"></div>
 
   <style>
@@ -3210,24 +3210,27 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     .gs-intro h1 { font-size: 22px; font-weight: 800; color: #191F28; margin: 0 0 8px; }
     .gs-intro p { font-size: 14px; color: #4E5968; line-height: 1.6; margin: 0; }
     .gs-prog-grid { display: flex; flex-direction: column; gap: 10px; }
-    .gs-prog-btn { width: 100%; text-align: left; padding: 18px 20px; background: #FFFFFF; border: 1px solid #EDEFF2; border-radius: 14px; box-shadow: 0 1px 4px rgba(15,23,42,0.04); font-size: 16px; font-weight: 700; color: #191F28; cursor: pointer; transition: border-color .12s, transform .08s; }
+    .gs-prog-btn { width: 100%; text-align: left; padding: 18px 20px; background: #FFFFFF; border: none; border-radius: 14px; box-shadow: 0 2px 8px rgba(15,23,42,0.08); font-size: 16px; font-weight: 700; color: #191F28; cursor: pointer; transition: border-color .12s, transform .08s; }
     .gs-prog-btn:active { transform: scale(.98); }
-    .gs-prog-btn.selected { border-color: #3182F6; color: #3182F6; background: #EAF2FF; }
+    .gs-prog-btn.selected { box-shadow: 0 0 0 2px #3182F6 inset, 0 2px 8px rgba(15,23,42,0.08); color: #3182F6; background: #EAF2FF; }
     .gs-prog-btn-etc { color: #4E5968; }
-    .gs-prog-btn:disabled { background: #F7F8FA; color: #B0B8C1; box-shadow: none; cursor: not-allowed; }
+    .gs-prog-btn:disabled { background: #FAFBFC; border: 1px solid #E5E8EB; color: #B0B8C1; box-shadow: none; cursor: not-allowed; }
     .gs-prog-btn:disabled:active { transform: none; }
     .gs-prog-pending-tag { font-size: 11.5px; font-weight: 700; color: #B0B8C1; margin-left: 2px; }
     .gs-prog-item { display: flex; flex-direction: row; align-items: center; gap: 8px; }
     .gs-prog-item .gs-prog-btn { flex: 1; width: auto; min-width: 0; }
-    .gs-prog-example-link { flex-shrink: 0; font-size: 12.5px; font-weight: 600; color: #3182F6; text-decoration: none; white-space: nowrap; }
+    .gs-prog-example-link { flex-shrink: 0; font-size: 12.5px; font-weight: 600; color: #3182F6; background: none; border: none; cursor: pointer; padding: 0; text-decoration: none; white-space: nowrap; }
+    .gs-example-modal .modal-box { max-width: 480px; width: 100%; height: 85vh; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+    .gs-example-modal-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid #E5E8EB; flex-shrink: 0; }
+    .gs-example-modal iframe { flex: 1; width: 100%; border: none; }
     .gs-footer-disclaimer { font-size: 11.5px; color: #8B95A1; line-height: 1.6; margin-top: 20px; text-align: center; padding-bottom: 90px; }
     .gs-next-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-top: 1px solid #E5E8EB; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 20; }
     .gs-next-btn { display: block; width: 100%; max-width: 448px; margin: 0 auto; padding: 15px; background: #3182F6; color: #fff; border: none; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; }
     .gs-next-btn:disabled { background: #D1D6DB; cursor: not-allowed; }
-    .gs-tabcard { width: calc(100% - 32px); max-width: 480px; margin: 4px auto 0; background: #FFFFFF; border-radius: 20px; box-shadow: 0 2px 14px rgba(15,23,42,0.05); overflow: hidden; }
-    .gs-toptabs { display: flex; gap: 4px; margin: 14px; padding: 4px; background: #F2F4F6; border-radius: 13px; }
-    .gs-toptab { flex: 1; padding: 11px 4px; background: none; border: none; border-radius: 10px; font-size: 14.5px; font-weight: 600; color: #8B95A1; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s, box-shadow .15s; }
-    .gs-toptab.active { background: #FFFFFF; color: #191F28; font-weight: 700; box-shadow: 0 1px 4px rgba(15,23,42,0.1); }
+    .gs-tabcard { width: calc(100% - 32px); max-width: 480px; margin: 4px auto 0; background: #F2F4F6; border: 1px solid #E2E5E9; border-radius: 20px; overflow: hidden; }
+    .gs-toptabs { display: flex; padding: 0 14px; border-bottom: 1px solid #E2E5E9; }
+    .gs-toptab { flex: 1; padding: 16px 4px 13px; margin-bottom: -1px; background: none; border: none; border-bottom: 2px solid transparent; font-size: 15px; font-weight: 600; color: #8B95A1; cursor: pointer; white-space: nowrap; }
+    .gs-toptab.active { color: #191F28; border-bottom-color: #3182F6; font-weight: 700; }
     .vc-thumb { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 16px; background: #E5E8EB; margin: 20px 0 18px; }
     .vc-title { font-size: 21px; font-weight: 800; color: #191F28; margin: 0 0 6px; }
     .vc-subtitle { font-size: 14px; color: #4E5968; margin: 0 0 4px; }
@@ -3251,7 +3254,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     <div class="gs-header" style="display:flex;align-items:center;justify-content:space-between;max-width:480px;margin:0 auto;">
       <a href="/dashboard" class="gs-back">‹</a>
       <h1 style="font-size:17px;font-weight:700;color:#191F28;margin:0;">지원사업 도우미</h1>
-      <a href="/gov-support/my" style="font-size:12.5px;font-weight:700;color:#3182F6;text-decoration:none;white-space:nowrap;">내 사업계획서</a>
+      <a href="/gov-support/my" id="gsMyLink" style="font-size:12.5px;font-weight:700;color:#3182F6;text-decoration:none;white-space:nowrap;">내 사업계획서</a>
     </div>
 
     <div class="gs-tabcard">
@@ -3298,7 +3301,23 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     </div>
   </div>
 
+  <!-- 2026-12-03 사용자 지시 — "결과물 예시보기"를 새 탭 대신 팝업(모달)으로 보여준다 -->
+  <div class="modal-overlay gs-example-modal" id="gsExampleViewModal">
+    <div class="modal-box">
+      <div class="gs-example-modal-head">
+        <strong style="font-size:15px;color:#191F28;">결과물 예시</strong>
+        <button type="button" onclick="closeModal('gsExampleViewModal');document.getElementById('gsExampleViewFrame').src='about:blank';" style="background:none;border:none;color:#8B95A1;font-size:24px;cursor:pointer;line-height:1;">×</button>
+      </div>
+      <iframe id="gsExampleViewFrame" src="about:blank"></iframe>
+    </div>
+  </div>
+
   <script>
+    function gsOpenExampleModal(programId) {
+      document.getElementById('gsExampleViewFrame').src = '/gov-support/result/example-' + programId;
+      openModal('gsExampleViewModal');
+    }
+
     // ─── 상단 탭(사업계획서 생성 / 작성 팁 동영상 강의) ───
     // 2026-12-02 사용자 지시 — 두 기능을 별도 메뉴가 아니라 이 페이지 안의 탭으로
     // 통합한다. 영상강의 탭 콘텐츠(가격/구매)는 처음 탭을 열 때 한 번만 불러온다.
@@ -3309,6 +3328,9 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
       document.getElementById('gsPanelPlan').style.display = name === 'plan' ? 'block' : 'none';
       document.getElementById('gsPanelVideo').style.display = name === 'video' ? 'block' : 'none';
       document.getElementById('gsNextBar').style.display = name === 'plan' ? 'block' : 'none';
+      var myLink = document.getElementById('gsMyLink');
+      if (name === 'video') { myLink.textContent = '내 강의실'; myLink.href = '/video-course/watch'; }
+      else { myLink.textContent = '내 사업계획서'; myLink.href = '/gov-support/my'; }
       var vp = document.getElementById('vcPaywall');
       if (name === 'video') {
         if (!gsVideoTabLoaded) { gsVideoTabLoaded = true; vcLoad(); }
@@ -3374,8 +3396,12 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
 
     function vcRenderPaywall() {
       var el = document.getElementById('vcPaywall');
+      // 2026-12-03 사용자 지시 — "사업계획서 생성" 탭의 "다음" 버튼처럼, 이 탭도 하단에
+      // 항상 고정 버튼이 보여야 한다(구매 전이라도 비활성 상태로). 전에는 아직 구매할
+      // 수 없을 때 바 자체를 숨겼는데, 그러면 두 탭의 하단 바 유무가 서로 달라 보였다.
       if (!VC_COURSE || !VC_COURSE.available) {
-        el.style.display = 'none';
+        el.innerHTML = '<div class="vc-paywall-inner"><button type="button" class="vc-buy-btn" disabled>준비 중입니다</button></div>';
+        el.style.display = 'block';
         return;
       }
       if (VC_ACCESS && VC_ACCESS.purchased) {
