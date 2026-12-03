@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mx6wga4z`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mx6wy3a5`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -7331,7 +7331,7 @@ ${JSON.stringify(f)}
           var displayTitle = f.title
             ? String(f.title).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
             : (sn + '교시 ' + (i + 1) + '강');
-          html += '<button type="button" class="vcw-file-item" data-file-id="' + f.id + '" onclick="vcwPlay('' + f.id + '', '' + safeTitle + '')">' +
+          html += '<button type="button" class="vcw-file-item" data-file-id="' + f.id + '" onclick="vcwPlay(\\'' + f.id + '\\', \\'' + safeTitle + '\\')">' +
             '<span class="vcw-file-idx">' + (i + 1) + '</span><span>' + displayTitle + '</span>' +
             '</button>';
         });
@@ -13352,7 +13352,7 @@ function vcAdminRenderFileList(sessionNo) {
     const title = (f.title || ('' + sessionNo + '교시 ' + (i + 1) + '강')).replace(/</g, '&lt;')
     return '<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#1a1a2e;border-radius:8px;margin-bottom:6px;font-size:13px;">' +
       '<span>' + (i + 1) + '. ' + title + ' <span style="color:#8b8ba0;">(' + mb + 'MB)</span></span>' +
-      '<button type="button" class="btn-sm" onclick="vcAdminDeleteFile('' + f.id + '')">삭제</button>' +
+      '<button type="button" class="btn-sm" onclick="vcAdminDeleteFile(\\'' + f.id + '\\')">삭제</button>' +
       '</div>'
   }).join('')
 }
