@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mx6ufgnv`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mx6uv9zm`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3224,9 +3224,9 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     .gs-next-btn { display: block; width: 100%; max-width: 448px; margin: 0 auto; padding: 15px; background: #3182F6; color: #fff; border: none; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; }
     .gs-next-btn:disabled { background: #D1D6DB; cursor: not-allowed; }
     .gs-tabcard { width: calc(100% - 32px); max-width: 480px; margin: 4px auto 0; background: #FFFFFF; border-radius: 20px; box-shadow: 0 2px 14px rgba(15,23,42,0.05); overflow: hidden; }
-    .gs-toptabs { display: flex; padding: 0 12px; border-bottom: 1px solid #EDEFF2; }
-    .gs-toptab { flex: 1; padding: 18px 4px 14px; margin-bottom: -1px; background: none; border: none; font-size: 15px; font-weight: 600; color: #8B95A1; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
-    .gs-toptab.active { color: #191F28; border-bottom-color: #3182F6; font-weight: 700; }
+    .gs-toptabs { display: flex; gap: 4px; margin: 14px; padding: 4px; background: #F2F4F6; border-radius: 13px; }
+    .gs-toptab { flex: 1; padding: 11px 4px; background: none; border: none; border-radius: 10px; font-size: 14.5px; font-weight: 600; color: #8B95A1; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s, box-shadow .15s; }
+    .gs-toptab.active { background: #FFFFFF; color: #191F28; font-weight: 700; box-shadow: 0 1px 4px rgba(15,23,42,0.1); }
     .vc-thumb { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 16px; background: #E5E8EB; margin: 20px 0 18px; }
     .vc-title { font-size: 21px; font-weight: 800; color: #191F28; margin: 0 0 6px; }
     .vc-subtitle { font-size: 14px; color: #4E5968; margin: 0 0 4px; }
