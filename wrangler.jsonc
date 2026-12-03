@@ -27,6 +27,16 @@
       "certificate_id": "a48f9cfb-8799-4145-bc3a-0bbb87d5167d"
     }
   ],
+  // 2026-12-01 사용자 지시 — "작성팁 동영상강의" 기능. 영상 파일(~1GB급)은 스테이징/운영
+  // 구분 없이 같은 R2 버킷 하나를 공유한다(사용자별 데이터가 아니라 콘텐츠라 D1/KV처럼
+  // 환경을 분리할 필요가 없음) — main 승격 시에도 이 블록은 그대로 유지해야 한다
+  // (파일 맨 위 "절대 포함하지 마세요" 경고는 d1_databases/kv_namespaces에만 해당).
+  "r2_buckets": [
+    {
+      "binding": "VIDEO_COURSES_R2",
+      "bucket_name": "ezlook-video-courses"
+    }
+  ],
   "vars": {
     "GA4_MEASUREMENT_ID": "G-R2WKD5NZBX"
   }
