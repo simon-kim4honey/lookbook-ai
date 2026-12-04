@@ -5217,7 +5217,7 @@ app.get('/gov-support', async (c) => {
       </div>
     </div>
 
-    <div id="vcPaywall" style="display:none;"></div>
+    <div id="vcPaywall" class="vc-paywall" style="display:none;"></div>
 
     <div class="gs-next-bar" id="gsNextBar">
       <button type="button" class="gs-next-btn" id="gsNextBtn" disabled onclick="goToGsWizard()">다음</button>
