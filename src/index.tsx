@@ -11396,7 +11396,12 @@ app.get('/gov-support/result/:id', (c) => {
        맞추고, 바깥 래퍼는 그 폭을 넉넉히 담을 수 있게 가로폭 제한을 두지 않는다. */
     .rs-wrap { min-height: 100vh; padding: 0 0 40px; background: #E8EAED; }
     .rs-inner { width: 100%; margin: 0 auto; padding: 0 16px; box-sizing: border-box; }
-    .rs-header { position: sticky; top: 0; z-index: 10; background: #E8EAED; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    /* 2026-12-04 사용자 지시 — 뒤로가기 버튼이 EZlook 로고 아래(같은 열)가 아니라
+       화면 맨 왼쪽에 붙어있던 문제. govSupportTopNav(c, 794)는 로고를 794px 폭
+       가운데 정렬 열 안에 두는데, 이 바는 그 제약이 없어 뷰포트 전체 폭을 써서
+       넓은 화면에서 둘의 왼쪽 시작 위치가 어긋났다. 같은 max-width/margin으로
+       맞춘다. */
+    .rs-header { position: sticky; top: 0; z-index: 10; background: #E8EAED; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; max-width: 794px; margin: 0 auto; box-sizing: border-box; }
     .rs-back { width: 36px; height: 36px; border: none; background: #FFFFFF; border-radius: 50%; color: #333D4B; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 2px 8px rgba(15,23,42,0.06); }
     .rs-print-btn { font-size: 13px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 9px 16px; cursor: pointer; }
     .rs-notice { max-width: 794px; margin: 10px auto 20px; background: #FFF8E1; border: 1px solid #F5D98A; border-radius: 12px; padding: 12px 14px; font-size: 12px; color: #8A6D1D; line-height: 1.6; }
