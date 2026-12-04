@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=`mx8omyz1`;function My(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ny=e=>e?`
+`,jy=`mx9mdcgd`;function My(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ny=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -14402,7 +14402,7 @@ async function loadUsers() {
 
   try {
     const params = new URLSearchParams({ page: usersPage, limit: USERS_PER_PAGE })
-    if (q)      params.set('q', q)
+    if (q)      params.set('search', q)
     if (status) params.set('status', status)
     if (prov)   params.set('provider', prov)
 

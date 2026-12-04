@@ -24300,7 +24300,7 @@ async function loadUsers() {
 
   try {
     const params = new URLSearchParams({ page: usersPage, limit: USERS_PER_PAGE })
-    if (q)      params.set('q', q)
+    if (q)      params.set('search', q)
     if (status) params.set('status', status)
     if (prov)   params.set('provider', prov)
 
