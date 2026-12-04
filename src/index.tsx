@@ -3918,14 +3918,16 @@ function videoCoursePriceFor(course: { price_regular: number; price_bfm: number 
 }
 
 // 2026-12-04 사용자 지시 — "사업계획서 생성" + "작성팁 동영상강의"를 둘 다 사고 싶은
-// 고객을 위한 세트 상품. 개별 상품 가격의 퍼센트 할인이 아니라 사용자가 직접 정한
-// 고정가(일반 150,000원 / BFM회원 120,000원)다. 구매하면 두 상품 각각 1개씩 쓸 수
-// 있는 이용권(unlock_vouchers)을 지급하고, 실제 사용은 나중에 따로 한다.
-const BUNDLE_PASS_PRICE_REGULAR = 150000
-const BUNDLE_PASS_PRICE_BFM = 120000
+// 고객을 위한 세트 상품. 구매하면 두 상품 각각 1개씩 쓸 수 있는 이용권
+// (unlock_vouchers)을 지급하고, 실제 사용은 나중에 따로 한다.
+// 2026-12-04 가격 수정 — 처음 정한 고정가(일반 150,000원)가 동영상강의 단품
+// 가격(155,000원)보다 싸서, 세트가 개별 상품보다 저렴해지는 버그가 있었다.
+// 두 상품 정가 합계에서 20% 할인(일반 273,000→218,400 / BFM 178,000→142,400)으로
+// 재조정 — 항상 "더 비싼 쪽 단품 가격"보다는 비싸게 유지된다.
+const BUNDLE_PASS_DISCOUNT_RATE = 0.2
 
-function bundlePassPriceFor(referrer: string | null | undefined): number {
-  return referrer === 'BFM회원' ? BUNDLE_PASS_PRICE_BFM : BUNDLE_PASS_PRICE_REGULAR
+function bundlePassPriceFor(govAmount: number, videoAmount: number): number {
+  return Math.round((govAmount + videoAmount) * (1 - BUNDLE_PASS_DISCOUNT_RATE))
 }
 
 // POST /api/auth/signup — 이메일 회원가입
@@ -5083,11 +5085,14 @@ app.get('/gov-support', async (c) => {
     .gs-intro h1 { font-size: 22px; font-weight: 800; color: #191F28; margin: 0 0 8px; }
     .gs-intro p { font-size: 14px; color: #4E5968; line-height: 1.6; margin: 0; }
     /* 2026-12-04 — 세트 상품("사업계획서 생성"+"작성 팁 동영상강의" 이용권 2개) 배너 */
-    .gs-unlock-pass-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: linear-gradient(135deg,#EAF2FF,#F5F9FF); border: 1px solid #D6E6FF; border-radius: 14px; padding: 14px 16px; margin-bottom: 18px; }
-    .gs-unlock-pass-banner-text { font-size: 13px; color: #333D4B; line-height: 1.5; }
-    .gs-unlock-pass-banner-text b { color: #1B64DA; }
-    .gs-unlock-pass-banner-btn { flex-shrink: 0; font-size: 13.5px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 10px 16px; cursor: pointer; white-space: nowrap; }
-    .gs-unlock-pass-banner-btn:disabled { opacity: .6; cursor: default; }
+    /* 2026-12-04 — 세트 상품 안내는 화면 하단 고정바 안에 한 줄로(단일상품 가격과
+       같은 위치) — 플랜 탭은 #gsNextBar 안, 동영상 탭은 vcPaywall 안. */
+    .gs-unlock-pass-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: #EAF2FF; border-radius: 10px; padding: 9px 12px; margin-bottom: 8px; }
+    .gs-unlock-pass-row-text { font-size: 12px; color: #333D4B; line-height: 1.4; }
+    .gs-unlock-pass-row-text b { color: #1B64DA; }
+    .gs-unlock-pass-row-btn { flex-shrink: 0; font-size: 12.5px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
+    .gs-unlock-pass-row-btn:disabled { opacity: .6; cursor: default; }
+    .gs-unlock-pass-rate { font-weight: 800; }
     .gs-prog-grid { display: flex; flex-direction: column; gap: 10px; }
     .gs-prog-btn { width: 100%; text-align: left; padding: 18px 20px; background: #FFFFFF; border: none; border-radius: 14px; box-shadow: 0 2px 8px rgba(15,23,42,0.08); font-size: 16px; font-weight: 700; color: #191F28; cursor: pointer; transition: border-color .12s, transform .08s; }
     .gs-prog-btn:active { transform: scale(.98); }
@@ -5209,8 +5214,6 @@ app.get('/gov-support', async (c) => {
             <p>신청하려는 사업을 선택해주세요.</p>
           </div>
 
-          <div id="gsUnlockPassBannerPlan" style="display:none;"></div>
-
           <div class="gs-prog-grid">
             ${buttonsHtml}
             ${isStandardReady
@@ -5224,7 +5227,6 @@ app.get('/gov-support', async (c) => {
 
       <div id="gsPanelVideo" style="display:none;">
         <div class="gs-inner" style="padding-bottom:28px;">
-          <div id="gsUnlockPassBannerVideo" style="display:none;"></div>
           <div id="vcPending" class="vc-pending">불러오는 중...</div>
           <div id="vcContent" style="display:none;">
             <img id="vcThumb" class="vc-thumb" style="display:none;" />
@@ -5242,6 +5244,7 @@ app.get('/gov-support', async (c) => {
     <div id="vcPaywall" class="vc-paywall" style="display:none;"></div>
 
     <div class="gs-next-bar" id="gsNextBar">
+      <div id="gsNextBarUnlockPass" style="display:none;"></div>
       <button type="button" class="gs-next-btn" id="gsNextBtn" disabled onclick="goToGsWizard()">다음</button>
     </div>
   </div>
@@ -5272,33 +5275,44 @@ app.get('/gov-support', async (c) => {
     }
 
     // ─── 세트 상품("사업계획서 생성" + "작성 팁 동영상강의" 이용권 2개) ───
-    // 2026-12-04 사용자 지시 — 둘 다 사고 싶은 고객을 위한 고정가 세트 상품.
-    // 두 탭 모두에 같은 배너를 보여주고, 이미 세트로 얻을 게 없으면(동영상강의를
-    // 이미 구매했거나 두 이용권을 이미 보유) 서버가 showOffer:false로 숨긴다.
+    // 2026-12-04 사용자 지시 — 둘 다 사고 싶은 고객을 위한 세트 상품(정가 합계
+    // 20% 할인). 단일상품 가격과 같은 위치(화면 하단 고정바)에 보여줘야 해서,
+    // 상단 배너가 아니라 사업계획서 생성 탭의 "다음" 바(#gsNextBarUnlockPass)와
+    // 동영상강의 탭의 구매 바(vcRenderPaywall) 안에 한 줄로 끼워 넣는다. 이미
+    // 세트로 얻을 게 없으면(동영상강의를 이미 구매했거나 두 이용권을 이미 보유)
+    // 서버가 showOffer:false로 숨긴다.
     var GS_UNLOCK_PASS_STATUS = null;
-    async function gsLoadUnlockPassBanner() {
+    function gsUnlockPassRowHtml() {
+      if (!GS_UNLOCK_PASS_STATUS || !GS_UNLOCK_PASS_STATUS.showOffer) return '';
+      var d = GS_UNLOCK_PASS_STATUS;
+      return '<div class="gs-unlock-pass-row">' +
+        '<div class="gs-unlock-pass-row-text">🎁 <b>사업계획서 생성</b> + <b>동영상강의</b> 세트로 구매하면 각각 이용권 1개씩</div>' +
+        '<button type="button" class="gs-unlock-pass-row-btn" onclick="gsBuyUnlockPass()">' +
+          Number(d.price).toLocaleString() + '원 <span class="gs-unlock-pass-rate">(' + d.discountRatePercent + '% 할인)</span>' +
+        '</button>' +
+        '</div>';
+    }
+    async function gsLoadUnlockPassOffer() {
       var token = localStorage.getItem('lookbook_token') || '';
       if (!token) return;
       try {
         var res = await fetch('/api/unlock-pass/status', { headers: { 'X-Session-Token': token } });
         var data = await res.json();
-        if (!data.success || !data.showOffer) return;
+        if (!data.success) return;
         GS_UNLOCK_PASS_STATUS = data;
-        var html = '<div class="gs-unlock-pass-banner">' +
-          '<div class="gs-unlock-pass-banner-text"><b>사업계획서 생성</b> + <b>작성 팁 동영상강의</b> 둘 다 필요하신가요?<br/>세트로 구매하면 각각 이용권 1개씩 드려요.</div>' +
-          '<button type="button" class="gs-unlock-pass-banner-btn" onclick="gsBuyUnlockPass()">' + Number(data.price).toLocaleString() + '원에 세트 구매</button>' +
-          '</div>';
-        var p = document.getElementById('gsUnlockPassBannerPlan');
-        var v = document.getElementById('gsUnlockPassBannerVideo');
-        if (p) { p.innerHTML = html; p.style.display = 'block'; }
-        if (v) { v.innerHTML = html; v.style.display = 'block'; }
+        var planSlot = document.getElementById('gsNextBarUnlockPass');
+        if (planSlot) {
+          planSlot.innerHTML = gsUnlockPassRowHtml();
+          planSlot.style.display = data.showOffer ? 'block' : 'none';
+        }
+        if (VC_COURSE) vcRenderPaywall(); // 동영상 탭이 이미 로드돼 있으면 다시 그려서 반영
       } catch (e) {}
     }
     async function gsBuyUnlockPass() {
       var token = localStorage.getItem('lookbook_token') || '';
       if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); return; }
-      var btns = document.querySelectorAll('.gs-unlock-pass-banner-btn');
-      var origText = Number((GS_UNLOCK_PASS_STATUS || {}).price || 0).toLocaleString() + '원에 세트 구매';
+      var btns = document.querySelectorAll('.gs-unlock-pass-row-btn');
+      var origHtml = Number((GS_UNLOCK_PASS_STATUS || {}).price || 0).toLocaleString() + '원 <span class="gs-unlock-pass-rate">(' + ((GS_UNLOCK_PASS_STATUS || {}).discountRatePercent || 0) + '% 할인)</span>';
       try {
         btns.forEach(function (b) { b.disabled = true; b.textContent = '처리 중...'; });
         var res = await fetch('/api/unlock-pass/prepare', {
@@ -5316,13 +5330,13 @@ app.get('/gov-support', async (c) => {
         if (data.pg === 'nicepay') { await startNicepayPayment(data, btns[0]); }
         else { await startTossPayment(data, btns[0]); }
       } catch (e) {
-        btns.forEach(function (b) { b.disabled = false; b.textContent = origText; });
+        btns.forEach(function (b) { b.disabled = false; b.innerHTML = origHtml; });
         if (e && e.code !== 'USER_CANCEL') {
           showToast('결제 준비 중 오류가 발생했어요: ' + ((e && e.message) || ''), 'error');
         }
       }
     }
-    gsLoadUnlockPassBanner();
+    gsLoadUnlockPassOffer();
     if (new URLSearchParams(location.search).get('paid') === 'unlock-pass') {
       showToast('세트 구매가 완료됐어요! 이용권 2개를 받았어요.', 'success');
       history.replaceState(null, '', location.pathname);
@@ -5469,6 +5483,7 @@ app.get('/gov-support', async (c) => {
         creditsToggle +
         voucherBtn +
         '<button type="button" class="vc-buy-btn" id="vcBuyBtn" onclick="vcStartUnlockPayment()">구매하기</button>' +
+        gsUnlockPassRowHtml() +
         '</div>';
       el.style.display = 'block';
     }
@@ -6100,8 +6115,9 @@ app.post('/api/gov-support/projects/:id/unlock/redeem-voucher', async (c) => {
 })
 
 // POST /api/unlock-pass/prepare — 2026-12-04 사용자 지시. "사업계획서 생성" +
-// "작성팁 동영상강의"를 둘 다 사고 싶은 고객을 위한 세트 상품(고정가, 퍼센트 할인
-// 아님). 특정 프로젝트에 묶이지 않는다 — 결제가 확정되면(settlePaymentLogPaid의
+// "작성팁 동영상강의"를 둘 다 사고 싶은 고객을 위한 세트 상품(두 상품 정가 합계에서
+// 20% 할인 — 고정가로 하면 개별 상품보다 싸지는 버그가 날 수 있어 퍼센트로 바꿨다).
+// 특정 프로젝트에 묶이지 않는다 — 결제가 확정되면(settlePaymentLogPaid의
 // 'unlock_pass_bundle' 분기) 두 상품 각 1개씩 이용권(unlock_vouchers)을 발급하고,
 // 사용자는 나중에 원하는 프로젝트/동영상강의에 각각 따로 사용한다
 // (POST .../unlock/redeem-voucher 2곳). 구조는 기존 gov-support/video-course
@@ -6117,7 +6133,10 @@ app.post('/api/unlock-pass/prepare', async (c) => {
     ).bind(sessionToken).first() as any
     if (!sess) return c.json({ success: false, message: '세션이 만료되었습니다.' }, 401)
 
-    const amount = bundlePassPriceFor(sess.referrer)
+    const course = await db.prepare(`SELECT price_regular, price_bfm FROM video_course WHERE id = 'main'`).first() as any
+    const govAmount = gsUnlockPriceFor(sess.referrer).amount
+    const videoAmount = videoCoursePriceFor(course || { price_regular: 0, price_bfm: 0 }, sess.referrer)
+    const amount = bundlePassPriceFor(govAmount, videoAmount)
     const pg = activeKrPg(c.env)
 
     const body = await c.req.json().catch(() => ({})) as any
@@ -6200,19 +6219,25 @@ app.get('/api/unlock-pass/status', async (c) => {
     ).bind(sessionToken).first() as any
     if (!sess) return c.json({ success: false, message: '세션이 만료되었습니다.' }, 401)
 
-    const [govVoucher, videoVoucher, videoPurchased] = await Promise.all([
+    const [govVoucher, videoVoucher, videoPurchased, course] = await Promise.all([
       db.prepare(`SELECT COUNT(*) as cnt FROM unlock_vouchers WHERE user_id = ? AND product = 'gov_support_unlock' AND status = 'unused'`).bind(sess.user_id).first() as any,
       db.prepare(`SELECT COUNT(*) as cnt FROM unlock_vouchers WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'unused'`).bind(sess.user_id).first() as any,
       db.prepare(`SELECT 1 FROM payment_logs WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'paid' LIMIT 1`).bind(sess.user_id).first(),
+      db.prepare(`SELECT price_regular, price_bfm FROM video_course WHERE id = 'main'`).first() as any,
     ])
     const govVoucherCount = Number(govVoucher?.cnt || 0)
     const videoVoucherCount = Number(videoVoucher?.cnt || 0)
+    const govAmount = gsUnlockPriceFor(sess.referrer).amount
+    const videoAmount = videoCoursePriceFor(course || { price_regular: 0, price_bfm: 0 }, sess.referrer)
 
     return c.json({
       success: true,
       govVoucherCount,
       videoVoucherCount,
-      price: bundlePassPriceFor(sess.referrer),
+      govAmount,
+      videoAmount,
+      price: bundlePassPriceFor(govAmount, videoAmount),
+      discountRatePercent: Math.round(BUNDLE_PASS_DISCOUNT_RATE * 100),
       showOffer: !videoPurchased && govVoucherCount === 0 && videoVoucherCount === 0,
     })
   } catch (err: any) {
