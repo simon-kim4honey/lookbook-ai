@@ -3929,9 +3929,11 @@ function videoCoursePriceFor(course: { price_regular: number; price_bfm: number 
 // (unlock_vouchers)을 지급하고, 실제 사용은 나중에 따로 한다.
 // 2026-12-04 가격 수정 — 처음 정한 고정가(일반 150,000원)가 동영상강의 단품
 // 가격(155,000원)보다 싸서, 세트가 개별 상품보다 저렴해지는 버그가 있었다.
-// 두 상품 정가 합계에서 20% 할인(일반 273,000→218,400 / BFM 178,000→142,400)으로
-// 재조정 — 항상 "더 비싼 쪽 단품 가격"보다는 비싸게 유지된다.
-const BUNDLE_PASS_DISCOUNT_RATE = 0.2
+// 두 상품 정가 합계에서 퍼센트 할인으로 재조정 — 항상 "더 비싼 쪽 단품 가격"보다는
+// 비싸게 유지되는 선에서 사용자가 정한 비율을 쓴다.
+// 2026-12-04: 30%로 조정(일반 273,000→191,100 / BFM 178,000→124,600) — 두 경우
+// 모두 여전히 동영상강의 단품가(155,000/99,000)보다 높아 안전하다.
+const BUNDLE_PASS_DISCOUNT_RATE = 0.3
 
 function bundlePassPriceFor(govAmount: number, videoAmount: number): number {
   return Math.round((govAmount + videoAmount) * (1 - BUNDLE_PASS_DISCOUNT_RATE))
@@ -5105,6 +5107,19 @@ app.get('/gov-support', async (c) => {
     .gs-unlock-pass-row-btn { flex-shrink: 0; font-size: 12.5px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
     .gs-unlock-pass-row-btn:disabled { opacity: .6; cursor: default; }
     .gs-unlock-pass-rate { font-weight: 800; }
+    /* 2026-12-04 — "구매하기"/"세트구매하기" 좌우 2버튼(가격·할인율은 버튼 안에
+       바로 표시). 이 페이지(동영상강의 탭 vcPaywall)와 사업계획서 결과 페이지
+       (rs-paywall)는 서로 다른 라우트/<style> 블록이라 같은 .buy-split-* 규칙을
+       양쪽에 각각 둔다 — 한쪽만 고치면 다른 쪽은 스타일 없이 깨진다. */
+    .buy-split-row { display: flex; gap: 8px; margin-top: 4px; }
+    .buy-split-btn { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: none; border-radius: 14px; padding: 10px 8px; cursor: pointer; min-width: 0; }
+    .buy-split-btn:disabled { opacity: .6; cursor: default; }
+    .buy-split-label { font-size: 12.5px; font-weight: 600; }
+    .buy-split-price { font-size: 14.5px; font-weight: 800; white-space: nowrap; }
+    .buy-split-btn-primary { background: #3182F6; color: #fff; }
+    .buy-split-btn-bundle.gs-unlock-pass-row-btn { background: #EAF2FF; color: #1B64DA; white-space: normal; }
+    .buy-split-btn-bundle .buy-split-price { white-space: normal; text-align: center; }
+    .buy-split-btn-bundle .gs-unlock-pass-rate { color: #1B64DA; }
     .gs-prog-grid { display: flex; flex-direction: column; gap: 10px; }
     .gs-prog-btn { width: 100%; text-align: left; padding: 18px 20px; background: #FFFFFF; border: none; border-radius: 14px; box-shadow: 0 2px 8px rgba(15,23,42,0.08); font-size: 16px; font-weight: 700; color: #191F28; cursor: pointer; transition: border-color .12s, transform .08s; }
     .gs-prog-btn:active { transform: scale(.98); }
@@ -5455,14 +5470,27 @@ app.get('/gov-support', async (c) => {
     var VC_COURSE = null;
     var VC_ACCESS = null;
 
+    // 2026-12-04 사용자 지시 — 하단 구매바 내용이 너무 많다는 피드백으로, 보유 크레딧
+    // 체크박스를 토글하면 단일상품/세트상품 두 버튼의 가격을 모두 같이 갱신한다.
     function vcRecalcPrice() {
       var price = (VC_ACCESS && VC_ACCESS.price) || (VC_COURSE ? VC_COURSE.priceRegular : 0) || 0;
       var useCredits = document.getElementById('vcUseCredits');
       var credits = (VC_ACCESS && VC_ACCESS.credits) || 0;
       var applied = (useCredits && useCredits.checked) ? Math.min(credits, price) : 0;
       var remaining = Math.max(0, price - applied);
-      var priceEl = document.getElementById('vcPaywallPrice');
-      if (priceEl) priceEl.textContent = remaining.toLocaleString() + '원' + (applied > 0 ? ' (크레딧 ' + applied.toLocaleString() + ' 적용)' : '');
+      var priceEl = document.getElementById('vcBuyBtnPrice');
+      if (priceEl) priceEl.textContent = remaining.toLocaleString() + '원' + (applied > 0 ? ' (-' + applied.toLocaleString() + ')' : '');
+
+      if (GS_UNLOCK_PASS_STATUS && GS_UNLOCK_PASS_STATUS.showOffer) {
+        var bPrice = GS_UNLOCK_PASS_STATUS.price;
+        var bApplied = (useCredits && useCredits.checked) ? Math.min(credits, bPrice) : 0;
+        var bRemaining = Math.max(0, bPrice - bApplied);
+        var bPriceEl = document.getElementById('vcUnlockPassBtnPrice');
+        if (bPriceEl) {
+          bPriceEl.innerHTML = bRemaining.toLocaleString() + '원' + (bApplied > 0 ? ' (-' + bApplied.toLocaleString() + ')' : '') +
+            ' <span class="gs-unlock-pass-rate">(' + GS_UNLOCK_PASS_STATUS.discountRatePercent + '%↓)</span>';
+        }
+      }
     }
 
     function vcRenderPaywall() {
@@ -5490,12 +5518,25 @@ app.get('/gov-support', async (c) => {
       var voucherBtn = (VC_ACCESS && VC_ACCESS.videoVoucherAvailable)
         ? '<button type="button" class="vc-voucher-btn" id="vcRedeemVoucherBtn" onclick="vcRedeemVoucher()">🎟️ 이용권으로 무료 수강 시작</button>'
         : '';
+      // 2026-12-04 사용자 지시 — 하단 바에 내용이 너무 많아서(가격 줄 + 안내 문구 +
+      // 버튼이 각자 따로) "구매하기"/"세트구매하기" 버튼 두 개를 좌우로 두고, 가격과
+      // 할인율을 버튼 안에 바로 표시한다. 가격 줄과 세트 안내 문구는 없앤다.
+      var bundleBtn = (GS_UNLOCK_PASS_STATUS && GS_UNLOCK_PASS_STATUS.showOffer)
+        ? '<button type="button" class="buy-split-btn buy-split-btn-bundle gs-unlock-pass-row-btn" onclick="gsBuyUnlockPass()">' +
+            '<span class="buy-split-label">세트구매하기</span>' +
+            '<span class="buy-split-price" id="vcUnlockPassBtnPrice">' + Number(GS_UNLOCK_PASS_STATUS.price).toLocaleString() + '원 <span class="gs-unlock-pass-rate">(' + GS_UNLOCK_PASS_STATUS.discountRatePercent + '%↓)</span></span>' +
+          '</button>'
+        : '';
       el.innerHTML = '<div class="vc-paywall-inner">' +
-        '<div class="vc-paywall-price-row"><span>🔒</span><span class="vc-paywall-price" id="vcPaywallPrice">' + Number(price || 0).toLocaleString() + '원</span></div>' +
-        creditsToggle +
         voucherBtn +
-        '<button type="button" class="vc-buy-btn" id="vcBuyBtn" onclick="vcStartUnlockPayment()">구매하기</button>' +
-        gsUnlockPassRowHtml() +
+        creditsToggle +
+        '<div class="buy-split-row">' +
+          '<button type="button" class="buy-split-btn buy-split-btn-primary" id="vcBuyBtn" onclick="vcStartUnlockPayment()">' +
+            '<span class="buy-split-label">구매하기</span>' +
+            '<span class="buy-split-price" id="vcBuyBtnPrice">' + Number(price || 0).toLocaleString() + '원</span>' +
+          '</button>' +
+          bundleBtn +
+        '</div>' +
         '</div>';
       el.style.display = 'block';
     }
@@ -11827,20 +11868,25 @@ app.get('/gov-support/result/:id', (c) => {
        적용), 결제 CTA는 본문과 절대 안 겹치도록 화면 하단에 고정된 별도의 바로 뺐다. */
     .rs-locked { filter: blur(6px); opacity: .5; user-select: none; }
     .rs-locked-zone { position: relative; padding-bottom: 110px; }
-    .rs-paywall { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: #FFFFFF; box-shadow: 0 -6px 20px rgba(15,23,42,0.12); padding: 12px 20px; display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }
-    .rs-paywall-main { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; }
-    .rs-paywall-info { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; justify-content: center; }
-    .rs-paywall-lock { font-size: 14px; }
-    .rs-paywall-price { font-size: 18px; font-weight: 800; color: #3182F6; }
-    .rs-paywall-price-orig { font-size: 12px; color: #8B95A1; text-decoration: line-through; }
-    .rs-paywall-desc { font-size: 12.5px; color: #4E5968; }
-    .rs-paywall-credit-toggle { font-size: 12.5px; color: #4E5968; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+    .rs-paywall { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: #FFFFFF; box-shadow: 0 -6px 20px rgba(15,23,42,0.12); padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); max-width: 448px; margin: 0 auto; box-sizing: border-box; }
+    .rs-paywall-price-orig { font-size: 11.5px; color: #8B95A1; text-decoration: line-through; margin-right: 2px; }
+    .rs-paywall-credit-toggle { font-size: 12.5px; color: #4E5968; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; margin-bottom: 8px; }
     .rs-paywall-credit-toggle input { cursor: pointer; }
-    .rs-paywall-btn { font-size: 14px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 11px 22px; cursor: pointer; white-space: nowrap; }
-    .rs-paywall-btn:disabled { opacity: .6; cursor: default; }
-    .rs-paywall-voucher-btn { font-size: 14px; font-weight: 700; color: #3182F6; background: #EAF2FF; border: none; border-radius: 999px; padding: 11px 18px; cursor: pointer; white-space: nowrap; }
+    .rs-paywall-voucher-btn { display: block; width: 100%; box-sizing: border-box; font-size: 14px; font-weight: 700; color: #3182F6; background: #EAF2FF; border: none; border-radius: 999px; padding: 11px 18px; cursor: pointer; white-space: nowrap; margin-bottom: 8px; }
     .rs-paywall-voucher-btn:disabled { opacity: .6; cursor: default; }
-    @media (max-width: 500px) { .rs-paywall { flex-direction: column; gap: 10px; } }
+    /* 2026-12-04 — "결제하기"/"세트구매하기" 좌우 2버튼 (가격·할인율은 버튼 안에 표시).
+       /gov-support 페이지의 동영상강의 탭(vcPaywall)과 동일 구조 — 이 페이지는 별도
+       <style>라 같은 .buy-split-* 규칙을 여기에도 그대로 둔다. */
+    .buy-split-row { display: flex; gap: 8px; }
+    .buy-split-btn { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: none; border-radius: 14px; padding: 10px 8px; cursor: pointer; min-width: 0; }
+    .buy-split-btn:disabled { opacity: .6; cursor: default; }
+    .buy-split-label { font-size: 12.5px; font-weight: 600; }
+    .buy-split-price { font-size: 14.5px; font-weight: 800; white-space: nowrap; }
+    .buy-split-btn-primary { background: #3182F6; color: #fff; }
+    .buy-split-btn-bundle.gs-unlock-pass-row-btn { background: #EAF2FF; color: #1B64DA; white-space: normal; }
+    .buy-split-btn-bundle .buy-split-price { white-space: normal; text-align: center; }
+    .buy-split-btn-bundle .gs-unlock-pass-rate { color: #1B64DA; }
+    .gs-unlock-pass-rate { font-weight: 800; }
     @media print {
       body { background: #fff; }
       .rs-header, .rs-notice, .gs-topnav, .rs-paywall { display: none !important; }
@@ -12124,19 +12170,60 @@ app.get('/gov-support/result/:id', (c) => {
       var voucherBtn = data.govVoucherAvailable
         ? '<button type="button" class="rs-paywall-voucher-btn" id="rsRedeemVoucherBtn" onclick="rsRedeemVoucher()">🎟️ 이용권으로 무료 잠금해제</button>'
         : '';
+      // 2026-12-04 사용자 지시 — 하단 바에 내용이 너무 많아서 "결제하기"/"세트구매하기"
+      // 버튼 두 개를 좌우로 두고, 가격과 할인율을 버튼 안에 바로 표시한다(동영상강의
+      // 탭 구매바와 동일 구조). 가격 줄과 세트 안내 문구는 없앤다.
+      var passStatus = window.RS_UNLOCK_PASS_STATUS;
+      var bundleBtn = (passStatus && passStatus.showOffer)
+        ? '<button type="button" class="buy-split-btn buy-split-btn-bundle gs-unlock-pass-row-btn" onclick="rsBuyUnlockPass()">' +
+            '<span class="buy-split-label">세트구매하기</span>' +
+            '<span class="buy-split-price" id="rsUnlockPassBtnPrice">' + Number(passStatus.price).toLocaleString() + '원 <span class="gs-unlock-pass-rate">(' + passStatus.discountRatePercent + '%↓)</span></span>' +
+          '</button>'
+        : '';
       return '<div class="rs-paywall">' +
-        '<div class="rs-paywall-main">' +
-          '<div class="rs-paywall-info">' +
-            '<span class="rs-paywall-lock">🔒</span>' +
-            (price.isPromo ? '<span class="rs-paywall-price-orig">118,000원</span>' : '') +
-            '<span class="rs-paywall-price" id="rsPaywallPrice">' + Number(price.amount || 0).toLocaleString() + '원</span>' +
-            '<span class="rs-paywall-desc">결제하면 전체 보기 + 워드(.docx) 다운로드</span>' +
-          '</div>' +
-          creditsToggle +
-        '</div>' +
         voucherBtn +
-        '<button type="button" class="rs-paywall-btn" id="rsUnlockBtn" onclick="rsStartUnlockPayment()">결제하고 전체 보기</button>' +
+        creditsToggle +
+        '<div class="buy-split-row">' +
+          '<button type="button" class="buy-split-btn buy-split-btn-primary" id="rsUnlockBtn" onclick="rsStartUnlockPayment()">' +
+            '<span class="buy-split-label">결제하기</span>' +
+            (price.isPromo ? '<span class="rs-paywall-price-orig">${GS_UNLOCK_PRICE_REGULAR.toLocaleString()}원</span>' : '') +
+            '<span class="buy-split-price" id="rsPaywallPrice">' + Number(price.amount || 0).toLocaleString() + '원</span>' +
+          '</button>' +
+          bundleBtn +
+        '</div>' +
         '</div>';
+    }
+
+    // 2026-12-04 — 세트 상품 구매(동영상강의 탭의 gsBuyUnlockPass와 동일 로직,
+    // 이 페이지는 별도 <script>라 중복 정의한다).
+    async function rsBuyUnlockPass() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); return; }
+      var btn = document.getElementById('rsUnlockPassBtnPrice') ? document.getElementById('rsUnlockPassBtnPrice').closest('button') : null;
+      var passStatus = window.RS_UNLOCK_PASS_STATUS || {};
+      var origHtml = Number(passStatus.price || 0).toLocaleString() + '원 <span class="gs-unlock-pass-rate">(' + (passStatus.discountRatePercent || 0) + '%↓)</span>';
+      try {
+        if (btn) { btn.disabled = true; btn.querySelector('.buy-split-price').textContent = '처리 중...'; }
+        var res = await fetch('/api/unlock-pass/prepare', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
+          body: JSON.stringify({}),
+        });
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '결제 준비 실패');
+        if (data.fullyCoveredByCredits) {
+          showToast('보유 크레딧으로 세트 구매가 완료됐어요! 이용권 2개를 받았어요.', 'success');
+          location.href = location.pathname + '?paid=1';
+          return;
+        }
+        if (data.pg === 'nicepay') { await startNicepayPayment(data, btn); }
+        else { await startTossPayment(data, btn); }
+      } catch (e) {
+        if (btn) { btn.disabled = false; btn.querySelector('.buy-split-price').innerHTML = origHtml; }
+        if (e && e.code !== 'USER_CANCEL') {
+          showToast('결제 준비 중 오류가 발생했어요: ' + ((e && e.message) || ''), 'error');
+        }
+      }
     }
 
     // 2026-12-04 — 세트 상품 이용권으로 결제 없이 바로 잠금해제.
@@ -12166,14 +12253,24 @@ app.get('/gov-support/result/:id', (c) => {
     function rsRecalcUnlockPrice() {
       var price = (window.RS_UNLOCK_PRICE || {}).amount || 0;
       var useCredits = document.getElementById('rsUseCredits');
-      var applied = (useCredits && useCredits.checked) ? Math.min(window.RS_USER_CREDITS || 0, price) : 0;
+      var credits = window.RS_USER_CREDITS || 0;
+      var applied = (useCredits && useCredits.checked) ? Math.min(credits, price) : 0;
       var remaining = Math.max(0, price - applied);
       var priceEl = document.getElementById('rsPaywallPrice');
-      if (priceEl) {
-        priceEl.textContent = remaining.toLocaleString() + '원' + (applied > 0 ? ' (크레딧 ' + applied.toLocaleString() + ' 적용)' : '');
+      if (priceEl) priceEl.textContent = remaining.toLocaleString() + '원' + (applied > 0 ? ' (-' + applied.toLocaleString() + ')' : '');
+
+      // 2026-12-04 — 세트구매하기 버튼 가격도 크레딧 체크박스에 맞춰 같이 갱신
+      // (동영상강의 탭 vcRecalcPrice와 동일 로직).
+      var passStatus = window.RS_UNLOCK_PASS_STATUS;
+      if (passStatus && passStatus.showOffer) {
+        var bApplied = (useCredits && useCredits.checked) ? Math.min(credits, passStatus.price) : 0;
+        var bRemaining = Math.max(0, passStatus.price - bApplied);
+        var bPriceEl = document.getElementById('rsUnlockPassBtnPrice');
+        if (bPriceEl) {
+          bPriceEl.innerHTML = bRemaining.toLocaleString() + '원' + (bApplied > 0 ? ' (-' + bApplied.toLocaleString() + ')' : '') +
+            ' <span class="gs-unlock-pass-rate">(' + passStatus.discountRatePercent + '%↓)</span>';
+        }
       }
-      var btn = document.getElementById('rsUnlockBtn');
-      if (btn) btn.textContent = remaining <= 0 ? '크레딧으로 전체 보기' : '결제하고 전체 보기';
     }
 
     // 2026-11-30: 기존 크레딧 결제 SDK 호출 함수(app.js의 startTossPayment/startNicepayPayment)를
@@ -12239,12 +12336,20 @@ app.get('/gov-support/result/:id', (c) => {
         // 미리 잔액을 받아둔다 — 실패해도 카드 전액 결제 흐름은 그대로 동작해야 하므로
         // 조용히 0으로 둔다.
         window.RS_USER_CREDITS = 0;
+        window.RS_UNLOCK_PASS_STATUS = null;
         if (!data.unlocked) {
           try {
             var meRes = await fetch('/api/auth/me', { headers: { 'X-Session-Token': token } });
             var meData = await meRes.json();
             if (meData.success) window.RS_USER_CREDITS = Math.max(0, Math.floor(Number(meData.user.credits) || 0));
           } catch (e) { /* 크레딧 사용 옵션만 숨겨지고 카드 결제는 영향 없음 */ }
+          // 2026-12-04 사용자 지시 — 세트 상품(사업계획서 생성+동영상강의) 안내를
+          // 이 결과 페이지의 결제바에도 똑같이 보여준다.
+          try {
+            var passRes = await fetch('/api/unlock-pass/status', { headers: { 'X-Session-Token': token } });
+            var passData = await passRes.json();
+            if (passData.success) window.RS_UNLOCK_PASS_STATUS = passData;
+          } catch (e) { /* 세트 구매 버튼만 안 보이고 단일 결제는 영향 없음 */ }
         }
         // summary(개요 요약)는 problem/solution/scaleup/team을 전부 참고해 가장 마지막에
         // 생성되지만(요약이니까), 화면에 보여줄 때는 공식 양식 순서(일반현황 다음 "개요(요약)")대로
