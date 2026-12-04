@@ -3232,6 +3232,102 @@ app.delete('/api/admin/gen-loading-video/:slot', adminAuth, async (c) => {
   return c.json({ success: true })
 })
 
+// ── 랜딩 허브(/) 슬롯 카드 배경 영상 (3슬롯 고정, 슬롯 키 = 해당 href 경로) ──
+// 2026-12-04 사용자 지시 — 랜딩페이지 3개 슬롯 안에 영상을 넣을 수 있게. gen-loading-video와
+// 완전히 같은 저장 방식(KV 바이너리 + Range 스트리밍)을 그대로 따른다 — 영상 용량이 작아
+// 멀티파트 R2 업로드(video_course)까지는 필요 없다.
+const LANDING_SLOT_VIDEO_KEYS = ['gov-support', 'model', 'ghostcut']
+const LANDING_SLOT_VIDEO_MAX_BYTES = 22 * 1024 * 1024 // KV 25MB 한도 대비 여유
+
+// GET /api/landing-slot-videos — 공개 엔드포인트(랜딩 페이지 + 관리자 목록 조회 공용). 슬롯별 재생 URL(미등록 시 null) 맵 반환
+app.get('/api/landing-slot-videos', async (c) => {
+  const kv: KVNamespace | undefined = (c.env as any)?.LOOKBOOK_KV
+  const result: Record<string, string | null> = {}
+  if (kv) {
+    for (const slot of LANDING_SLOT_VIDEO_KEYS) {
+      const meta = await kv.getWithMetadata(`landing_slot_video_${slot}`)
+      result[slot] = meta.value != null ? `/api/landing-slot-video/${slot}` : null
+    }
+  } else {
+    LANDING_SLOT_VIDEO_KEYS.forEach(slot => { result[slot] = null })
+  }
+  return c.json({ videos: result })
+})
+
+// GET /api/landing-slot-video/:slot — 영상 바이너리 스트리밍 (Range 요청 지원)
+app.get('/api/landing-slot-video/:slot', async (c) => {
+  const kv: KVNamespace | undefined = (c.env as any)?.LOOKBOOK_KV
+  if (!kv) return c.notFound()
+  const slot = c.req.param('slot')
+  if (!LANDING_SLOT_VIDEO_KEYS.includes(slot)) return c.notFound()
+  const { value, metadata } = await kv.getWithMetadata(`landing_slot_video_${slot}`, 'arrayBuffer')
+  if (!value) return c.notFound()
+  const buf = value as ArrayBuffer
+  const contentType = (metadata as any)?.contentType || 'video/mp4'
+  const total = buf.byteLength
+
+  const range = c.req.header('range')
+  if (range) {
+    const m = range.match(/bytes=(\d*)-(\d*)/)
+    if (m) {
+      const start = m[1] ? parseInt(m[1], 10) : 0
+      const end = m[2] ? parseInt(m[2], 10) : total - 1
+      const safeStart = Math.max(0, Math.min(start, total - 1))
+      const safeEnd = Math.max(safeStart, Math.min(end, total - 1))
+      const chunk = buf.slice(safeStart, safeEnd + 1)
+      return new Response(chunk, {
+        status: 206,
+        headers: {
+          'Content-Type': contentType,
+          'Content-Range': `bytes ${safeStart}-${safeEnd}/${total}`,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': String(chunk.byteLength),
+          'Cache-Control': 'public, max-age=3600',
+        },
+      })
+    }
+  }
+
+  return new Response(buf, {
+    headers: {
+      'Content-Type': contentType,
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'public, max-age=3600',
+      'Content-Length': String(total),
+    },
+  })
+})
+
+// PUT /api/admin/landing-slot-video/:slot — 슬롯별 영상 등록/교체 (바이너리 바디)
+app.put('/api/admin/landing-slot-video/:slot', adminAuth, async (c) => {
+  const kv: KVNamespace | undefined = (c.env as any)?.LOOKBOOK_KV
+  if (!kv) return c.json({ success: false, message: 'KV 미설정' }, 500)
+  const slot = c.req.param('slot')
+  if (!LANDING_SLOT_VIDEO_KEYS.includes(slot)) return c.json({ success: false, message: '잘못된 슬롯' }, 400)
+  try {
+    const body = await c.req.arrayBuffer()
+    if (!body || body.byteLength === 0) return c.json({ success: false, message: '영상 파일이 필요합니다.' }, 400)
+    if (body.byteLength > LANDING_SLOT_VIDEO_MAX_BYTES) {
+      return c.json({ success: false, message: `영상 용량은 ${Math.floor(LANDING_SLOT_VIDEO_MAX_BYTES / 1024 / 1024)}MB 이하만 가능합니다.` }, 400)
+    }
+    const contentType = c.req.header('content-type') || 'video/mp4'
+    await kv.put(`landing_slot_video_${slot}`, body, { metadata: { contentType } })
+    return c.json({ success: true })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// DELETE /api/admin/landing-slot-video/:slot — 슬롯 영상 제거
+app.delete('/api/admin/landing-slot-video/:slot', adminAuth, async (c) => {
+  const kv: KVNamespace | undefined = (c.env as any)?.LOOKBOOK_KV
+  if (!kv) return c.json({ success: false, message: 'KV 미설정' }, 500)
+  const slot = c.req.param('slot')
+  if (!LANDING_SLOT_VIDEO_KEYS.includes(slot)) return c.json({ success: false, message: '잘못된 슬롯' }, 400)
+  await kv.delete(`landing_slot_video_${slot}`)
+  return c.json({ success: true })
+})
+
 // ── 누끼컷 로딩화면 하단 이미지 슬롯 (모델컷 생성 로딩화면 영상과 완전히 별도 관리, 최대 5개) ──
 // ⚠️ 2026-08-23: 기존엔 영상 업로드였으나, 관리 편의를 위해 이미지 업로드로 전환됨
 // (KV 키 gc_loading_video_* → gc_loading_image_*, 기존 영상 데이터는 자동 이전되지 않음 — 재업로드 필요)
@@ -18515,32 +18611,61 @@ const generatorPageHandler = (c: any, mode: 'model' | 'ghostcut' = 'model') => {
 // 모델컷/누끼컷/지원사업 도우미 3개로 늘어나면서 /를 "3개 중 고르는" 허브
 // 페이지로 바꾸고, 생성기 자체는 /model로 옮겼다. /about(마케팅/가격/FAQ
 // 페이지)은 그대로 둔다 — 이 페이지와 역할이 다르다(허브는 선택, /about은 설득).
-app.get('/', (c) => {
+app.get('/', async (c) => {
   const title = '옷 사진으로 AI 피팅컷부터 지원사업 서류까지'
   const description = 'EZlook에서 모델컷 생성, 누끼컷 생성, 정부지원사업 서류 작성까지 한 곳에서 시작하세요.'
   const extraHead = `<link rel="canonical" href="${AIFASHION_BASE}/" />\n  <meta property="og:url" content="${AIFASHION_BASE}/" />`
   const slots = [
-    { href: '/gov-support', emoji: '📋', title: '정부지원사업 도우미', desc: '사업계획서 초안을 AI가 함께 작성해드려요', accent: '#3182F6' },
-    { href: '/model',       emoji: '🧍', title: '모델컷 만들기',       desc: '옷 사진 한 장으로 AI 모델 피팅컷을 생성해요', accent: '#1B64DA' },
-    { href: '/ghostcut',    emoji: '🛍️', title: '누끼컷 만들기',       desc: '상품 사진을 깔끔한 누끼컷으로 변환해요', accent: '#3182F6' },
+    { href: '/gov-support', slotKey: 'gov-support', emoji: '📋', title: '정부지원사업 도우미', desc: '사업계획서 초안을 AI가 함께 작성해드려요', accent: '#3182F6' },
+    { href: '/model',       slotKey: 'model',       emoji: '🧍', title: '모델컷 만들기',       desc: '옷 사진 한 장으로 AI 모델 피팅컷을 생성해요', accent: '#1B64DA' },
+    { href: '/ghostcut',    slotKey: 'ghostcut',    emoji: '🛍️', title: '누끼컷 만들기',       desc: '상품 사진을 깔끔한 누끼컷으로 변환해요', accent: '#3182F6' },
   ]
+  // 어드민에서 슬롯별로 등록한 영상이 있으면 아이콘 대신 보여준다(/api/admin/landing-slot-video/:slot 참고).
+  const kv: KVNamespace | undefined = (c.env as any)?.LOOKBOOK_KV
+  const slotVideoUrls: Record<string, string | null> = {}
+  if (kv) {
+    await Promise.all(slots.map(async (s) => {
+      const meta = await kv.getWithMetadata(`landing_slot_video_${s.slotKey}`)
+      slotVideoUrls[s.slotKey] = meta.value != null ? `/api/landing-slot-video/${s.slotKey}` : null
+    }))
+  }
   return c.html(htmlShell(title, `
   <div class="toast-container" id="toastContainer"></div>
   <style>
-    .hub-wrap { min-height: 100vh; background: #F2F4F6; display: flex; flex-direction: column; }
+    .hub-wrap {
+      min-height: 100vh; display: flex; flex-direction: column;
+      background: linear-gradient(120deg, #F2F4F6, #E8EAED, #F7F8FA, #ECEEF1, #F2F4F6);
+      background-size: 400% 400%;
+      animation: hubGradientMove 16s ease infinite;
+    }
+    @keyframes hubGradientMove {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
     .hub-header { padding: 20px 16px; display: flex; align-items: center; justify-content: space-between; max-width: 960px; margin: 0 auto; width: 100%; box-sizing: border-box; }
     .hub-logo { font-size: 20px; font-weight: 800; text-decoration: none; letter-spacing: -0.3px; }
     .hub-logo .ez { color: #191F28; } .hub-logo .look { color: #3182F6; }
     .hub-login-link { font-size: 14px; font-weight: 600; color: #4E5968; text-decoration: none; padding: 8px 14px; border-radius: 999px; border: 1px solid #E5E8EB; background: #fff; }
     .hub-main { flex: 1; max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; width: 100%; box-sizing: border-box; }
     .hub-hero { text-align: center; margin-bottom: 36px; }
-    .hub-hero h1 { font-size: 26px; font-weight: 800; color: #191F28; line-height: 1.4; margin: 0 0 8px; }
+    .hub-headline {
+      font-size: 28px; font-weight: 800; line-height: 1.45; margin: 0 0 10px;
+      background: linear-gradient(90deg, #191F28 0%, #3182F6 25%, #191F28 50%, #3182F6 75%, #191F28 100%);
+      background-size: 200% auto;
+      -webkit-background-clip: text; background-clip: text;
+      -webkit-text-fill-color: transparent; color: transparent;
+      animation: hubHeadlineShine 6s linear infinite;
+    }
+    @keyframes hubHeadlineShine { 0% { background-position: 0% center; } 100% { background-position: -200% center; } }
     .hub-hero p { font-size: 15px; color: #6B7684; margin: 0; }
     .hub-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-    @media (max-width: 720px) { .hub-slots { grid-template-columns: 1fr; } .hub-hero h1 { font-size: 22px; } }
-    .hub-slot { display: block; background: #fff; border: 1px solid #E5E8EB; border-radius: 20px; padding: 28px 22px; text-decoration: none; transition: transform .15s, box-shadow .15s; }
+    @media (max-width: 720px) { .hub-slots { grid-template-columns: 1fr; } .hub-headline { font-size: 22px; } }
+    .hub-slot { display: block; background: #fff; border: 1px solid #E5E8EB; border-radius: 20px; padding: 22px 22px 28px; text-decoration: none; transition: transform .15s, box-shadow .15s; }
     .hub-slot:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(15,23,42,0.08); border-color: #3182F6; }
-    .hub-slot-emoji { font-size: 34px; display: inline-flex; align-items: center; justify-content: center; width: 60px; height: 60px; border-radius: 16px; background: #F2F4F6; margin-bottom: 16px; }
+    .hub-slot-media { width: 100%; aspect-ratio: 4/3; border-radius: 14px; overflow: hidden; background: #F2F4F6; margin-bottom: 16px; display: flex; align-items: center; justify-content: center; }
+    .hub-slot-media video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .hub-slot-emoji { font-size: 34px; }
     .hub-slot-title { font-size: 17px; font-weight: 700; color: #191F28; margin: 0 0 6px; }
     .hub-slot-desc { font-size: 13.5px; color: #8B95A1; line-height: 1.5; margin: 0 0 14px; }
     .hub-slot-cta { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #3182F6; }
@@ -18554,13 +18679,15 @@ app.get('/', (c) => {
     </header>
     <main class="hub-main">
       <div class="hub-hero">
-        <h1>무엇을 도와드릴까요?</h1>
+        <h1 class="hub-headline">옷 사진 한 장이면, 모델컷부터 지원사업 서류까지</h1>
         <p>원하는 작업을 선택하면 바로 시작할 수 있어요</p>
       </div>
       <div class="hub-slots">
         ${slots.map(s => `
         <a href="${s.href}" class="hub-slot">
-          <span class="hub-slot-emoji">${s.emoji}</span>
+          <div class="hub-slot-media">
+            ${slotVideoUrls[s.slotKey] ? `<video src="${slotVideoUrls[s.slotKey]}" muted loop playsinline autoplay></video>` : `<span class="hub-slot-emoji">${s.emoji}</span>`}
+          </div>
           <h2 class="hub-slot-title">${s.title}</h2>
           <p class="hub-slot-desc">${s.desc}</p>
           <span class="hub-slot-cta" style="color:${s.accent};">바로가기 <i class="fas fa-arrow-right"></i></span>
@@ -22491,6 +22618,12 @@ app.get('/admin02', (c) => {
         <h3><i class="fas fa-image" style="color:#00d4aa;"></i> 생성 로딩화면 이미지 (누끼컷) <span style="font-size:13px;font-weight:400;color:#888;">(최대 5개, 등록된 순서대로 슬라이드 전환, 8MB 이하, 미등록 시 노출 안 함 — 모델컷 영상과 별도)</span></h3>
         <div id="gcLoadingImageGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px;margin-top:12px;"></div>
       </div>
+
+      <!-- 메인 랜딩(/) 3슬롯 카드 배경 영상 -->
+      <div class="upload-form">
+        <h3><i class="fas fa-video" style="color:#3182F6;"></i> 랜딩페이지 슬롯 영상 <span style="font-size:13px;font-weight:400;color:#888;">(슬롯별 1개, 20MB 이하, 미등록 시 기본 아이콘 유지)</span></h3>
+        <div id="landingSlotVideoGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px;margin-top:12px;"></div>
+      </div>
     </div>
   </div>
 
@@ -23027,7 +23160,7 @@ function switchTab(name) {
   document.getElementById('tabVideoCourse').classList.toggle('active', name === 'videocourse')
   if (name === 'models') loadCustomModels()
   if (name === 'bgs')    { loadCustomBgs(); loadBagBgs() }
-  if (name === 'home')   { loadShowcaseImages(); loadFeatureBgs(); loadHowtoVideos(); loadGenLoadingVideos(); loadGcLoadingImages() }
+  if (name === 'home')   { loadShowcaseImages(); loadFeatureBgs(); loadHowtoVideos(); loadGenLoadingVideos(); loadGcLoadingImages(); loadLandingSlotVideos() }
   if (name === 'users')  loadUsers()
   if (name === 'bizleads') bizInit()
   if (name === 'ghostcut') ghostCutInit()
@@ -25312,6 +25445,74 @@ async function deleteGenLoadingVideo(slot) {
   const data = await res.json()
   if (!data.success) { alert('삭제 실패: ' + (data.message || '알 수 없는 오류')); return }
   await loadGenLoadingVideos()
+}
+
+// ══════════════════════════════════════════════
+//  메인 랜딩(/) 3슬롯 카드 배경 영상 (슬롯 키 고정: gov-support / model / ghostcut)
+// ══════════════════════════════════════════════
+const LANDING_SLOT_VIDEO_LABELS = { 'gov-support': '정부지원사업 도우미', 'model': '모델컷 만들기', 'ghostcut': '누끼컷 만들기' }
+
+async function loadLandingSlotVideos() {
+  const grid = document.getElementById('landingSlotVideoGrid')
+  try {
+    const res = await fetch('/api/landing-slot-videos')
+    const data = await res.json()
+    const videos = data.videos || {}
+    grid.innerHTML = Object.keys(LANDING_SLOT_VIDEO_LABELS).map(slot => {
+      const src = videos[slot]
+      return '<div style="border:1.5px solid #e0e0e0;border-radius:10px;overflow:hidden;">' +
+        '<div style="position:relative;width:100%;aspect-ratio:4/3;background:#f2f2f5;display:flex;align-items:center;justify-content:center;">' +
+        (src ? '<video src="' + src + '" muted loop playsinline autoplay style="width:100%;height:100%;object-fit:cover;"></video>' : '<i class="fas fa-video" style="color:#ccc;font-size:24px;"></i>') +
+        '</div>' +
+        '<div style="padding:8px;">' +
+        '<div style="font-size:12px;font-weight:600;margin-bottom:6px;">' + LANDING_SLOT_VIDEO_LABELS[slot] + '</div>' +
+        '<div style="display:flex;gap:6px;">' +
+        '<button onclick="pickLandingSlotVideo(\\'' + slot + '\\')" style="flex:1;font-size:14.85px;padding:5px;border-radius:6px;border:1px solid #ccc;background:#fff;cursor:pointer;">' + (src ? '교체' : '업로드') + '</button>' +
+        (src ? '<button onclick="deleteLandingSlotVideo(\\'' + slot + '\\')" style="font-size:14.85px;padding:5px 8px;border-radius:6px;border:1px solid #f3c;color:#e11d48;background:#fff;cursor:pointer;">삭제</button>' : '') +
+        '</div></div></div>'
+    }).join('')
+  } catch(e) { console.error('loadLandingSlotVideos error:', e); grid.innerHTML = '<div class="empty-state"><p>불러오기 실패: ' + e.message + '</p></div>' }
+}
+
+let _pendingLandingSlotVideoSlot = null
+function pickLandingSlotVideo(slot) {
+  _pendingLandingSlotVideoSlot = slot
+  let input = document.getElementById('landingSlotVideoInput')
+  if (!input) {
+    input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'video/*'
+    input.id = 'landingSlotVideoInput'
+    input.style.display = 'none'
+    input.addEventListener('change', onLandingSlotVideoSelect)
+    document.body.appendChild(input)
+  }
+  input.value = ''
+  input.click()
+}
+
+async function onLandingSlotVideoSelect(e) {
+  const file = e.target.files?.[0]
+  if (!file || !_pendingLandingSlotVideoSlot) return
+  if (file.size > 20 * 1024 * 1024) { alert('영상 용량이 너무 큽니다. 20MB 이하 파일을 사용해주세요.'); return }
+  try {
+    const res = await fetch('/api/admin/landing-slot-video/' + _pendingLandingSlotVideoSlot, {
+      method: 'PUT',
+      headers: {'Content-Type': file.type || 'video/mp4', 'X-Admin-Password':adminPassword},
+      body: file,
+    })
+    const data = await res.json()
+    if (!data.success) { alert('업로드 실패: ' + (data.message || '알 수 없는 오류')); return }
+    await loadLandingSlotVideos()
+  } catch(err) { alert('오류: ' + err.message) }
+}
+
+async function deleteLandingSlotVideo(slot) {
+  if (!confirm('이 슬롯의 영상을 삭제하시겠습니까?')) return
+  const res = await fetch('/api/admin/landing-slot-video/' + slot, {method:'DELETE', headers:{'X-Admin-Password':adminPassword}})
+  const data = await res.json()
+  if (!data.success) { alert('삭제 실패: ' + (data.message || '알 수 없는 오류')); return }
+  await loadLandingSlotVideos()
 }
 
 // ══════════════════════════════════════════════
