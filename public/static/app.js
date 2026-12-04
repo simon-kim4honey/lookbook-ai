@@ -108,6 +108,61 @@ function getStoredRefCode() {
   }
 }
 
+// ─────────────────────────────────────────────────────────
+// 유입경로(마케팅 채널) 최초 방문 캡처 — 어드민 "유입경로/유입횟수" 확인 기능용.
+// 위 UTM 캡처(lookbook_utm, GA4 전송 전용)와는 별도로 유지한다 — 기존 GA4 연동을
+// 건드리지 않기 위해서다. utm_source/medium/campaign + 리퍼러 도메인 + 최초 방문
+// 경로를 first-touch(30일) 방식으로 저장해뒀다가 가입 시점에 서버로 전달한다.
+// ─────────────────────────────────────────────────────────
+(function captureFirstTouch() {
+  try {
+    const existing = JSON.parse(localStorage.getItem('lookbook_firsttouch') || 'null');
+    const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
+    if (existing && Date.now() - (existing.ts || 0) < THIRTY_DAYS) return; // 기존 어트리뷰션 유지
+    const params = new URLSearchParams(window.location.search);
+    const data = { ts: Date.now() };
+    ['utm_source', 'utm_medium', 'utm_campaign'].forEach((k) => {
+      if (params.get(k)) data[k] = params.get(k);
+    });
+    try {
+      data.referrerDomain = document.referrer ? new URL(document.referrer).hostname : 'direct';
+    } catch (e) {
+      data.referrerDomain = 'direct';
+    }
+    data.landingPath = window.location.pathname;
+    localStorage.setItem('lookbook_firsttouch', JSON.stringify(data));
+  } catch (e) {}
+})();
+
+// 가입 요청(이메일 body / OAuth state 쿼리스트링)에 실어보낼 유입경로 필드를 그대로 돌려줌
+function getStoredFirstTouch() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('lookbook_firsttouch') || 'null');
+    if (!raw) return {};
+    const { ts, ...rest } = raw;
+    return rest;
+  } catch (e) {
+    return {};
+  }
+}
+
+// ─────────────────────────────────────────────────────────
+// 유입횟수(재방문) 카운트 — 브라우저 세션(탭)당 1회만 서버에 ping한다. 페이지 로드
+// 시점에 비로그인이었다가 같은 세션에서 방금 로그인/가입한 경우를 위해, 로그인 성공
+// 직후(handleSignup, oauthLogin 등)에도 다시 호출할 수 있도록 함수로 분리해둔다.
+// 실패해도 조용히 무시(사용자 흐름에 영향 없음).
+// ─────────────────────────────────────────────────────────
+function pingVisitIfNeeded() {
+  try {
+    if (sessionStorage.getItem('ezlook_visit_pinged')) return;
+    const token = localStorage.getItem('lookbook_token');
+    if (!token) return;
+    sessionStorage.setItem('ezlook_visit_pinged', '1');
+    fetch('/api/visit/ping', { method: 'POST', headers: { 'X-Session-Token': token } }).catch(() => {});
+  } catch (e) {}
+}
+pingVisitIfNeeded();
+
 // 이메일 가입 폼에 채워 넣을 추천인 표시값(예: 'BFM회원')
 function getStoredAffiliateReferrer() {
   const code = getStoredRefCode();
@@ -1362,14 +1417,20 @@ function oauthLogin(provider, btn) {
       try { localStorage.setItem('oauth_redirect_pending', JSON.stringify(pending)); } catch (e2) {}
     }
     const refCode = getStoredRefCode();
-    window.location.href = `/api/auth/${provider}?mode=redirect` + (refCode ? `&ref=${refCode}` : '');
+    const qs1 = new URLSearchParams({ mode: 'redirect' });
+    if (refCode) qs1.set('ref', refCode);
+    Object.entries(getStoredFirstTouch()).forEach(([k, v]) => qs1.set(k, v));
+    window.location.href = `/api/auth/${provider}?${qs1.toString()}`;
     return;
   }
 
   // ── PC: 팝업 방식 유지 ──
   const refCode = getStoredRefCode();
+  const qs2 = new URLSearchParams();
+  if (refCode) qs2.set('ref', refCode);
+  Object.entries(getStoredFirstTouch()).forEach(([k, v]) => qs2.set(k, v));
   const popup = window.open(
-    `/api/auth/${provider}` + (refCode ? `?ref=${refCode}` : ''),
+    `/api/auth/${provider}` + (qs2.toString() ? `?${qs2.toString()}` : ''),
     'oauth_popup',
     'width=364,height=640,left=' + Math.round((screen.width - 364) / 2) + ',top=' + Math.round((screen.height - 640) / 2)
   );
@@ -1666,7 +1727,7 @@ async function handleSignup(e) {
     const res = await fetch('/api/auth/signup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, email, password, agreeMarketing, referrer })
+      body: JSON.stringify(Object.assign({ name, email, password, agreeMarketing, referrer }, getStoredFirstTouch()))
     });
     const data = await res.json();
 
@@ -1791,6 +1852,11 @@ function updateUserUI(partial) {
   if (partial && partial.credits !== undefined && AppState.user) {
     AppState.user.credits = partial.credits;
   }
+
+  // 로그인/가입 직후를 포함해 호출되는 지점이라, 페이지 로드 시점엔 비로그인이었다가
+  // 같은 세션에서 로그인한 경우의 유입횟수 ping을 여기서 한 번 더 시도한다(이미
+  // ping됐으면 내부 가드로 아무 일도 하지 않음).
+  pingVisitIfNeeded();
 
   const user = AppState.user;
 
