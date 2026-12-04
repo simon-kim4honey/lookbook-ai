@@ -3888,6 +3888,13 @@ const REFERRER_DISCOUNT_RATE: Record<string, number> = { 'BFM회원': 0.2 } // �
 // 파라미터로 코드가 전달된다 — 각 핸들러 참고).
 const REFERRER_LINK_CODES: Record<string, string> = { bfm: 'BFM회원' }
 
+// 유입경로(마케팅 채널) 가입 시점 기록용 — utm_source/medium/campaign, 리퍼러 도메인,
+// 최초 방문 경로를 클라이언트(app.js captureFirstTouch)가 보낸 그대로 길이만 제한해 저장한다.
+function sanitizeAcquisitionField(v: any): string | null {
+  const s = typeof v === 'string' ? v.trim() : ''
+  return s ? s.slice(0, 150) : null
+}
+
 // ────────────────────────────────────────────────────
 // 2026-11-30 사용자 지시 — 지원사업 도우미 사업계획서 초안 "A4 1페이지 미리보기 +
 // 결제 잠금해제". 프로젝트(사업계획서)별 1회 결제로 전체보기+다운로드를 푼다.
@@ -3938,6 +3945,11 @@ app.post('/api/auth/signup', async (c) => {
     const body: any = await c.req.json()
     const { name, email, password, agreeMarketing } = body
     const referrer = REFERRER_OPTIONS.includes(body?.referrer) ? body.referrer : null
+    const utmSource = sanitizeAcquisitionField(body?.utm_source)
+    const utmMedium = sanitizeAcquisitionField(body?.utm_medium)
+    const utmCampaign = sanitizeAcquisitionField(body?.utm_campaign)
+    const referrerDomain = sanitizeAcquisitionField(body?.referrerDomain)
+    const landingPath = sanitizeAcquisitionField(body?.landingPath)
 
     if (!name || !email || !password) return c.json({ success: false, message: '모든 항목을 입력해주세요.' }, 400)
     if (password.length < 8) return c.json({ success: false, message: '비밀번호는 8자 이상이어야 합니다.' }, 400)
@@ -3951,9 +3963,9 @@ app.post('/api/auth/signup', async (c) => {
     const marketingFlag = agreeMarketing ? 1 : 0
     const initialCredits = referrer === 'BFM회원' ? REFERRER_SIGNUP_BONUS_CREDITS : 4000
     await db.prepare(`
-      INSERT INTO users (id, email, name, password_hash, provider, status, credits, role, agree_marketing, referrer)
-      VALUES (?, ?, ?, ?, 'email', 'active', ?, 'user', ?, ?)
-    `).bind(id, email.toLowerCase(), name, hash, initialCredits, marketingFlag, referrer).run()
+      INSERT INTO users (id, email, name, password_hash, provider, status, credits, role, agree_marketing, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path)
+      VALUES (?, ?, ?, ?, 'email', 'active', ?, 'user', ?, ?, ?, ?, ?, ?, ?)
+    `).bind(id, email.toLowerCase(), name, hash, initialCredits, marketingFlag, referrer, utmSource, utmMedium, utmCampaign, referrerDomain, landingPath).run()
     await db.prepare(
       `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
        VALUES (?, 'grant', ?, ?, 'signup_bonus', ?)`
@@ -12591,6 +12603,27 @@ app.post('/api/auth/logout', async (c) => {
   } catch { return c.json({ success: true }) }
 })
 
+// POST /api/visit/ping — 유입횟수(재방문) 카운트. 로그인된 유저가 브라우저 세션당 1회만
+// 호출한다(app.js의 sessionStorage 가드). 실패해도 사용자 흐름에 영향이 없어야 하므로
+// 항상 success:true로 응답하고 내부 오류는 조용히 무시한다(reportClientError와 동일 기조).
+app.post('/api/visit/ping', async (c) => {
+  try {
+    const db = c.env.LOOKBOOK_DB
+    const token = c.req.header('X-Session-Token')
+    if (!token) return c.json({ success: true })
+    const sess = await db.prepare(
+      `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
+    ).bind(token).first() as any
+    if (!sess) return c.json({ success: true })
+    await db.prepare(
+      `UPDATE users SET visit_count = visit_count + 1, last_visit_at = datetime('now') WHERE id = ?`
+    ).bind(sess.user_id).run()
+    return c.json({ success: true })
+  } catch {
+    return c.json({ success: true })
+  }
+})
+
 // ────────────────────────────────────────────────────
 // ── origin 헬퍼: Host 헤더 기반으로 추출 (Cloudflare Workers 호환) ──
 function getOrigin(c: any): string {
@@ -12615,8 +12648,14 @@ app.get('/api/auth/kakao', (c) => {
     if (mode === 'redirect') return c.redirect(`/?oauth_error=kakao_no_key`)
     return c.html(`<script>window.opener?.postMessage({type:'oauth_error',provider:'kakao',error:'카카오 앱 키가 설정되지 않았습니다.'},'*');window.close();</script>`)
   }
-  // mode는 state 파라미터로 전달 (redirect_uri 변경 없이 mode 구분). ref가 있으면 "mode:ref" 형태로 합쳐 보냄.
-  const state = refCode ? `${mode}:${refCode}` : mode
+  // mode/ref에 더해, 가입 시점 유입경로(유입경로 확인 기능용 UTM+리퍼러+최초 방문 경로)도
+  // state에 함께 실어보낸다. 각 필드를 개별 encodeURIComponent 후 '|'로 이어붙인다
+  // ('|'는 encodeURIComponent가 인코딩하는 문자라 값 안에 구분자가 섞일 염려가 없다).
+  const state = [
+    mode, refCode,
+    c.req.query('utm_source') || '', c.req.query('utm_medium') || '', c.req.query('utm_campaign') || '',
+    c.req.query('referrerDomain') || '', c.req.query('landingPath') || '',
+  ].map((v) => encodeURIComponent(v)).join('|')
   // ⚠️ scope에 카카오 개발자 콘솔에서 설정/승인되지 않은 동의항목을 넣으면 카카오가
   // KOE205("설정하지 않은 동의 항목")로 전체 로그인을 차단한다 — 실제로 phone_number를
   // 이렇게 추가했다가 전체 카카오 로그인이 막혔던 적이 있다. scope를 추가/변경할 때는
@@ -12629,7 +12668,9 @@ app.get('/api/auth/kakao', (c) => {
   // 발생했다(사용자 리포트로 발견, 2026-09-21). scope를 쓸 땐 원래 받고 싶은 항목을
   // 전부 나열해야 한다 — profile_nickname/account_email은 plusfriends 추가 전부터
   // 문제없이 내려오던 항목이라 콘솔 승인 상태 그대로 다시 추가함.
-  const url = `https://kauth.kakao.com/oauth/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&state=${encodeURIComponent(state)}&scope=profile_nickname,account_email,plusfriends`
+  // ⚠️ state는 위에서 이미 필드별로 encodeURIComponent 처리됐다 — 여기서 또 감싸면
+  // (예: encodeURIComponent(state)) '%'가 '%25'로 이중 인코딩돼 콜백에서 깨진다.
+  const url = `https://kauth.kakao.com/oauth/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&state=${state}&scope=profile_nickname,account_email,plusfriends`
   return c.redirect(url)
 })
 
@@ -12641,8 +12682,9 @@ app.get('/api/auth/kakao/callback', async (c) => {
   const origin = getOrigin(c)
   const code = c.req.query('code')
   const error = c.req.query('error')
-  // ✅ mode는 state 파라미터에서 읽음 (redirect_uri에 포함하지 않음). "mode:ref" 형태면 ref도 분리.
-  const [mode, linkRefCode] = String(c.req.query('state') || 'popup').split(':')
+  // ✅ mode/ref/유입경로 필드는 모두 state 파라미터 하나에 '|'로 이어붙여 전달됨 (GET /api/auth/kakao 참고)
+  const stateParts = String(c.req.query('state') || 'popup').split('|').map((v) => decodeURIComponent(v))
+  const [mode, linkRefCode, utmSource, utmMedium, utmCampaign, referrerDomain, landingPath] = stateParts
   const linkReferrer = REFERRER_LINK_CODES[linkRefCode] || null
 
   function errorResponse(msg: string) {
@@ -12692,7 +12734,7 @@ app.get('/api/auth/kakao/callback', async (c) => {
       } else {
         const id = genUserId()
         const initialCredits = linkReferrer === 'BFM회원' ? REFERRER_SIGNUP_BONUS_CREDITS : 4000
-        await db.prepare(`INSERT INTO users (id, email, name, provider, provider_id, avatar_url, phone_number, status, credits, role, referrer) VALUES (?, ?, ?, 'kakao', ?, ?, ?, 'active', ?, 'user', ?)`).bind(id, kakaoEmail, kakaoName, providerId, kakaoAvatar, kakaoPhone, initialCredits, linkReferrer).run()
+        await db.prepare(`INSERT INTO users (id, email, name, provider, provider_id, avatar_url, phone_number, status, credits, role, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path) VALUES (?, ?, ?, 'kakao', ?, ?, ?, 'active', ?, 'user', ?, ?, ?, ?, ?, ?)`).bind(id, kakaoEmail, kakaoName, providerId, kakaoAvatar, kakaoPhone, initialCredits, linkReferrer, sanitizeAcquisitionField(utmSource), sanitizeAcquisitionField(utmMedium), sanitizeAcquisitionField(utmCampaign), sanitizeAcquisitionField(referrerDomain), sanitizeAcquisitionField(landingPath)).run()
         await db.prepare(
           `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
            VALUES (?, 'grant', ?, ?, 'signup_bonus', ?)`
@@ -12793,14 +12835,20 @@ app.get('/api/auth/google', (c) => {
     if (mode === 'redirect') return c.redirect(`/?oauth_error=google_no_key`)
     return c.html(`<script>window.opener?.postMessage({type:'oauth_error',provider:'google',error:'구글 클라이언트 ID가 설정되지 않았습니다.'},'*');window.close();</script>`)
   }
-  // mode는 state 파라미터로 전달 (redirect_uri 변경 없이 mode 구분). ref가 있으면 "mode:ref" 형태로 합쳐 보냄.
+  // mode/ref에 더해, 가입 시점 유입경로도 state에 함께 실어보낸다 (GET /api/auth/kakao와 동일한 인코딩)
+  const state = [
+    mode, refCode,
+    c.req.query('utm_source') || '', c.req.query('utm_medium') || '', c.req.query('utm_campaign') || '',
+    c.req.query('referrerDomain') || '', c.req.query('landingPath') || '',
+  ].map((v) => encodeURIComponent(v)).join('|')
   const params = new URLSearchParams({
     client_id: clientId, redirect_uri: redirectUri,
     response_type: 'code', scope: 'openid email profile',
     access_type: 'offline', prompt: 'select_account',
-    state: refCode ? `${mode}:${refCode}` : mode,
   })
-  return c.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`)
+  // ⚠️ state는 위에서 이미 필드별로 encodeURIComponent 처리됐다 — URLSearchParams에
+  // 같이 넣으면(위 params 객체) 그 값을 또 인코딩해 '%'가 '%25'로 깨진다. 따로 이어붙인다.
+  return c.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}&state=${state}`)
 })
 
 // ────────────────────────────────────────────────────
@@ -12811,8 +12859,9 @@ app.get('/api/auth/google/callback', async (c) => {
   const origin = getOrigin(c)
   const code = c.req.query('code')
   const error = c.req.query('error')
-  // ✅ mode는 state 파라미터에서 읽음 (redirect_uri에 포함하지 않음). "mode:ref" 형태면 ref도 분리.
-  const [mode, linkRefCode] = String(c.req.query('state') || 'popup').split(':')
+  // ✅ mode/ref/유입경로 필드는 모두 state 파라미터 하나에 '|'로 이어붙여 전달됨 (GET /api/auth/google 참고)
+  const stateParts = String(c.req.query('state') || 'popup').split('|').map((v) => decodeURIComponent(v))
+  const [mode, linkRefCode, utmSource, utmMedium, utmCampaign, referrerDomain, landingPath] = stateParts
   const linkReferrer = REFERRER_LINK_CODES[linkRefCode] || null
 
   function errorResponse(msg: string) {
@@ -12859,7 +12908,7 @@ app.get('/api/auth/google/callback', async (c) => {
       } else {
         const id = genUserId()
         const initialCredits = linkReferrer === 'BFM회원' ? REFERRER_SIGNUP_BONUS_CREDITS : 4000
-        await db.prepare(`INSERT INTO users (id, email, name, provider, provider_id, avatar_url, status, credits, role, referrer) VALUES (?, ?, ?, 'google', ?, ?, 'active', ?, 'user', ?)`).bind(id, googleEmail, googleName, providerId, googleAvatar, initialCredits, linkReferrer).run()
+        await db.prepare(`INSERT INTO users (id, email, name, provider, provider_id, avatar_url, status, credits, role, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path) VALUES (?, ?, ?, 'google', ?, ?, 'active', ?, 'user', ?, ?, ?, ?, ?, ?)`).bind(id, googleEmail, googleName, providerId, googleAvatar, initialCredits, linkReferrer, sanitizeAcquisitionField(utmSource), sanitizeAcquisitionField(utmMedium), sanitizeAcquisitionField(utmCampaign), sanitizeAcquisitionField(referrerDomain), sanitizeAcquisitionField(landingPath)).run()
         await db.prepare(
           `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
            VALUES (?, 'grant', ?, ?, 'signup_bonus', ?)`
@@ -13074,7 +13123,7 @@ app.get('/api/admin/users', adminAuth, async (c) => {
 
     const total: any = await db.prepare(`SELECT COUNT(*) as cnt FROM users ${where}`).bind(...params).first()
     const users = await db.prepare(
-      `SELECT id, name, email, provider, provider_id, avatar_url, phone_number, status, credits, role, referrer, last_login_at, created_at FROM users ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`
+      `SELECT id, name, email, provider, provider_id, avatar_url, phone_number, status, credits, role, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path, visit_count, last_visit_at, last_login_at, created_at FROM users ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`
     ).bind(...params, limit, offset).all()
 
     return c.json({ success: true, users: users.results, total: total?.cnt || 0, page, limit })
@@ -13087,7 +13136,7 @@ app.get('/api/admin/users', adminAuth, async (c) => {
 app.get('/api/admin/users/:id', adminAuth, async (c) => {
   try {
     const db = c.env.LOOKBOOK_DB
-    const user = await db.prepare(`SELECT id, name, email, provider, provider_id, avatar_url, phone_number, status, credits, role, referrer, last_login_at, created_at FROM users WHERE id = ?`).bind(c.req.param('id')).first()
+    const user = await db.prepare(`SELECT id, name, email, provider, provider_id, avatar_url, phone_number, status, credits, role, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path, visit_count, last_visit_at, last_login_at, created_at FROM users WHERE id = ?`).bind(c.req.param('id')).first()
     if (!user) return c.json({ success: false, message: '존재하지 않는 사용자입니다.' }, 404)
     return c.json({ success: true, user })
   } catch (err: any) {
@@ -13331,6 +13380,7 @@ app.get('/api/bfm/members', bfmAdminAuth, async (c) => {
     // 실제 지급 처리는 이 화면에서 하지 않음).
     const members = await db.prepare(
       `SELECT u.id, u.name, u.email, u.credits, u.status, u.created_at,
+              u.utm_source, u.utm_medium, u.utm_campaign, u.referrer_domain, u.landing_path, u.visit_count, u.last_visit_at,
               COALESCE((SELECT SUM(amount) FROM payment_logs WHERE user_id = u.id AND status = 'paid'), 0) AS total_paid
        FROM users u WHERE u.referrer = 'BFM회원' ORDER BY u.created_at DESC LIMIT ? OFFSET ?`
     ).bind(limit, offset).all()
@@ -23045,6 +23095,8 @@ app.get('/admin02', (c) => {
               <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">회원</th>
               <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">가입경로</th>
               <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">추천인</th>
+              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">유입경로</th>
+              <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">유입횟수</th>
               <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">크레딧</th>
               <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">상태</th>
               <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">가입일</th>
@@ -23052,7 +23104,7 @@ app.get('/admin02', (c) => {
             </tr>
           </thead>
           <tbody id="userTableBody">
-            <tr><td colspan="7" style="text-align:center;padding:40px;color:#8b8ba0;font-size:13px;">로딩 중...</td></tr>
+            <tr><td colspan="9" style="text-align:center;padding:40px;color:#8b8ba0;font-size:13px;">로딩 중...</td></tr>
           </tbody>
         </table>
         </div>
@@ -24315,7 +24367,7 @@ async function loadUsers() {
     renderUserPagination(data.total || allUsers.length, data.page || 1, data.limit || USERS_PER_PAGE)
   } catch(e) {
     document.getElementById('userTableBody').innerHTML =
-      '<tr><td colspan="7" style="text-align:center;padding:40px;color:#ef4444;font-size:13px;">⚠️ 로딩 실패</td></tr>'
+      '<tr><td colspan="9" style="text-align:center;padding:40px;color:#ef4444;font-size:13px;">⚠️ 로딩 실패</td></tr>'
   }
 }
 
@@ -24332,7 +24384,7 @@ const BFM_ELIGIBLE_EMAILS = ['hhhhongggg@naver.com', 'kim4honey@gmail.com']
 function renderUserTable(users) {
   const tbody = document.getElementById('userTableBody')
   if (!users.length) {
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:40px;color:#8b8ba0;font-size:13px;">조건에 맞는 회원이 없습니다</td></tr>'
+    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:40px;color:#8b8ba0;font-size:13px;">조건에 맞는 회원이 없습니다</td></tr>'
     return
   }
   const providerBadge = {
@@ -24375,6 +24427,16 @@ function renderUserTable(users) {
     // 마찬가지로 BFM 관리자 후보에게만 노출
     var pwBtn = isBfmEligible ? '<button data-uid="' + uid + '" data-name="' + escHtml(u.name||u.email||'') + '" data-action="set_password" class="btn-sm" style="font-size:14.85px;padding:4px 10px;">비밀번호 설정</button>' : ''
     var credits = (u.credits != null) ? u.credits : 0
+    // 유입경로 — utm_source(+medium)가 있으면 그걸, 없으면 가입 시점 리퍼러 도메인, 그마저
+    // 없으면 '-'. 최초 방문 경로(landing_path)와 캠페인은 title 툴팁으로만 보여준다.
+    var acqLabel = u.utm_source
+      ? escHtml(u.utm_source) + (u.utm_medium ? ' / ' + escHtml(u.utm_medium) : '')
+      : (u.referrer_domain ? escHtml(u.referrer_domain) : '-')
+    var acqTitle = [
+      u.utm_campaign ? 'campaign: ' + u.utm_campaign : '',
+      u.landing_path ? '최초 방문: ' + u.landing_path : '',
+    ].filter(Boolean).join(' · ')
+    var visitCount = u.visit_count != null ? u.visit_count : 1
     return '<tr style="border-bottom:1px solid #1e1e3a;">'
       + '<td style="padding:12px 16px;">'
       +   '<div style="display:flex;align-items:center;gap:10px;">'
@@ -24387,6 +24449,8 @@ function renderUserTable(users) {
       + '</td>'
       + '<td style="padding:12px 16px;">' + (providerBadge[u.provider] || u.provider) + '</td>'
       + '<td style="padding:12px 16px;text-align:center;font-size:12px;color:' + (u.referrer ? '#5B9DF7;font-weight:600;' : '#8b8ba0;') + '">' + (u.referrer ? escHtml(u.referrer) : '-') + '</td>'
+      + '<td style="padding:12px 16px;font-size:12px;color:#c0c0d8;" title="' + escHtml(acqTitle) + '">' + acqLabel + '</td>'
+      + '<td style="padding:12px 16px;text-align:center;font-size:13px;font-weight:600;color:#c0c0d8;">' + visitCount + '회</td>'
       + '<td style="padding:12px 16px;text-align:center;">'
       +   '<span style="font-size:14px;font-weight:700;color:#5B9DF7;">' + credits + '</span>'
       +   '<span style="font-size:10px;color:#8b8ba0;"> 크레딧</span>'
@@ -26416,7 +26480,7 @@ app.get('/bfm-admin', (c) => {
       <div class="card rounded-2xl overflow-hidden">
         <table>
           <thead>
-            <tr><th>이름</th><th>이메일</th><th>보유크레딧</th><th>상태</th><th>가입일</th><th>총 결제금액</th><th>BFM수익(20%)</th><th></th></tr>
+            <tr><th>이름</th><th>이메일</th><th>유입경로</th><th>유입횟수</th><th>보유크레딧</th><th>상태</th><th>가입일</th><th>총 결제금액</th><th>BFM수익(20%)</th><th></th></tr>
           </thead>
           <tbody id="memberTbody"></tbody>
         </table>
@@ -26509,12 +26573,18 @@ app.get('/bfm-admin', (c) => {
       const statusLabel = { active: '활성', suspended: '정지', deleted: '삭제됨' };
       const tbody = document.getElementById('memberTbody');
       if (!members.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-gray-400 py-8">BFM 추천 회원이 없습니다.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" class="text-center text-gray-400 py-8">BFM 추천 회원이 없습니다.</td></tr>';
       } else {
         tbody.innerHTML = members.map(function (m) {
+          var acqLabel = m.utm_source
+            ? m.utm_source + (m.utm_medium ? ' / ' + m.utm_medium : '')
+            : (m.referrer_domain || '-');
+          var visitCount = m.visit_count != null ? m.visit_count : 1;
           return '<tr>'
             + '<td>' + (m.name || '(이름 없음)') + '</td>'
             + '<td class="text-gray-500">' + m.email + '</td>'
+            + '<td class="text-gray-500 text-xs">' + acqLabel + '</td>'
+            + '<td class="text-center">' + visitCount + '회</td>'
             + '<td class="font-semibold text-blue-600">' + (m.credits ?? 0) + '</td>'
             + '<td>' + (statusLabel[m.status] || m.status) + '</td>'
             + '<td class="text-gray-500">' + (m.created_at ? m.created_at.slice(0, 10) : '-') + '</td>'
