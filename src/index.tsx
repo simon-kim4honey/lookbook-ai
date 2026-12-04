@@ -3918,16 +3918,6 @@ function videoCoursePriceFor(course: { price_regular: number; price_bfm: number 
   return referrer === 'BFM회원' ? course.price_bfm : course.price_regular
 }
 
-// 2026-12-04 사용자 지시 — "사업계획서 생성"(프로그램 1건 잠금해제)과 "작성팁
-// 동영상강의"를 같은 결제창에서 동시에 구매하면 두 가격 합계에서 50% 할인.
-// 순서 상관없이 각자 따로 사는 경우는 할인 대상이 아니고, 오직 한 번의 결제창에서
-// 세트로 살 때만 적용된다(POST .../unlock/bundle-prepare 전용).
-const BUNDLE_DISCOUNT_RATE = 0.5
-
-function bundleDiscountedTotal(govAmount: number, videoAmount: number): number {
-  return Math.round((govAmount + videoAmount) * (1 - BUNDLE_DISCOUNT_RATE))
-}
-
 // POST /api/auth/signup — 이메일 회원가입
 // ────────────────────────────────────────────────────
 app.post('/api/auth/signup', async (c) => {
@@ -5657,28 +5647,6 @@ app.get('/api/gov-support/projects/:id/result', async (c) => {
     const processFlowMasked = !!preview && outSections.some((s: any) =>
       (s.blocks || []).some((b: any) => b.visualId === 'process-flow' && b.__maskedVisual))
 
-    // 2026-12-04 사용자 지시 — 아직 결제 전이고, 작성팁 동영상강의도 구매 가능하며
-    // 아직 안 샀다면, 같은 결제창에서 세트로 사면 50% 할인된다는 제안을 같이 내려준다.
-    let bundleOffer: any = null
-    if (!unlocked) {
-      const course = await db.prepare(`SELECT title, price_regular, price_bfm, status FROM video_course WHERE id = 'main'`).first() as any
-      if (course && course.status === 'published' && await vcHasUploadedFiles(db)) {
-        const alreadyOwnsCourse = await db.prepare(
-          `SELECT 1 FROM payment_logs WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'paid' LIMIT 1`
-        ).bind(sess.user_id).first()
-        if (!alreadyOwnsCourse) {
-          const { amount: govAmount } = gsUnlockPriceFor(sess.referrer)
-          const videoAmount = videoCoursePriceFor(course, sess.referrer)
-          bundleOffer = {
-            videoCourseTitle: course.title,
-            videoAmount,
-            govAmount,
-            discountedTotal: bundleDiscountedTotal(govAmount, videoAmount),
-          }
-        }
-      }
-    }
-
     return c.json({
       success: true,
       programName: project.program_name,
@@ -5686,7 +5654,6 @@ app.get('/api/gov-support/projects/:id/result', async (c) => {
       unlocked,
       locked: preview ? preview.locked : false,
       unlockPrice: unlocked ? null : gsUnlockPriceFor(sess.referrer),
-      bundleOffer,
       content: {
         ...parsed,
         sections: outSections,
@@ -5970,137 +5937,6 @@ app.post('/api/gov-support/projects/:id/unlock/prepare', async (c) => {
     ).bind(sess.user_id, orderId, cardAmount, creditsToApply, pg, projectId).run()
 
     return c.json({ ...base, amount: cardAmount, creditsApplied: creditsToApply, orderId })
-  } catch (err: any) {
-    return c.json({ success: false, message: err.message }, 500)
-  }
-})
-
-// POST /api/gov-support/projects/:id/unlock/bundle-prepare — 2026-12-04 사용자 지시.
-// "사업계획서 생성"(이 프로젝트 잠금해제) + "작성팁 동영상강의"를 같은 결제창에서
-// 동시에 구매하면 두 가격 합계에서 50% 할인(BUNDLE_DISCOUNT_RATE). 구조는 위
-// /unlock/prepare와 거의 같되, payment_logs를 두 행(gov_support_unlock 쪽이 실제
-// 카드금액/PG 승인을 담당, video_course_unlock 쪽은 금액 0으로 bundle_order_id를
-// 통해 연결만 해둔다 — settlePaymentLogPaid/revertPaymentLogCanceled가 한쪽이
-// 확정/취소될 때 반대쪽도 같이 처리한다)로 나눠 기록한다.
-app.post('/api/gov-support/projects/:id/unlock/bundle-prepare', async (c) => {
-  const db: D1Database = c.env.LOOKBOOK_DB
-  try {
-    const sessionToken = c.req.header('X-Session-Token') || ''
-    if (!sessionToken) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
-    const sess = await db.prepare(
-      `SELECT s.user_id, u.name, u.email, u.referrer, u.credits FROM user_sessions s JOIN users u ON u.id = s.user_id
-       WHERE s.token = ? AND s.expires_at > datetime('now')`
-    ).bind(sessionToken).first() as any
-    if (!sess) return c.json({ success: false, message: '세션이 만료되었습니다.' }, 401)
-
-    const projectId = c.req.param('id')
-    const project = await db.prepare(
-      `SELECT id, program_name, status, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
-    ).bind(projectId, sess.user_id).first() as any
-    if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
-    if (project.status !== 'generated') return c.json({ success: false, message: '아직 생성된 초안이 없습니다.' }, 400)
-    if (project.unlocked_at) return c.json({ success: false, message: '이미 결제된 사업계획서입니다.' }, 400)
-
-    const course = await db.prepare(`SELECT title, price_regular, price_bfm, status FROM video_course WHERE id = 'main'`).first() as any
-    if (!course || course.status !== 'published' || !(await vcHasUploadedFiles(db))) {
-      return c.json({ success: false, message: '아직 세트 구매를 이용할 수 없습니다.' }, 400)
-    }
-    const alreadyOwnsCourse = await db.prepare(
-      `SELECT 1 FROM payment_logs WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'paid' LIMIT 1`
-    ).bind(sess.user_id).first()
-    if (alreadyOwnsCourse) return c.json({ success: false, message: '이미 구매한 강의입니다. 사업계획서만 개별 결제해주세요.' }, 400)
-
-    const { amount: govAmount } = gsUnlockPriceFor(sess.referrer)
-    const videoAmount = videoCoursePriceFor(course, sess.referrer)
-    const discountedTotal = bundleDiscountedTotal(govAmount, videoAmount)
-    const pg = activeKrPg(c.env)
-
-    const body = await c.req.json().catch(() => ({})) as any
-    const availableCredits = Math.max(0, Math.floor(Number(sess.credits) || 0))
-    const creditsToApply = Math.max(0, Math.min(Math.floor(Number(body.creditsToApply) || 0), availableCredits, discountedTotal))
-    const cardAmount = discountedTotal - creditsToApply
-
-    // 기존 결제들과 동일한 중복 orderId 방지 — 5분 내 같은 프로젝트에 대한 세트구매
-    // pending 레코드가 있으면 재사용(결제창 중복 호출 시 크레딧 이중 차감 방지).
-    const existingBundle = await db.prepare(
-      `SELECT order_id, amount, credits_applied FROM payment_logs
-       WHERE user_id = ? AND ref_id = ? AND product = 'gov_support_unlock' AND status = 'pending'
-         AND bundle_order_id IS NOT NULL AND created_at > datetime('now', '-5 minutes')
-       ORDER BY created_at DESC LIMIT 1`
-    ).bind(sess.user_id, projectId).first() as any
-    if (existingBundle?.order_id) {
-      return c.json({
-        success: true,
-        orderName: `세트 구매(50% 할인) — ${project.program_name} + ${course.title}`,
-        customerName: sess.name,
-        customerEmail: sess.email,
-        userId: sess.user_id,
-        pg,
-        clientKey: pg === 'toss' ? (c.env.TOSS_CLIENT_KEY || '') : '',
-        clientId: pg === 'nicepay' ? (c.env.NICEPAY_CLIENT_ID || '') : '',
-        amount: existingBundle.amount,
-        creditsApplied: existingBundle.credits_applied,
-        orderId: existingBundle.order_id,
-      })
-    }
-
-    const shortUid = sess.user_id.slice(0, 6)
-    const govOrderId = `lookbook-bundle-${shortUid}-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
-    const videoOrderId = `${govOrderId}-v`
-
-    // 보유 크레딧만으로 전액 충당되는 경우 — PG 없이 그 자리에서 두 행 모두 바로 확정한다.
-    if (cardAmount <= 0) {
-      const newBalance = availableCredits - creditsToApply
-      await db.prepare(`UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`).bind(newBalance, sess.user_id).run()
-      await db.prepare(
-        `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id) VALUES (?, 'spend', ?, ?, 'gov_video_bundle_unlock', ?)`
-      ).bind(sess.user_id, -creditsToApply, newBalance, govOrderId).run()
-      await db.prepare(
-        `INSERT INTO payment_logs (user_id, order_id, amount, credits, credits_applied, status, pg_provider, currency, product, ref_id, bundle_order_id, paid_at)
-         VALUES (?, ?, 0, 0, ?, 'paid', 'credits', 'KRW', 'gov_support_unlock', ?, ?, datetime('now'))`
-      ).bind(sess.user_id, govOrderId, creditsToApply, projectId, videoOrderId).run()
-      await db.prepare(
-        `INSERT INTO payment_logs (user_id, order_id, amount, credits, credits_applied, status, pg_provider, currency, product, ref_id, bundle_order_id, paid_at)
-         VALUES (?, ?, 0, 0, 0, 'paid', 'credits', 'KRW', 'video_course_unlock', 'main', ?, datetime('now'))`
-      ).bind(sess.user_id, videoOrderId, govOrderId).run()
-      await db.prepare(
-        `UPDATE gov_support_projects SET unlocked_at = datetime('now') WHERE id = ? AND user_id = ?`
-      ).bind(projectId, sess.user_id).run()
-      return c.json({ success: true, fullyCoveredByCredits: true, creditsApplied: creditsToApply, newBalance })
-    }
-
-    const base = {
-      success: true,
-      orderName: `세트 구매(50% 할인) — ${project.program_name} + ${course.title}`,
-      customerName: sess.name,
-      customerEmail: sess.email,
-      userId: sess.user_id,
-      pg,
-      clientKey: pg === 'toss' ? (c.env.TOSS_CLIENT_KEY || '') : '',
-      clientId: pg === 'nicepay' ? (c.env.NICEPAY_CLIENT_ID || '') : '',
-    }
-
-    let newBalance = availableCredits
-    if (creditsToApply > 0) {
-      newBalance = availableCredits - creditsToApply
-      await db.prepare(`UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`).bind(newBalance, sess.user_id).run()
-      await db.prepare(
-        `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id) VALUES (?, 'spend', ?, ?, 'gov_video_bundle_unlock_pending', ?)`
-      ).bind(sess.user_id, -creditsToApply, newBalance, govOrderId).run()
-    }
-
-    // gov_support_unlock 쪽이 실제 카드결제 금액을 들고 PG 승인을 거친다.
-    await db.prepare(
-      `INSERT INTO payment_logs (user_id, order_id, amount, credits, credits_applied, status, pg_provider, currency, product, ref_id, bundle_order_id)
-       VALUES (?, ?, ?, 0, ?, 'pending', ?, 'KRW', 'gov_support_unlock', ?, ?)`
-    ).bind(sess.user_id, govOrderId, cardAmount, creditsToApply, pg, projectId, videoOrderId).run()
-    // video_course_unlock 쪽은 금액 0 — gov 쪽이 승인될 때 settleBundleSibling이 같이 확정한다.
-    await db.prepare(
-      `INSERT INTO payment_logs (user_id, order_id, amount, credits, credits_applied, status, pg_provider, currency, product, ref_id, bundle_order_id)
-       VALUES (?, ?, 0, 0, 0, 'pending', ?, 'KRW', 'video_course_unlock', 'main', ?)`
-    ).bind(sess.user_id, videoOrderId, pg, govOrderId).run()
-
-    return c.json({ ...base, amount: cardAmount, creditsApplied: creditsToApply, orderId: govOrderId })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
@@ -11638,10 +11474,6 @@ app.get('/gov-support/result/:id', (c) => {
     .rs-paywall-desc { font-size: 12.5px; color: #4E5968; }
     .rs-paywall-credit-toggle { font-size: 12.5px; color: #4E5968; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
     .rs-paywall-credit-toggle input { cursor: pointer; }
-    /* 2026-12-04 — 세트 구매(50% 할인) 토글. 줄바꿈 가능하도록 nowrap을 주지 않는다. */
-    .rs-paywall-bundle-toggle { font-size: 12.5px; color: #1B64DA; font-weight: 600; display: flex; align-items: center; gap: 6px; cursor: pointer; background: #EAF2FF; border-radius: 10px; padding: 7px 12px; max-width: 320px; }
-    .rs-paywall-bundle-toggle input { cursor: pointer; flex-shrink: 0; }
-    .rs-paywall-bundle-orig { color: #4E5968; font-weight: 600; white-space: nowrap; }
     .rs-paywall-btn { font-size: 14px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 11px 22px; cursor: pointer; white-space: nowrap; }
     .rs-paywall-btn:disabled { opacity: .6; cursor: default; }
     @media (max-width: 500px) { .rs-paywall { flex-direction: column; gap: 10px; } }
@@ -11919,19 +11751,9 @@ app.get('/gov-support/result/:id', (c) => {
     function rsPaywallHtml(data) {
       var price = data.unlockPrice || { amount: 0, isPromo: false };
       window.RS_UNLOCK_PRICE = price;
-      window.RS_BUNDLE_OFFER = data.bundleOffer || null;
       var credits = window.RS_USER_CREDITS || 0;
       var creditsToggle = credits > 0
         ? '<label class="rs-paywall-credit-toggle"><input type="checkbox" id="rsUseCredits" onchange="rsRecalcUnlockPrice()"/>보유 크레딧 ' + credits.toLocaleString() + '개 사용</label>'
-        : '';
-      // 2026-12-04 사용자 지시 — 사업계획서 생성 + 작성팁 동영상강의를 같은
-      // 결제창에서 동시에 사면 두 가격 합계에서 50% 할인. 둘 다 구매 가능하고
-      // 아직 동영상강의를 안 샀을 때만(bundleOffer) 제안한다.
-      var bundleToggle = window.RS_BUNDLE_OFFER
-        ? '<label class="rs-paywall-bundle-toggle"><input type="checkbox" id="rsUseBundle" onchange="rsRecalcUnlockPrice()"/>' +
-          '"' + window.RS_BUNDLE_OFFER.videoCourseTitle + '"도 함께 구매하고 <b>50% 할인</b> 받기 ' +
-          '<span class="rs-paywall-bundle-orig">(' + Number(window.RS_BUNDLE_OFFER.govAmount + window.RS_BUNDLE_OFFER.videoAmount).toLocaleString() + '원 → ' +
-          Number(window.RS_BUNDLE_OFFER.discountedTotal).toLocaleString() + '원)</span></label>'
         : '';
       return '<div class="rs-paywall">' +
         '<div class="rs-paywall-main">' +
@@ -11941,20 +11763,17 @@ app.get('/gov-support/result/:id', (c) => {
             '<span class="rs-paywall-price" id="rsPaywallPrice">' + Number(price.amount || 0).toLocaleString() + '원</span>' +
             '<span class="rs-paywall-desc">결제하면 전체 보기 + 워드(.docx) 다운로드</span>' +
           '</div>' +
-          bundleToggle +
           creditsToggle +
         '</div>' +
         '<button type="button" class="rs-paywall-btn" id="rsUnlockBtn" onclick="rsStartUnlockPayment()">결제하고 전체 보기</button>' +
         '</div>';
     }
 
-    // 보유 크레딧 사용/세트 구매 체크박스를 토글할 때마다, 실제 서버 호출 없이
-    // 화면에 보여줄 예상 결제금액만 미리 계산해서 보여준다(서버는 /unlock/prepare,
-    // /unlock/bundle-prepare에서 다시 한 번 직접 clamp하므로 여기 계산은 안내용).
+    // 보유 크레딧 사용 체크박스를 토글할 때마다, 실제 서버 호출 없이 화면에 보여줄
+    // 예상 결제금액만 미리 계산해서 보여준다(서버는 /unlock/prepare에서 다시 한 번
+    // 직접 clamp하므로 여기 계산은 어디까지나 안내용).
     function rsRecalcUnlockPrice() {
-      var useBundle = document.getElementById('rsUseBundle');
-      var isBundle = !!(useBundle && useBundle.checked);
-      var price = isBundle ? (window.RS_BUNDLE_OFFER || {}).discountedTotal || 0 : (window.RS_UNLOCK_PRICE || {}).amount || 0;
+      var price = (window.RS_UNLOCK_PRICE || {}).amount || 0;
       var useCredits = document.getElementById('rsUseCredits');
       var applied = (useCredits && useCredits.checked) ? Math.min(window.RS_USER_CREDITS || 0, price) : 0;
       var remaining = Math.max(0, price - applied);
@@ -11963,7 +11782,7 @@ app.get('/gov-support/result/:id', (c) => {
         priceEl.textContent = remaining.toLocaleString() + '원' + (applied > 0 ? ' (크레딧 ' + applied.toLocaleString() + ' 적용)' : '');
       }
       var btn = document.getElementById('rsUnlockBtn');
-      if (btn) btn.textContent = remaining <= 0 ? '크레딧으로 전체 보기' : (isBundle ? '결제하고 세트로 받기' : '결제하고 전체 보기');
+      if (btn) btn.textContent = remaining <= 0 ? '크레딧으로 전체 보기' : '결제하고 전체 보기';
     }
 
     // 2026-11-30: 기존 크레딧 결제 SDK 호출 함수(app.js의 startTossPayment/startNicepayPayment)를
@@ -11973,20 +11792,15 @@ app.get('/gov-support/result/:id', (c) => {
     // 2026-12-01: 보유 크레딧 사용 체크박스가 켜져 있으면 creditsToApply를 함께
     // 보내 카드 결제 금액에서 크레딧만큼 빼게 한다(전액 충당되면 서버가 PG 없이
     // 바로 처리하고 fullyCoveredByCredits:true를 돌려준다).
-    // 2026-12-04: 세트 구매 체크박스가 켜져 있으면 /unlock/prepare 대신
-    // /unlock/bundle-prepare를 호출한다 — 응답 모양이 같아 이후 처리는 동일하다.
     async function rsStartUnlockPayment() {
       var token = localStorage.getItem('lookbook_token') || '';
       if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); return; }
       var btn = document.getElementById('rsUnlockBtn');
       var useCreditsEl = document.getElementById('rsUseCredits');
       var creditsToApply = (useCreditsEl && useCreditsEl.checked) ? (window.RS_USER_CREDITS || 0) : 0;
-      var useBundleEl = document.getElementById('rsUseBundle');
-      var isBundle = !!(useBundleEl && useBundleEl.checked);
-      var endpoint = '/api/gov-support/projects/' + RS_PROJECT_ID + (isBundle ? '/unlock/bundle-prepare' : '/unlock/prepare');
       try {
         if (btn) { btn.disabled = true; btn.textContent = '처리 중...'; }
-        var res = await fetch(endpoint, {
+        var res = await fetch('/api/gov-support/projects/' + RS_PROJECT_ID + '/unlock/prepare', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
           body: JSON.stringify({ creditsToApply: creditsToApply }),
@@ -12001,7 +11815,7 @@ app.get('/gov-support/result/:id', (c) => {
         if (data.pg === 'nicepay') { await startNicepayPayment(data, btn); }
         else { await startTossPayment(data, btn); }
       } catch (e) {
-        if (btn) { btn.disabled = false; btn.textContent = isBundle ? '결제하고 세트로 받기' : '결제하고 전체 보기'; }
+        if (btn) { btn.disabled = false; btn.textContent = '결제하고 전체 보기'; }
         if (e && e.code !== 'USER_CANCEL') {
           showToast('결제 준비 중 오류가 발생했어요: ' + ((e && e.message) || ''), 'error');
         }
@@ -13718,35 +13532,6 @@ app.post('/payment/stripe/webhook', async (c) => {
 // 'gov_support_unlock')도 담게 되면서, 토스/나이스페이 승인(success/return)·취소
 // (webhook)·관리자 수동취소까지 총 5곳에서 "결제 성공/취소 시 뭘 지급·회수할지"가
 // log.product에 따라 갈린다 — 그 분기를 한곳에 모아 중복을 막는다.
-// 2026-12-04 — 세트 구매(사업계획서 생성 + 작성팁 동영상강의 동시 결제, 50% 할인)는
-// payment_logs 두 행(gov_support_unlock + video_course_unlock)이 bundle_order_id로
-// 서로를 가리킨다. 한쪽이 확정/취소될 때 반대쪽도 같이 확정/취소되도록 맞춰준다.
-// 실제 PG 승인은 항상 gov_support_unlock 쪽(금액을 들고 있는 쪽)에서만 일어나고
-// video_course_unlock 쪽은 금액 0으로 PG를 거치지 않으므로, 여기서만 상태가 바뀐다 —
-// 그래서 무한 재귀 걱정 없이 반대쪽 상태만 맞춰주면 된다.
-async function settleBundleSibling(db: D1Database, siblingOrderId: string, toStatus: 'paid' | 'canceled', reason: string): Promise<void> {
-  const sibling = await db.prepare(
-    `SELECT id, user_id, credits_applied, status, product, ref_id FROM payment_logs WHERE order_id = ?`
-  ).bind(siblingOrderId).first() as any
-  if (!sibling || sibling.status === toStatus) return
-
-  if (toStatus === 'paid') {
-    await db.prepare(`UPDATE payment_logs SET status='paid', paid_at=datetime('now') WHERE order_id=?`).bind(siblingOrderId).run()
-    if (sibling.product === 'gov_support_unlock' && sibling.ref_id) {
-      await db.prepare(
-        `UPDATE gov_support_projects SET unlocked_at = datetime('now') WHERE id = ? AND user_id = ?`
-      ).bind(sibling.ref_id, sibling.user_id).run()
-    }
-    return
-  }
-
-  await db.prepare(`UPDATE payment_logs SET status='canceled' WHERE order_id=?`).bind(siblingOrderId).run()
-  if (sibling.product === 'gov_support_unlock' && sibling.ref_id) {
-    await db.prepare(`UPDATE gov_support_projects SET unlocked_at = NULL WHERE id = ? AND user_id = ?`).bind(sibling.ref_id, sibling.user_id).run()
-  }
-  await refundGovUnlockCreditsApplied(db, sibling, siblingOrderId, reason)
-}
-
 async function settlePaymentLogPaid(db: D1Database, log: any, orderId: string): Promise<void> {
   if (log.product === 'gov_support_unlock') {
     if (log.ref_id) {
@@ -13754,15 +13539,11 @@ async function settlePaymentLogPaid(db: D1Database, log: any, orderId: string): 
         `UPDATE gov_support_projects SET unlocked_at = datetime('now') WHERE id = ? AND user_id = ?`
       ).bind(log.ref_id, log.user_id).run()
     }
-    if (log.bundle_order_id) await settleBundleSibling(db, log.bundle_order_id, 'paid', 'bundle_settle')
     return
   }
   // 2026-12-01: 동영상강의도 사업계획서 잠금해제와 같은 "별도 테이블 없이 payment_logs
   // 존재 자체가 소유권" 패턴이다 — 업데이트할 게 없어 그냥 끝낸다.
-  if (log.product === 'video_course_unlock') {
-    if (log.bundle_order_id) await settleBundleSibling(db, log.bundle_order_id, 'paid', 'bundle_settle')
-    return
-  }
+  if (log.product === 'video_course_unlock') return
   const userRow = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(log.user_id).first() as any
   const prevBal = userRow?.credits ?? 0
   const newBal = prevBal + Number(log.credits)
@@ -13798,14 +13579,12 @@ async function revertPaymentLogCanceled(db: D1Database, log: any, orderId: strin
       await db.prepare(`UPDATE gov_support_projects SET unlocked_at = NULL WHERE id = ? AND user_id = ?`).bind(log.ref_id, log.user_id).run()
     }
     await refundGovUnlockCreditsApplied(db, log, orderId, reason + '_credits_refund')
-    if (log.bundle_order_id) await settleBundleSibling(db, log.bundle_order_id, 'canceled', reason + '_credits_refund')
     return 0
   }
   if (log.product === 'video_course_unlock') {
     // payment_logs.status가 'paid'에서 벗어나는 것 자체가 소유권 철회라 되돌릴
     // 별도 상태가 없다 — 적용했던 크레딧만 환불한다.
     await refundGovUnlockCreditsApplied(db, log, orderId, reason + '_credits_refund')
-    if (log.bundle_order_id) await settleBundleSibling(db, log.bundle_order_id, 'canceled', reason + '_credits_refund')
     return 0
   }
   const userRow = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(log.user_id).first() as any
@@ -13835,7 +13614,7 @@ app.get('/payment/toss/success', async (c) => {
 
     // payment_logs pending 레코드 조회 + 금액 검증
     const log = await db.prepare(
-      `SELECT id, user_id, amount, credits, credits_applied, status, product, ref_id, bundle_order_id FROM payment_logs
+      `SELECT id, user_id, amount, credits, credits_applied, status, product, ref_id FROM payment_logs
        WHERE order_id = ? AND status = 'pending'`
     ).bind(orderId).first() as any
     if (!log) {
@@ -13940,7 +13719,7 @@ app.post('/payment/toss/webhook', async (c) => {
     }
 
     const log = await db.prepare(
-      `SELECT id, user_id, credits, credits_applied, status, product, ref_id, bundle_order_id FROM payment_logs WHERE order_id = ? OR payment_key = ?`
+      `SELECT id, user_id, credits, credits_applied, status, product, ref_id FROM payment_logs WHERE order_id = ? OR payment_key = ?`
     ).bind(orderId, paymentKey).first() as any
 
     if (!log) {
@@ -14017,7 +13796,7 @@ app.post('/payment/return', async (c) => {
 
     // payment_logs pending 레코드 조회 + 금액 검증
     const log = await db.prepare(
-      `SELECT id, user_id, amount, credits, credits_applied, status, product, ref_id, bundle_order_id FROM payment_logs
+      `SELECT id, user_id, amount, credits, credits_applied, status, product, ref_id FROM payment_logs
        WHERE order_id = ? AND status = 'pending'`
     ).bind(orderId).first() as any
     if (!log) {
@@ -14124,7 +13903,7 @@ app.post('/payment/webhook', async (c) => {
     }
 
     const log = await db.prepare(
-      `SELECT id, user_id, credits, credits_applied, status, product, ref_id, bundle_order_id FROM payment_logs WHERE order_id = ? OR payment_key = ?`
+      `SELECT id, user_id, credits, credits_applied, status, product, ref_id FROM payment_logs WHERE order_id = ? OR payment_key = ?`
     ).bind(orderId, tid).first() as any
 
     if (!log) {
@@ -14177,7 +13956,7 @@ app.post('/api/admin/payments/:orderId/force-cancel', adminAuth, async (c) => {
   const orderId = c.req.param('orderId')
   try {
     const log = await db.prepare(
-      `SELECT id, user_id, credits, credits_applied, status, product, ref_id, bundle_order_id FROM payment_logs WHERE order_id = ?`
+      `SELECT id, user_id, credits, credits_applied, status, product, ref_id FROM payment_logs WHERE order_id = ?`
     ).bind(orderId).first() as any
 
     if (!log) return c.json({ success: false, message: '해당 order_id의 결제 내역을 찾을 수 없습니다.' }, 404)
