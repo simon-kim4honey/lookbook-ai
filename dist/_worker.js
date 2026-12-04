@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=`mx8baess`;function My(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ny=e=>e?`
+`,jy=`mx8banhr`;function My(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ny=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -10107,14 +10107,14 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
     </div>
   </div>
   ${cC()}
-  `,a,n,e.env.GA4_MEASUREMENT_ID))};Q.get(`/`,async e=>{let t=`<link rel="canonical" href="${Iy}/" />\n  <meta property="og:url" content="${Iy}/" />`,n=[{href:`/gov-support`,slotKey:`gov-support`,emoji:`📋`,title:`정부지원사업 도우미`,desc:`사업계획서 초안을 AI가 함께 작성해드려요`,accent:`#3182F6`},{href:`/model`,slotKey:`model`,emoji:`🧍`,title:`모델컷 만들기`,desc:`옷 사진 한 장으로 AI 모델 피팅컷을 생성해요`,accent:`#1B64DA`},{href:`/ghostcut`,slotKey:`ghostcut`,emoji:`🛍️`,title:`누끼컷 만들기`,desc:`상품 사진을 깔끔한 누끼컷으로 변환해요`,accent:`#3182F6`}],r=e.env?.LOOKBOOK_KV,i={};return r&&await Promise.all(n.map(async e=>{let t=await r.getWithMetadata(`landing_slot_video_${e.slotKey}`);i[e.slotKey]=t.value==null?null:`/api/landing-slot-video/${e.slotKey}`})),e.html(lC(`옷 사진으로 AI 피팅컷부터 지원사업 서류까지`,`
+  `,a,n,e.env.GA4_MEASUREMENT_ID))};Q.get(`/`,async e=>{let t=`<link rel="canonical" href="${Iy}/" />\n  <meta property="og:url" content="${Iy}/" />`,n=[{href:`/gov-support`,slotKey:`gov-support`,emoji:`📋`,title:`정부지원사업 도우미`,desc:`사업계획서 초안을 AI가 함께 작성해드려요`},{href:`/model`,slotKey:`model`,emoji:`🧍`,title:`모델컷 만들기`,desc:`옷 사진 한 장으로 AI 모델 피팅컷을 생성해요`},{href:`/ghostcut`,slotKey:`ghostcut`,emoji:`🛍️`,title:`누끼컷 만들기`,desc:`상품 사진을 깔끔한 누끼컷으로 변환해요`}],r=e.env?.LOOKBOOK_KV,i={};return r&&await Promise.all(n.map(async e=>{let t=await r.getWithMetadata(`landing_slot_video_${e.slotKey}`);i[e.slotKey]=t.value==null?null:`/api/landing-slot-video/${e.slotKey}`})),e.html(lC(`옷 사진으로 AI 피팅컷부터 지원사업 서류까지`,`
   <div class="toast-container" id="toastContainer"></div>
   <style>
     .hub-wrap {
       min-height: 100vh; display: flex; flex-direction: column;
-      background: linear-gradient(120deg, #F2F4F6, #E8EAED, #F7F8FA, #ECEEF1, #F2F4F6);
+      background: linear-gradient(135deg, #0B0D12, #15171E, #10121B, #1A1C24, #0B0D12);
       background-size: 400% 400%;
-      animation: hubGradientMove 16s ease infinite;
+      animation: hubGradientMove 18s ease infinite;
     }
     @keyframes hubGradientMove {
       0% { background-position: 0% 50%; }
@@ -10123,32 +10123,31 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
     }
     .hub-header { padding: 20px 16px; display: flex; align-items: center; justify-content: space-between; max-width: 960px; margin: 0 auto; width: 100%; box-sizing: border-box; }
     .hub-logo { font-size: 20px; font-weight: 800; text-decoration: none; letter-spacing: -0.3px; }
-    .hub-logo .ez { color: #191F28; } .hub-logo .look { color: #3182F6; }
-    .hub-login-link { font-size: 14px; font-weight: 600; color: #4E5968; text-decoration: none; padding: 8px 14px; border-radius: 999px; border: 1px solid #E5E8EB; background: #fff; }
+    .hub-logo .ez { color: #F7F8FA; } .hub-logo .look { color: #3182F6; }
+    .hub-login-link { font-size: 14px; font-weight: 700; color: #fff; text-decoration: none; padding: 8px 16px; border-radius: 999px; background: #3182F6; }
     .hub-main { flex: 1; max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; width: 100%; box-sizing: border-box; }
     .hub-hero { text-align: center; margin-bottom: 36px; }
     .hub-headline {
       font-size: 28px; font-weight: 800; line-height: 1.45; margin: 0 0 10px;
-      background: linear-gradient(90deg, #191F28 0%, #3182F6 25%, #191F28 50%, #3182F6 75%, #191F28 100%);
+      background: linear-gradient(90deg, #F7F8FA 0%, #5B9DF7 25%, #F7F8FA 50%, #5B9DF7 75%, #F7F8FA 100%);
       background-size: 200% auto;
       -webkit-background-clip: text; background-clip: text;
       -webkit-text-fill-color: transparent; color: transparent;
       animation: hubHeadlineShine 6s linear infinite;
     }
     @keyframes hubHeadlineShine { 0% { background-position: 0% center; } 100% { background-position: -200% center; } }
-    .hub-hero p { font-size: 15px; color: #6B7684; margin: 0; }
-    .hub-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .hub-hero p { font-size: 15px; color: #9199A6; margin: 0; }
+    .hub-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
     @media (max-width: 720px) { .hub-slots { grid-template-columns: 1fr; } .hub-headline { font-size: 22px; } }
-    .hub-slot { display: block; background: #fff; border: 1px solid #E5E8EB; border-radius: 20px; padding: 22px 22px 28px; text-decoration: none; transition: transform .15s, box-shadow .15s; }
-    .hub-slot:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(15,23,42,0.08); border-color: #3182F6; }
-    .hub-slot-media { width: 100%; aspect-ratio: 4/3; border-radius: 14px; overflow: hidden; background: #F2F4F6; margin-bottom: 16px; display: flex; align-items: center; justify-content: center; }
+    .hub-slot { display: block; text-decoration: none; transition: transform .15s; }
+    .hub-slot:hover { transform: translateY(-3px); }
+    .hub-slot-media { width: 100%; aspect-ratio: 3/2; border-radius: 20px; overflow: hidden; background: linear-gradient(150deg, #1A1C24, #0F1117); margin-bottom: 14px; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 28px rgba(0,0,0,0.35); }
     .hub-slot-media video { width: 100%; height: 100%; object-fit: cover; display: block; }
     .hub-slot-emoji { font-size: 34px; }
-    .hub-slot-title { font-size: 17px; font-weight: 700; color: #191F28; margin: 0 0 6px; }
-    .hub-slot-desc { font-size: 13.5px; color: #8B95A1; line-height: 1.5; margin: 0 0 14px; }
-    .hub-slot-cta { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #3182F6; }
-    .hub-footer { text-align: center; padding: 20px 16px 32px; font-size: 12px; color: #8B95A1; }
-    .hub-footer a { color: #8B95A1; text-decoration: underline; }
+    .hub-slot-title { font-size: 17px; font-weight: 700; color: #F7F8FA; margin: 0 0 6px; }
+    .hub-slot-desc { font-size: 13.5px; color: #9199A6; line-height: 1.5; margin: 0; }
+    .hub-footer { text-align: center; padding: 20px 16px 32px; font-size: 12px; color: #6B7280; }
+    .hub-footer a { color: #9199A6; text-decoration: underline; }
   </style>
   <div class="hub-wrap">
     <header class="hub-header">
@@ -10168,7 +10167,6 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
           </div>
           <h2 class="hub-slot-title">${e.title}</h2>
           <p class="hub-slot-desc">${e.desc}</p>
-          <span class="hub-slot-cta" style="color:${e.accent};">바로가기 <i class="fas fa-arrow-right"></i></span>
         </a>`).join(``)}
       </div>
     </main>
