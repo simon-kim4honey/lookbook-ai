@@ -3917,6 +3917,19 @@ function videoCoursePriceFor(course: { price_regular: number; price_bfm: number 
   return referrer === 'BFM회원' ? course.price_bfm : course.price_regular
 }
 
+// 2026-12-04 사용자 지시 — "사업계획서 생성" + "작성팁 동영상강의"를 둘 다 사고 싶은
+// 고객을 위한 세트 상품. 구매하면 두 상품 각각 1개씩 쓸 수 있는 이용권
+// (unlock_vouchers)을 지급하고, 실제 사용은 나중에 따로 한다.
+// 2026-12-04 가격 수정 — 처음 정한 고정가(일반 150,000원)가 동영상강의 단품
+// 가격(155,000원)보다 싸서, 세트가 개별 상품보다 저렴해지는 버그가 있었다.
+// 두 상품 정가 합계에서 20% 할인(일반 273,000→218,400 / BFM 178,000→142,400)으로
+// 재조정 — 항상 "더 비싼 쪽 단품 가격"보다는 비싸게 유지된다.
+const BUNDLE_PASS_DISCOUNT_RATE = 0.2
+
+function bundlePassPriceFor(govAmount: number, videoAmount: number): number {
+  return Math.round((govAmount + videoAmount) * (1 - BUNDLE_PASS_DISCOUNT_RATE))
+}
+
 // POST /api/auth/signup — 이메일 회원가입
 // ────────────────────────────────────────────────────
 app.post('/api/auth/signup', async (c) => {
@@ -5071,6 +5084,15 @@ app.get('/gov-support', async (c) => {
     .gs-intro { margin: 4px 0 24px; }
     .gs-intro h1 { font-size: 22px; font-weight: 800; color: #191F28; margin: 0 0 8px; }
     .gs-intro p { font-size: 14px; color: #4E5968; line-height: 1.6; margin: 0; }
+    /* 2026-12-04 — 세트 상품("사업계획서 생성"+"작성 팁 동영상강의" 이용권 2개) 배너 */
+    /* 2026-12-04 — 세트 상품 안내는 화면 하단 고정바 안에 한 줄로(단일상품 가격과
+       같은 위치) — 플랜 탭은 #gsNextBar 안, 동영상 탭은 vcPaywall 안. */
+    .gs-unlock-pass-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: #EAF2FF; border-radius: 10px; padding: 9px 12px; margin-bottom: 8px; }
+    .gs-unlock-pass-row-text { font-size: 12px; color: #333D4B; line-height: 1.4; }
+    .gs-unlock-pass-row-text b { color: #1B64DA; }
+    .gs-unlock-pass-row-btn { flex-shrink: 0; font-size: 12.5px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
+    .gs-unlock-pass-row-btn:disabled { opacity: .6; cursor: default; }
+    .gs-unlock-pass-rate { font-weight: 800; }
     .gs-prog-grid { display: flex; flex-direction: column; gap: 10px; }
     .gs-prog-btn { width: 100%; text-align: left; padding: 18px 20px; background: #FFFFFF; border: none; border-radius: 14px; box-shadow: 0 2px 8px rgba(15,23,42,0.08); font-size: 16px; font-weight: 700; color: #191F28; cursor: pointer; transition: border-color .12s, transform .08s; }
     .gs-prog-btn:active { transform: scale(.98); }
@@ -5162,6 +5184,8 @@ app.get('/gov-support', async (c) => {
     .vc-paywall-credit-toggle { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #4E5968; margin-bottom: 10px; cursor: pointer; }
     .vc-buy-btn { display: block; width: 100%; padding: 15px; background: #3182F6; color: #fff; border: none; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; }
     .vc-buy-btn:disabled { background: #D1D6DB; cursor: not-allowed; }
+    .vc-voucher-btn { display: block; width: 100%; padding: 13px; background: #EAF2FF; color: #3182F6; border: none; border-radius: 14px; font-size: 15px; font-weight: 700; cursor: pointer; margin-bottom: 8px; }
+    .vc-voucher-btn:disabled { opacity: .6; cursor: default; }
     .vc-watch-link { display: block; width: 100%; text-align: center; padding: 15px; background: #3182F6; color: #fff; border-radius: 14px; font-size: 16px; font-weight: 700; text-decoration: none; }
     .vc-pending { text-align: center; padding: 80px 16px; color: #8B95A1; font-size: 14px; }
     .vc-detail-images { margin: 16px -16px 0; }
@@ -5220,6 +5244,7 @@ app.get('/gov-support', async (c) => {
     <div id="vcPaywall" class="vc-paywall" style="display:none;"></div>
 
     <div class="gs-next-bar" id="gsNextBar">
+      <div id="gsNextBarUnlockPass" style="display:none;"></div>
       <button type="button" class="gs-next-btn" id="gsNextBtn" disabled onclick="goToGsWizard()">다음</button>
     </div>
   </div>
@@ -5247,6 +5272,74 @@ app.get('/gov-support', async (c) => {
     function gsOpenExampleModal(programId) {
       document.getElementById('gsExampleViewFrame').src = '/gov-support/result/example-' + programId;
       openModal('gsExampleViewModal');
+    }
+
+    // ─── 세트 상품("사업계획서 생성" + "작성 팁 동영상강의" 이용권 2개) ───
+    // 2026-12-04 사용자 지시 — 둘 다 사고 싶은 고객을 위한 세트 상품(정가 합계
+    // 20% 할인). 단일상품 가격과 같은 위치(화면 하단 고정바)에 보여줘야 해서,
+    // 상단 배너가 아니라 사업계획서 생성 탭의 "다음" 바(#gsNextBarUnlockPass)와
+    // 동영상강의 탭의 구매 바(vcRenderPaywall) 안에 한 줄로 끼워 넣는다. 이미
+    // 세트로 얻을 게 없으면(동영상강의를 이미 구매했거나 두 이용권을 이미 보유)
+    // 서버가 showOffer:false로 숨긴다.
+    var GS_UNLOCK_PASS_STATUS = null;
+    function gsUnlockPassRowHtml() {
+      if (!GS_UNLOCK_PASS_STATUS || !GS_UNLOCK_PASS_STATUS.showOffer) return '';
+      var d = GS_UNLOCK_PASS_STATUS;
+      return '<div class="gs-unlock-pass-row">' +
+        '<div class="gs-unlock-pass-row-text">🎁 <b>사업계획서 생성</b> + <b>동영상강의</b> 세트로 구매하면 각각 이용권 1개씩</div>' +
+        '<button type="button" class="gs-unlock-pass-row-btn" onclick="gsBuyUnlockPass()">' +
+          Number(d.price).toLocaleString() + '원 <span class="gs-unlock-pass-rate">(' + d.discountRatePercent + '% 할인)</span>' +
+        '</button>' +
+        '</div>';
+    }
+    async function gsLoadUnlockPassOffer() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      if (!token) return;
+      try {
+        var res = await fetch('/api/unlock-pass/status', { headers: { 'X-Session-Token': token } });
+        var data = await res.json();
+        if (!data.success) return;
+        GS_UNLOCK_PASS_STATUS = data;
+        var planSlot = document.getElementById('gsNextBarUnlockPass');
+        if (planSlot) {
+          planSlot.innerHTML = gsUnlockPassRowHtml();
+          planSlot.style.display = data.showOffer ? 'block' : 'none';
+        }
+        if (VC_COURSE) vcRenderPaywall(); // 동영상 탭이 이미 로드돼 있으면 다시 그려서 반영
+      } catch (e) {}
+    }
+    async function gsBuyUnlockPass() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); return; }
+      var btns = document.querySelectorAll('.gs-unlock-pass-row-btn');
+      var origHtml = Number((GS_UNLOCK_PASS_STATUS || {}).price || 0).toLocaleString() + '원 <span class="gs-unlock-pass-rate">(' + ((GS_UNLOCK_PASS_STATUS || {}).discountRatePercent || 0) + '% 할인)</span>';
+      try {
+        btns.forEach(function (b) { b.disabled = true; b.textContent = '처리 중...'; });
+        var res = await fetch('/api/unlock-pass/prepare', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
+          body: JSON.stringify({}),
+        });
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '결제 준비 실패');
+        if (data.fullyCoveredByCredits) {
+          showToast('보유 크레딧으로 세트 구매가 완료됐어요! 이용권 2개를 받았어요.', 'success');
+          location.href = '/gov-support?paid=unlock-pass';
+          return;
+        }
+        if (data.pg === 'nicepay') { await startNicepayPayment(data, btns[0]); }
+        else { await startTossPayment(data, btns[0]); }
+      } catch (e) {
+        btns.forEach(function (b) { b.disabled = false; b.innerHTML = origHtml; });
+        if (e && e.code !== 'USER_CANCEL') {
+          showToast('결제 준비 중 오류가 발생했어요: ' + ((e && e.message) || ''), 'error');
+        }
+      }
+    }
+    gsLoadUnlockPassOffer();
+    if (new URLSearchParams(location.search).get('paid') === 'unlock-pass') {
+      showToast('세트 구매가 완료됐어요! 이용권 2개를 받았어요.', 'success');
+      history.replaceState(null, '', location.pathname);
     }
 
     // ─── 결과물 예시 팝업 리사이즈(변 4 + 모서리 4, 중앙 고정 대칭 확대/축소) ───
@@ -5380,12 +5473,40 @@ app.get('/gov-support', async (c) => {
       var creditsToggle = credits > 0
         ? '<label class="vc-paywall-credit-toggle"><input type="checkbox" id="vcUseCredits" onchange="vcRecalcPrice()"/>보유 크레딧 ' + credits.toLocaleString() + '개 사용</label>'
         : '';
+      // 2026-12-04 사용자 지시 — 세트 상품 구매로 받은 "동영상강의 이용권"이 있으면
+      // 결제 대신 바로 무료로 쓸 수 있게 안내한다.
+      var voucherBtn = (VC_ACCESS && VC_ACCESS.videoVoucherAvailable)
+        ? '<button type="button" class="vc-voucher-btn" id="vcRedeemVoucherBtn" onclick="vcRedeemVoucher()">🎟️ 이용권으로 무료 수강 시작</button>'
+        : '';
       el.innerHTML = '<div class="vc-paywall-inner">' +
         '<div class="vc-paywall-price-row"><span>🔒</span><span class="vc-paywall-price" id="vcPaywallPrice">' + Number(price || 0).toLocaleString() + '원</span></div>' +
         creditsToggle +
+        voucherBtn +
         '<button type="button" class="vc-buy-btn" id="vcBuyBtn" onclick="vcStartUnlockPayment()">구매하기</button>' +
+        gsUnlockPassRowHtml() +
         '</div>';
       el.style.display = 'block';
+    }
+
+    // 2026-12-04 — 세트 상품 이용권으로 결제 없이 바로 수강 시작.
+    async function vcRedeemVoucher() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      if (!token) { openModal('loginModal'); return; }
+      var btn = document.getElementById('vcRedeemVoucherBtn');
+      try {
+        if (btn) { btn.disabled = true; btn.textContent = '처리 중...'; }
+        var res = await fetch('/api/video-course/unlock/redeem-voucher', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
+        });
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '이용권 사용 실패');
+        showToast('이용권으로 수강이 시작됐어요!', 'success');
+        location.href = '/video-course/watch';
+      } catch (e) {
+        if (btn) { btn.disabled = false; btn.textContent = '🎟️ 이용권으로 무료 수강 시작'; }
+        showToast('이용권 사용 중 오류가 발생했어요: ' + ((e && e.message) || ''), 'error');
+      }
     }
 
     async function vcStartUnlockPayment() {
@@ -5646,6 +5767,16 @@ app.get('/api/gov-support/projects/:id/result', async (c) => {
     const processFlowMasked = !!preview && outSections.some((s: any) =>
       (s.blocks || []).some((b: any) => b.visualId === 'process-flow' && b.__maskedVisual))
 
+    // 2026-12-04 사용자 지시 — 세트 상품으로 받은 "사업계획서 생성 이용권"이 있으면
+    // 결제 대신 바로 무료로 쓸 수 있다는 걸 결제 전 화면에 알려준다.
+    let govVoucherAvailable = false
+    if (!unlocked) {
+      const voucher = await db.prepare(
+        `SELECT 1 FROM unlock_vouchers WHERE user_id = ? AND product = 'gov_support_unlock' AND status = 'unused' LIMIT 1`
+      ).bind(sess.user_id).first()
+      govVoucherAvailable = !!voucher
+    }
+
     return c.json({
       success: true,
       programName: project.program_name,
@@ -5653,6 +5784,7 @@ app.get('/api/gov-support/projects/:id/result', async (c) => {
       unlocked,
       locked: preview ? preview.locked : false,
       unlockPrice: unlocked ? null : gsUnlockPriceFor(sess.referrer),
+      govVoucherAvailable,
       content: {
         ...parsed,
         sections: outSections,
@@ -5936,6 +6068,178 @@ app.post('/api/gov-support/projects/:id/unlock/prepare', async (c) => {
     ).bind(sess.user_id, orderId, cardAmount, creditsToApply, pg, projectId).run()
 
     return c.json({ ...base, amount: cardAmount, creditsApplied: creditsToApply, orderId })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// POST /api/gov-support/projects/:id/unlock/redeem-voucher — 2026-12-04 사용자 지시.
+// 세트 상품(/api/unlock-pass/prepare) 구매로 받은 "사업계획서 생성 이용권"을 결제
+// 없이 바로 이 프로젝트에 써서 잠금해제한다. 이용권은 어떤 프로그램에도 쓸 수
+// 있어 redeem 시점에 비로소 이 프로젝트에 묶인다(used_ref_id).
+app.post('/api/gov-support/projects/:id/unlock/redeem-voucher', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    if (!sessionToken) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+    const sess = await db.prepare(
+      `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: false, message: '세션이 만료되었습니다.' }, 401)
+
+    const projectId = c.req.param('id')
+    const project = await db.prepare(
+      `SELECT id, status, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
+    ).bind(projectId, sess.user_id).first() as any
+    if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
+    if (project.status !== 'generated') return c.json({ success: false, message: '아직 생성된 초안이 없습니다.' }, 400)
+    if (project.unlocked_at) return c.json({ success: false, message: '이미 결제된 사업계획서입니다.' }, 400)
+
+    const voucher = await db.prepare(
+      `SELECT id FROM unlock_vouchers WHERE user_id = ? AND product = 'gov_support_unlock' AND status = 'unused' ORDER BY created_at ASC LIMIT 1`
+    ).bind(sess.user_id).first() as any
+    if (!voucher) return c.json({ success: false, message: '보유한 이용권이 없습니다.' }, 400)
+
+    await db.batch([
+      db.prepare(`UPDATE unlock_vouchers SET status='used', used_ref_id=?, used_at=datetime('now') WHERE id=?`).bind(projectId, voucher.id),
+      db.prepare(`UPDATE gov_support_projects SET unlocked_at = datetime('now') WHERE id = ? AND user_id = ?`).bind(projectId, sess.user_id),
+      db.prepare(
+        `INSERT INTO payment_logs (user_id, order_id, amount, credits, credits_applied, status, pg_provider, currency, product, ref_id, paid_at)
+         VALUES (?, ?, 0, 0, 0, 'paid', 'voucher', 'KRW', 'gov_support_unlock', ?, datetime('now'))`
+      ).bind(sess.user_id, `voucher-${voucher.id}`, projectId),
+    ])
+    return c.json({ success: true })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// POST /api/unlock-pass/prepare — 2026-12-04 사용자 지시. "사업계획서 생성" +
+// "작성팁 동영상강의"를 둘 다 사고 싶은 고객을 위한 세트 상품(두 상품 정가 합계에서
+// 20% 할인 — 고정가로 하면 개별 상품보다 싸지는 버그가 날 수 있어 퍼센트로 바꿨다).
+// 특정 프로젝트에 묶이지 않는다 — 결제가 확정되면(settlePaymentLogPaid의
+// 'unlock_pass_bundle' 분기) 두 상품 각 1개씩 이용권(unlock_vouchers)을 발급하고,
+// 사용자는 나중에 원하는 프로젝트/동영상강의에 각각 따로 사용한다
+// (POST .../unlock/redeem-voucher 2곳). 구조는 기존 gov-support/video-course
+// unlock/prepare와 동일(보유 크레딧 일부/전부 적용, 중복 호출 방지).
+app.post('/api/unlock-pass/prepare', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    if (!sessionToken) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+    const sess = await db.prepare(
+      `SELECT s.user_id, u.name, u.email, u.referrer, u.credits FROM user_sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token = ? AND s.expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: false, message: '세션이 만료되었습니다.' }, 401)
+
+    const course = await db.prepare(`SELECT price_regular, price_bfm FROM video_course WHERE id = 'main'`).first() as any
+    const govAmount = gsUnlockPriceFor(sess.referrer).amount
+    const videoAmount = videoCoursePriceFor(course || { price_regular: 0, price_bfm: 0 }, sess.referrer)
+    const amount = bundlePassPriceFor(govAmount, videoAmount)
+    const pg = activeKrPg(c.env)
+
+    const body = await c.req.json().catch(() => ({})) as any
+    const availableCredits = Math.max(0, Math.floor(Number(sess.credits) || 0))
+    const creditsToApply = Math.max(0, Math.min(Math.floor(Number(body.creditsToApply) || 0), availableCredits, amount))
+    const cardAmount = amount - creditsToApply
+
+    if (cardAmount <= 0) {
+      const shortUid = sess.user_id.slice(0, 6)
+      const orderId = `lookbook-pass-${shortUid}-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+      const newBalance = availableCredits - creditsToApply
+      await db.prepare(`UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`).bind(newBalance, sess.user_id).run()
+      await db.prepare(
+        `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id) VALUES (?, 'spend', ?, ?, 'unlock_pass_bundle', ?)`
+      ).bind(sess.user_id, -creditsToApply, newBalance, orderId).run()
+      await db.prepare(
+        `INSERT INTO payment_logs (user_id, order_id, amount, credits, credits_applied, status, pg_provider, currency, product, paid_at)
+         VALUES (?, ?, 0, 0, ?, 'paid', 'credits', 'KRW', 'unlock_pass_bundle', datetime('now'))`
+      ).bind(sess.user_id, orderId, creditsToApply).run()
+      await issueUnlockPassVouchers(db, sess.user_id, orderId)
+      return c.json({ success: true, fullyCoveredByCredits: true, creditsApplied: creditsToApply, newBalance })
+    }
+
+    const existing = await db.prepare(
+      `SELECT order_id, amount, credits_applied FROM payment_logs
+       WHERE user_id = ? AND product = 'unlock_pass_bundle' AND status = 'pending'
+         AND created_at > datetime('now', '-5 minutes')
+       ORDER BY created_at DESC LIMIT 1`
+    ).bind(sess.user_id).first() as any
+
+    const base = {
+      success: true,
+      orderName: '세트 상품(사업계획서 생성 + 작성팁 동영상강의 이용권)',
+      customerName: sess.name,
+      customerEmail: sess.email,
+      userId: sess.user_id,
+      pg,
+      clientKey: pg === 'toss' ? (c.env.TOSS_CLIENT_KEY || '') : '',
+      clientId: pg === 'nicepay' ? (c.env.NICEPAY_CLIENT_ID || '') : '',
+    }
+
+    if (existing?.order_id) {
+      return c.json({ ...base, amount: existing.amount, creditsApplied: existing.credits_applied, orderId: existing.order_id })
+    }
+
+    const shortUid = sess.user_id.slice(0, 6)
+    const orderId = `lookbook-pass-${shortUid}-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+    let newBalance = availableCredits
+    if (creditsToApply > 0) {
+      newBalance = availableCredits - creditsToApply
+      await db.prepare(`UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`).bind(newBalance, sess.user_id).run()
+      await db.prepare(
+        `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id) VALUES (?, 'spend', ?, ?, 'unlock_pass_bundle_pending', ?)`
+      ).bind(sess.user_id, -creditsToApply, newBalance, orderId).run()
+    }
+
+    await db.prepare(
+      `INSERT INTO payment_logs (user_id, order_id, amount, credits, credits_applied, status, pg_provider, currency, product)
+       VALUES (?, ?, ?, 0, ?, 'pending', ?, 'KRW', 'unlock_pass_bundle')`
+    ).bind(sess.user_id, orderId, cardAmount, creditsToApply, pg).run()
+
+    return c.json({ ...base, amount: cardAmount, creditsApplied: creditsToApply, orderId })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// GET /api/unlock-pass/status — 2026-12-04 사용자 지시. 세트 상품 보유 이용권
+// 개수와, 세트 상품 구매 배너를 보여줄지(showOffer) 판단 정보를 내려준다.
+// showOffer는 동영상강의를 이미 구매했거나 두 이용권을 이미 보유 중이면 false —
+// 더 이상 세트 구매로 얻을 게 없을 때는 제안하지 않는다(사업계획서는 프로그램별로
+// 계속 더 잠금해제할 수 있어 "이미 하나 썼다"만으로는 끄지 않는다).
+app.get('/api/unlock-pass/status', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    if (!sessionToken) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+    const sess = await db.prepare(
+      `SELECT user_id, referrer FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: false, message: '세션이 만료되었습니다.' }, 401)
+
+    const [govVoucher, videoVoucher, videoPurchased, course] = await Promise.all([
+      db.prepare(`SELECT COUNT(*) as cnt FROM unlock_vouchers WHERE user_id = ? AND product = 'gov_support_unlock' AND status = 'unused'`).bind(sess.user_id).first() as any,
+      db.prepare(`SELECT COUNT(*) as cnt FROM unlock_vouchers WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'unused'`).bind(sess.user_id).first() as any,
+      db.prepare(`SELECT 1 FROM payment_logs WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'paid' LIMIT 1`).bind(sess.user_id).first(),
+      db.prepare(`SELECT price_regular, price_bfm FROM video_course WHERE id = 'main'`).first() as any,
+    ])
+    const govVoucherCount = Number(govVoucher?.cnt || 0)
+    const videoVoucherCount = Number(videoVoucher?.cnt || 0)
+    const govAmount = gsUnlockPriceFor(sess.referrer).amount
+    const videoAmount = videoCoursePriceFor(course || { price_regular: 0, price_bfm: 0 }, sess.referrer)
+
+    return c.json({
+      success: true,
+      govVoucherCount,
+      videoVoucherCount,
+      govAmount,
+      videoAmount,
+      price: bundlePassPriceFor(govAmount, videoAmount),
+      discountRatePercent: Math.round(BUNDLE_PASS_DISCOUNT_RATE * 100),
+      showOffer: !videoPurchased && govVoucherCount === 0 && videoVoucherCount === 0,
+    })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
@@ -11192,11 +11496,22 @@ app.get('/api/video-course/access', async (c) => {
       }))
     }
 
+    // 2026-12-04 사용자 지시 — 세트 상품으로 받은 "동영상강의 이용권"이 있으면
+    // 결제 대신 바로 무료로 쓸 수 있다는 걸 구매 전 화면에 알려준다.
+    let videoVoucherAvailable = false
+    if (!purchased) {
+      const voucher = await db.prepare(
+        `SELECT 1 FROM unlock_vouchers WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'unused' LIMIT 1`
+      ).bind(sess.user_id).first()
+      videoVoucherAvailable = !!voucher
+    }
+
     return c.json({
       success: true,
       purchased,
       price: videoCoursePriceFor(course || { price_regular: 0, price_bfm: 0 }, sess.referrer),
       credits: Math.max(0, Math.floor(Number(sess.credits) || 0)),
+      videoVoucherAvailable,
       files,
     })
   } catch (err: any) {
@@ -11324,6 +11639,42 @@ app.post('/api/video-course/unlock/prepare', async (c) => {
     ).bind(sess.user_id, orderId, cardAmount, creditsToApply, pg).run()
 
     return c.json({ ...base, amount: cardAmount, creditsApplied: creditsToApply, orderId })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// POST /api/video-course/unlock/redeem-voucher — 2026-12-04 사용자 지시.
+// 세트 상품(/api/unlock-pass/prepare) 구매로 받은 "동영상강의 이용권"을 결제 없이
+// 바로 써서 수강 권한을 연다. gov-support 쪽 redeem-voucher와 같은 구조.
+app.post('/api/video-course/unlock/redeem-voucher', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    if (!sessionToken) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+    const sess = await db.prepare(
+      `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: false, message: '세션이 만료되었습니다.' }, 401)
+
+    const already = await db.prepare(
+      `SELECT 1 FROM payment_logs WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'paid' LIMIT 1`
+    ).bind(sess.user_id).first()
+    if (already) return c.json({ success: false, message: '이미 구매한 강의입니다.' }, 400)
+
+    const voucher = await db.prepare(
+      `SELECT id FROM unlock_vouchers WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'unused' ORDER BY created_at ASC LIMIT 1`
+    ).bind(sess.user_id).first() as any
+    if (!voucher) return c.json({ success: false, message: '보유한 이용권이 없습니다.' }, 400)
+
+    await db.batch([
+      db.prepare(`UPDATE unlock_vouchers SET status='used', used_at=datetime('now') WHERE id=?`).bind(voucher.id),
+      db.prepare(
+        `INSERT INTO payment_logs (user_id, order_id, amount, credits, credits_applied, status, pg_provider, currency, product, ref_id, paid_at)
+         VALUES (?, ?, 0, 0, 0, 'paid', 'voucher', 'KRW', 'video_course_unlock', 'main', datetime('now'))`
+      ).bind(sess.user_id, `voucher-${voucher.id}`),
+    ])
+    return c.json({ success: true })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
@@ -11475,6 +11826,8 @@ app.get('/gov-support/result/:id', (c) => {
     .rs-paywall-credit-toggle input { cursor: pointer; }
     .rs-paywall-btn { font-size: 14px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 11px 22px; cursor: pointer; white-space: nowrap; }
     .rs-paywall-btn:disabled { opacity: .6; cursor: default; }
+    .rs-paywall-voucher-btn { font-size: 14px; font-weight: 700; color: #3182F6; background: #EAF2FF; border: none; border-radius: 999px; padding: 11px 18px; cursor: pointer; white-space: nowrap; }
+    .rs-paywall-voucher-btn:disabled { opacity: .6; cursor: default; }
     @media (max-width: 500px) { .rs-paywall { flex-direction: column; gap: 10px; } }
     @media print {
       body { background: #fff; }
@@ -11754,6 +12107,11 @@ app.get('/gov-support/result/:id', (c) => {
       var creditsToggle = credits > 0
         ? '<label class="rs-paywall-credit-toggle"><input type="checkbox" id="rsUseCredits" onchange="rsRecalcUnlockPrice()"/>보유 크레딧 ' + credits.toLocaleString() + '개 사용</label>'
         : '';
+      // 2026-12-04 사용자 지시 — 세트 상품(사업계획서 생성+동영상강의) 구매로 받은
+      // 이용권이 있으면 결제 대신 바로 무료로 잠금해제할 수 있게 안내한다.
+      var voucherBtn = data.govVoucherAvailable
+        ? '<button type="button" class="rs-paywall-voucher-btn" id="rsRedeemVoucherBtn" onclick="rsRedeemVoucher()">🎟️ 이용권으로 무료 잠금해제</button>'
+        : '';
       return '<div class="rs-paywall">' +
         '<div class="rs-paywall-main">' +
           '<div class="rs-paywall-info">' +
@@ -11764,8 +12122,30 @@ app.get('/gov-support/result/:id', (c) => {
           '</div>' +
           creditsToggle +
         '</div>' +
+        voucherBtn +
         '<button type="button" class="rs-paywall-btn" id="rsUnlockBtn" onclick="rsStartUnlockPayment()">결제하고 전체 보기</button>' +
         '</div>';
+    }
+
+    // 2026-12-04 — 세트 상품 이용권으로 결제 없이 바로 잠금해제.
+    async function rsRedeemVoucher() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); return; }
+      var btn = document.getElementById('rsRedeemVoucherBtn');
+      try {
+        if (btn) { btn.disabled = true; btn.textContent = '처리 중...'; }
+        var res = await fetch('/api/gov-support/projects/' + RS_PROJECT_ID + '/unlock/redeem-voucher', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
+        });
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '이용권 사용 실패');
+        showToast('이용권으로 전체 보기가 열렸어요!', 'success');
+        location.href = location.pathname + '?paid=1';
+      } catch (e) {
+        if (btn) { btn.disabled = false; btn.textContent = '🎟️ 이용권으로 무료 잠금해제'; }
+        showToast('이용권 사용 중 오류가 발생했어요: ' + ((e && e.message) || ''), 'error');
+      }
     }
 
     // 보유 크레딧 사용 체크박스를 토글할 때마다, 실제 서버 호출 없이 화면에 보여줄
@@ -13531,6 +13911,20 @@ app.post('/payment/stripe/webhook', async (c) => {
 // 'gov_support_unlock')도 담게 되면서, 토스/나이스페이 승인(success/return)·취소
 // (webhook)·관리자 수동취소까지 총 5곳에서 "결제 성공/취소 시 뭘 지급·회수할지"가
 // log.product에 따라 갈린다 — 그 분기를 한곳에 모아 중복을 막는다.
+// 2026-12-04 — 세트 상품(unlock_pass_bundle) 결제가 확정되면 "사업계획서 생성"
+// 이용권 1개 + "동영상강의" 이용권 1개를 발급한다. 실제 잠금해제는 나중에 사용자가
+// 원하는 프로젝트/동영상강의에 각각 따로 사용(redeem-voucher)할 때 일어난다.
+async function issueUnlockPassVouchers(db: D1Database, userId: string, sourceOrderId: string): Promise<void> {
+  await db.batch([
+    db.prepare(
+      `INSERT INTO unlock_vouchers (id, user_id, product, status, source_order_id) VALUES (?, ?, 'gov_support_unlock', 'unused', ?)`
+    ).bind(crypto.randomUUID(), userId, sourceOrderId),
+    db.prepare(
+      `INSERT INTO unlock_vouchers (id, user_id, product, status, source_order_id) VALUES (?, ?, 'video_course_unlock', 'unused', ?)`
+    ).bind(crypto.randomUUID(), userId, sourceOrderId),
+  ])
+}
+
 async function settlePaymentLogPaid(db: D1Database, log: any, orderId: string): Promise<void> {
   if (log.product === 'gov_support_unlock') {
     if (log.ref_id) {
@@ -13543,6 +13937,10 @@ async function settlePaymentLogPaid(db: D1Database, log: any, orderId: string): 
   // 2026-12-01: 동영상강의도 사업계획서 잠금해제와 같은 "별도 테이블 없이 payment_logs
   // 존재 자체가 소유권" 패턴이다 — 업데이트할 게 없어 그냥 끝낸다.
   if (log.product === 'video_course_unlock') return
+  if (log.product === 'unlock_pass_bundle') {
+    await issueUnlockPassVouchers(db, log.user_id, orderId)
+    return
+  }
   const userRow = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(log.user_id).first() as any
   const prevBal = userRow?.credits ?? 0
   const newBal = prevBal + Number(log.credits)
@@ -13560,7 +13958,7 @@ async function settlePaymentLogPaid(db: D1Database, log: any, orderId: string): 
 // 똑같이 "보유 크레딧 일부 적용 → 카드 결제 실패/취소 시 환불" 로직이 필요해져
 // 대상 product를 넓혔다(크레딧 환불 자체는 어떤 product든 동일한 처리).
 async function refundGovUnlockCreditsApplied(db: D1Database, log: any, orderId: string, reason: string): Promise<void> {
-  if (!['gov_support_unlock', 'video_course_unlock'].includes(log.product) || !log.credits_applied) return
+  if (!['gov_support_unlock', 'video_course_unlock', 'unlock_pass_bundle'].includes(log.product) || !log.credits_applied) return
   const userRow = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(log.user_id).first() as any
   const newBalance = (userRow?.credits ?? 0) + Number(log.credits_applied)
   await db.prepare(`UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`).bind(newBalance, log.user_id).run()
@@ -13583,6 +13981,15 @@ async function revertPaymentLogCanceled(db: D1Database, log: any, orderId: strin
   if (log.product === 'video_course_unlock') {
     // payment_logs.status가 'paid'에서 벗어나는 것 자체가 소유권 철회라 되돌릴
     // 별도 상태가 없다 — 적용했던 크레딧만 환불한다.
+    await refundGovUnlockCreditsApplied(db, log, orderId, reason + '_credits_refund')
+    return 0
+  }
+  if (log.product === 'unlock_pass_bundle') {
+    // 아직 안 쓴 이용권만 회수한다 — 이미 사용해서 받은 혜택(프로젝트 잠금해제,
+    // 동영상강의 수강권)까지 소급 취소하면 사용자 경험상 더 큰 혼란을 준다.
+    await db.prepare(
+      `UPDATE unlock_vouchers SET status='revoked' WHERE source_order_id=? AND status='unused'`
+    ).bind(orderId).run()
     await refundGovUnlockCreditsApplied(db, log, orderId, reason + '_credits_refund')
     return 0
   }
@@ -13667,6 +14074,8 @@ app.get('/payment/toss/success', async (c) => {
       ? `/gov-support/result/${log.ref_id}?paid=1`
       : (log.product === 'video_course_unlock')
       ? `/video-course/watch?paid=1`
+      : (log.product === 'unlock_pass_bundle')
+      ? `/gov-support?paid=unlock-pass`
       : `/payment/success?orderId=${encodeURIComponent(orderId)}`
     return c.redirect(redirectTo, 302)
   } catch (err: any) {
@@ -13850,6 +14259,8 @@ app.post('/payment/return', async (c) => {
       ? `/gov-support/result/${log.ref_id}?paid=1`
       : (log.product === 'video_course_unlock')
       ? `/video-course/watch?paid=1`
+      : (log.product === 'unlock_pass_bundle')
+      ? `/gov-support?paid=unlock-pass`
       : `/payment/success?orderId=${encodeURIComponent(orderId)}`
     return c.redirect(redirectTo, 302)
   } catch (err: any) {
