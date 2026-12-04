@@ -18649,15 +18649,14 @@ app.get('/', async (c) => {
     .hub-main { flex: 1; max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; width: 100%; box-sizing: border-box; }
     .hub-hero { text-align: center; margin-bottom: 36px; }
     .hub-headline {
-      font-size: 28px; font-weight: 800; line-height: 1.45; margin: 0 0 10px;
-      background: linear-gradient(90deg, #F7F8FA 0%, #5B9DF7 25%, #F7F8FA 50%, #5B9DF7 75%, #F7F8FA 100%);
+      font-size: 28px; font-weight: 800; line-height: 1.45; margin: 0;
+      background: linear-gradient(90deg, #4B5563 0%, #5C7CFA 25%, #6B7280 50%, #5C7CFA 75%, #4B5563 100%);
       background-size: 200% auto;
       -webkit-background-clip: text; background-clip: text;
       -webkit-text-fill-color: transparent; color: transparent;
       animation: hubHeadlineShine 6s linear infinite;
     }
     @keyframes hubHeadlineShine { 0% { background-position: 0% center; } 100% { background-position: -200% center; } }
-    .hub-hero p { font-size: 15px; color: #9199A6; margin: 0; }
     .hub-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
     @media (max-width: 720px) { .hub-slots { grid-template-columns: 1fr; } .hub-headline { font-size: 22px; } }
     .hub-slot { display: block; text-decoration: none; transition: transform .15s; }
@@ -18677,8 +18676,7 @@ app.get('/', async (c) => {
     </header>
     <main class="hub-main">
       <div class="hub-hero">
-        <h1 class="hub-headline">옷 사진 한 장이면, 모델컷부터 지원사업 서류까지</h1>
-        <p>원하는 작업을 선택하면 바로 시작할 수 있어요</p>
+        <h1 class="hub-headline">문서부터 모델생성까지 패션 산업에 특화된 AI</h1>
       </div>
       <div class="hub-slots">
         ${slots.map(s => `
