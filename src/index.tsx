@@ -5364,7 +5364,12 @@ app.get('/gov-support', async (c) => {
         }
       }
     }
-    gsLoadUnlockPassOffer();
+    // 2026-12-05 사용자 리포트 — 동영상 탭으로 바로 들어오면(/gov-support?tab=video)
+    // 세트구매 버튼이 처음엔 안 보이다가 사업계획서 탭에 갔다 오면 그제서야 보였다.
+    // vcLoad()의 첫 vcRenderPaywall() 호출이 이 fetch보다 먼저 끝나버리면
+    // GS_UNLOCK_PASS_STATUS가 아직 null인 채로 렌더링되기 때문 — vcLoad()가 이
+    // Promise를 await해서 첫 렌더부터 보장되게 한다.
+    var gsUnlockPassPromise = gsLoadUnlockPassOffer();
     if (new URLSearchParams(location.search).get('paid') === 'unlock-pass') {
       showToast('세트 구매가 완료됐어요! 이용권 2개를 받았어요.', 'success');
       history.replaceState(null, '', location.pathname);
@@ -5628,6 +5633,9 @@ app.get('/gov-support', async (c) => {
 
         document.getElementById('vcPending').style.display = 'none';
         document.getElementById('vcContent').style.display = 'block';
+        // 2026-12-05 — 세트구매 버튼이 첫 렌더부터 보이려면 GS_UNLOCK_PASS_STATUS가
+        // 채워진 뒤에 그려야 한다(위 gsUnlockPassPromise 참고).
+        await gsUnlockPassPromise;
         vcRenderPaywall();
 
         if (new URLSearchParams(location.search).get('paid') === '1') {
