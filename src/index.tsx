@@ -5099,12 +5099,9 @@ app.get('/gov-support', async (c) => {
     .gs-intro { margin: 4px 0 24px; }
     .gs-intro h1 { font-size: 22px; font-weight: 800; color: #191F28; margin: 0 0 8px; }
     .gs-intro p { font-size: 14px; color: #4E5968; line-height: 1.6; margin: 0; }
-    /* 2026-12-04 — 세트 상품("사업계획서 생성"+"작성 팁 동영상강의" 이용권 2개) 배너 */
-    /* 2026-12-04 — 세트 상품 안내는 화면 하단 고정바 안에 한 줄로(단일상품 가격과
-       같은 위치) — 플랜 탭은 #gsNextBar 안, 동영상 탭은 vcPaywall 안. */
-    .gs-unlock-pass-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: #EAF2FF; border-radius: 10px; padding: 9px 12px; margin-bottom: 8px; }
-    .gs-unlock-pass-row-text { font-size: 12px; color: #333D4B; line-height: 1.4; }
-    .gs-unlock-pass-row-text b { color: #1B64DA; }
+    /* 2026-12-04 — 세트 상품("사업계획서 생성"+"작성 팁 동영상강의" 이용권 2개) 안내.
+       2026-12-05 사용자 지시로 플랜 탭(설문 작성 단계)에서는 빼고, 동영상 탭의
+       구매 바(vcPaywall) 안에만 한 줄로 끼워 넣는다. */
     .gs-unlock-pass-row-btn { flex-shrink: 0; font-size: 12.5px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
     .gs-unlock-pass-row-btn:disabled { opacity: .6; cursor: default; }
     .gs-unlock-pass-rate { font-weight: 800; }
@@ -5272,7 +5269,6 @@ app.get('/gov-support', async (c) => {
     <div id="vcPaywall" class="vc-paywall" style="display:none;"></div>
 
     <div class="gs-next-bar" id="gsNextBar">
-      <div id="gsNextBarUnlockPass" style="display:none;"></div>
       <button type="button" class="gs-next-btn" id="gsNextBtn" disabled onclick="goToGsWizard()">다음</button>
     </div>
   </div>
@@ -5304,22 +5300,13 @@ app.get('/gov-support', async (c) => {
 
     // ─── 세트 상품("사업계획서 생성" + "작성 팁 동영상강의" 이용권 2개) ───
     // 2026-12-04 사용자 지시 — 둘 다 사고 싶은 고객을 위한 세트 상품(정가 합계
-    // 20% 할인). 단일상품 가격과 같은 위치(화면 하단 고정바)에 보여줘야 해서,
-    // 상단 배너가 아니라 사업계획서 생성 탭의 "다음" 바(#gsNextBarUnlockPass)와
+    // % 할인). 단일상품 가격과 같은 위치(화면 하단 고정바)에 보여줘야 해서,
     // 동영상강의 탭의 구매 바(vcRenderPaywall) 안에 한 줄로 끼워 넣는다. 이미
     // 세트로 얻을 게 없으면(동영상강의를 이미 구매했거나 두 이용권을 이미 보유)
     // 서버가 showOffer:false로 숨긴다.
+    // 2026-12-05 사용자 지시 — 사업계획서 생성 탭은 설문 작성 단계라 구매 안내가
+    // 어울리지 않아서 뺀다(실제 결제는 결과 페이지 paywall에서 이루어진다).
     var GS_UNLOCK_PASS_STATUS = null;
-    function gsUnlockPassRowHtml() {
-      if (!GS_UNLOCK_PASS_STATUS || !GS_UNLOCK_PASS_STATUS.showOffer) return '';
-      var d = GS_UNLOCK_PASS_STATUS;
-      return '<div class="gs-unlock-pass-row">' +
-        '<div class="gs-unlock-pass-row-text">🎁 <b>사업계획서 생성</b> + <b>동영상강의</b> 세트로 구매하면 각각 이용권 1개씩</div>' +
-        '<button type="button" class="gs-unlock-pass-row-btn" onclick="gsBuyUnlockPass()">' +
-          Number(d.price).toLocaleString() + '원 <span class="gs-unlock-pass-rate">(' + d.discountRatePercent + '% 할인)</span>' +
-        '</button>' +
-        '</div>';
-    }
     async function gsLoadUnlockPassOffer() {
       var token = localStorage.getItem('lookbook_token') || '';
       if (!token) return;
@@ -5328,11 +5315,6 @@ app.get('/gov-support', async (c) => {
         var data = await res.json();
         if (!data.success) return;
         GS_UNLOCK_PASS_STATUS = data;
-        var planSlot = document.getElementById('gsNextBarUnlockPass');
-        if (planSlot) {
-          planSlot.innerHTML = gsUnlockPassRowHtml();
-          planSlot.style.display = data.showOffer ? 'block' : 'none';
-        }
         if (VC_COURSE) vcRenderPaywall(); // 동영상 탭이 이미 로드돼 있으면 다시 그려서 반영
       } catch (e) {}
     }
