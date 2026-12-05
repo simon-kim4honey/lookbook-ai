@@ -13394,6 +13394,37 @@ app.get('/api/bfm/members', bfmAdminAuth, async (c) => {
   }
 })
 
+// GET /api/bfm/settlement — 월별 BFM회원 결제금액 + EZlook이 BFM에 지급할 수익(20%) 정산용 집계.
+// 2026-12-05 사용자 지시 — payment_logs.paid_at(실제 결제 확정 시각) 기준으로 월별
+// 묶어서 보여준다. /api/bfm/members의 total_paid(회원별 누적)와 달리 이건 "이번 달
+// 얼마를 보내야 하나"를 보는 용도라 월 단위 그룹 + 전체 합계가 필요하다.
+app.get('/api/bfm/settlement', bfmAdminAuth, async (c) => {
+  try {
+    const db = c.env.LOOKBOOK_DB
+    const rows = await db.prepare(
+      `SELECT strftime('%Y-%m', pl.paid_at) AS month, COUNT(*) AS payment_count, SUM(pl.amount) AS total_paid
+       FROM payment_logs pl
+       JOIN users u ON u.id = pl.user_id
+       WHERE pl.status = 'paid' AND u.referrer = 'BFM회원'
+       GROUP BY month ORDER BY month DESC`
+    ).all()
+    const months = (rows.results || []).map((r: any) => ({
+      month: r.month,
+      payment_count: r.payment_count || 0,
+      total_paid: r.total_paid || 0,
+      bfm_revenue: Math.round((r.total_paid || 0) * BFM_COMMISSION_RATE),
+    }))
+    const grandTotalPaid = months.reduce((sum, m) => sum + m.total_paid, 0)
+    return c.json({
+      success: true,
+      months,
+      grandTotal: { total_paid: grandTotalPaid, bfm_revenue: Math.round(grandTotalPaid * BFM_COMMISSION_RATE) },
+    })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
 // GET /api/bfm/members/:id/payments — BFM 추천 회원의 결제내역 (10건씩 페이지네이션)
 // scope 체크: 대상 회원이 실제로 referrer='BFM회원'인지 매번 확인해, BFM 관리자가
 // URL의 id만 바꿔서 다른(비-BFM) 회원의 결제내역을 열람하지 못하도록 막는다.
@@ -26467,25 +26498,58 @@ app.get('/bfm-admin', (c) => {
     <div id="mainBox" hidden>
       <div class="card rounded-2xl p-5 mb-4">
         <h2 class="font-semibold text-gray-900 mb-1 text-sm"><i class="fas fa-link mr-1 text-green-600"></i>어필리에이트 가입 링크</h2>
-        <p class="text-xs text-gray-500 mb-3">이 링크로 들어와서 가입한 사용자는 추천인 선택 없이도 자동으로 "BFM회원"으로 등록되어, 아래 목록 및 결제 수수료 산출에 포함됩니다.</p>
+        <p class="text-xs text-gray-500 mb-3">이 링크로 들어와서 가입한 사용자는 추천인 선택 없이도 자동으로 "BFM회원"으로 등록되어, 아래 목록 및 결제 수수료 산출에 포함됩니다. 채널을 고르면 그 채널에서 들어온 가입을 따로 구분해서 볼 수 있는 링크가 만들어집니다.</p>
+        <div class="flex gap-2 mb-2">
+          <select id="affiliateChannelSelect" onchange="updateAffiliateLink()" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white text-gray-700">
+            <option value="">기본 (채널 구분 없음)</option>
+            <option value="instagram">인스타그램용</option>
+            <option value="youtube">유튜브용</option>
+            <option value="kakaotalk">카카오톡 채널용</option>
+            <option value="blog">블로그용</option>
+            <option value="custom">기타(직접 입력)</option>
+          </select>
+          <input id="affiliateChannelCustom" placeholder="채널명 입력(영문/숫자)" oninput="updateAffiliateLink()" hidden class="border border-gray-300 rounded-lg px-3 py-2 text-sm flex-1">
+        </div>
         <div class="flex gap-2">
           <input id="affiliateLinkInput" readonly class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm bg-gray-50 text-gray-700" onclick="this.select()">
           <button onclick="copyAffiliateLink()" class="bg-green-600 hover:bg-green-700 text-white rounded-lg px-4 py-2 text-sm font-semibold btn whitespace-nowrap">복사</button>
         </div>
       </div>
+
       <div class="flex items-center justify-between mb-3">
-        <span class="text-sm text-gray-500" id="memberCount"></span>
+        <div class="flex gap-1">
+          <button id="bfmTabMembersBtn" onclick="switchBfmTab('members')" class="px-3 py-1.5 rounded-lg text-sm font-semibold btn bg-green-600 text-white">회원 목록</button>
+          <button id="bfmTabSettlementBtn" onclick="switchBfmTab('settlement')" class="px-3 py-1.5 rounded-lg text-sm font-semibold btn text-gray-500">월별 정산</button>
+        </div>
         <button onclick="bfmLogout()" class="text-xs text-gray-400 underline btn">로그아웃</button>
       </div>
-      <div class="card rounded-2xl overflow-hidden">
-        <table>
-          <thead>
-            <tr><th>이름</th><th>이메일</th><th>유입경로</th><th>유입횟수</th><th>보유크레딧</th><th>상태</th><th>가입일</th><th>총 결제금액</th><th>BFM수익(20%)</th><th></th></tr>
-          </thead>
-          <tbody id="memberTbody"></tbody>
-        </table>
+
+      <div id="bfmPanelMembers">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-sm text-gray-500" id="memberCount"></span>
+        </div>
+        <div class="card rounded-2xl overflow-hidden">
+          <table>
+            <thead>
+              <tr><th>이름</th><th>이메일</th><th>유입경로</th><th>유입횟수</th><th>보유크레딧</th><th>상태</th><th>가입일</th><th>총 결제금액</th><th>BFM수익(20%)</th><th></th></tr>
+            </thead>
+            <tbody id="memberTbody"></tbody>
+          </table>
+        </div>
+        <div id="memberPaging" class="flex gap-2 justify-center mt-4 text-sm"></div>
       </div>
-      <div id="memberPaging" class="flex gap-2 justify-center mt-4 text-sm"></div>
+
+      <div id="bfmPanelSettlement" hidden>
+        <p class="text-xs text-gray-500 mb-3">월별 "BFM회원" 결제금액(결제완료 기준)과 EZlook이 BFM에 지급해야 할 수익(20%)입니다.</p>
+        <div class="card rounded-2xl overflow-hidden">
+          <table>
+            <thead>
+              <tr><th>월</th><th>결제건수</th><th>BFM회원 총 결제금액</th><th>BFM수익(20%)</th></tr>
+            </thead>
+            <tbody id="settlementTbody"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -26533,6 +26597,19 @@ app.get('/bfm-admin', (c) => {
       hide('mainBox'); hide('deniedBox'); show('loginBox');
     }
 
+    // 선택된 채널에 맞춰 어필리에이트 링크를 다시 계산해 입력창에 채운다.
+    // utm_source는 기존 유입경로 추적 기능(src/index.tsx AFFILIATE_LINK_CODES와는 별개,
+    // app.js captureFirstTouch)과 완전히 같은 파라미터를 그대로 재사용한다.
+    function updateAffiliateLink() {
+      const channelSel = document.getElementById('affiliateChannelSelect').value;
+      const customInput = document.getElementById('affiliateChannelCustom');
+      customInput.hidden = channelSel !== 'custom';
+      let utmSource = channelSel === 'custom' ? customInput.value.trim() : channelSel;
+      let link = location.origin + '/?ref=bfm';
+      if (utmSource) link += '&utm_source=' + encodeURIComponent(utmSource);
+      document.getElementById('affiliateLinkInput').value = link;
+    }
+
     function copyAffiliateLink() {
       const input = document.getElementById('affiliateLinkInput');
       input.select();
@@ -26541,6 +26618,50 @@ app.get('/bfm-admin', (c) => {
       }).catch(() => {
         document.execCommand('copy');
       });
+    }
+
+    function switchBfmTab(name) {
+      document.getElementById('bfmPanelMembers').hidden = name !== 'members';
+      document.getElementById('bfmPanelSettlement').hidden = name !== 'settlement';
+      document.getElementById('bfmTabMembersBtn').className = 'px-3 py-1.5 rounded-lg text-sm font-semibold btn ' + (name === 'members' ? 'bg-green-600 text-white' : 'text-gray-500');
+      document.getElementById('bfmTabSettlementBtn').className = 'px-3 py-1.5 rounded-lg text-sm font-semibold btn ' + (name === 'settlement' ? 'bg-green-600 text-white' : 'text-gray-500');
+      if (name === 'settlement') loadSettlement();
+    }
+
+    async function loadSettlement() {
+      const tbody = document.getElementById('settlementTbody');
+      tbody.innerHTML = '<tr><td colspan="4" class="text-center text-gray-400 py-8">불러오는 중...</td></tr>';
+      try {
+        const res = await fetch('/api/bfm/settlement', { headers: { 'X-Session-Token': getToken() } });
+        const data = await res.json();
+        if (res.status === 401) { bfmLogout(); return; }
+        if (!data.success) { tbody.innerHTML = '<tr><td colspan="4" class="text-center text-red-400 py-8">' + (data.message || '조회에 실패했습니다.') + '</td></tr>'; return; }
+        renderSettlement(data.months, data.grandTotal);
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-red-400 py-8">서버 오류가 발생했습니다.</td></tr>';
+      }
+    }
+
+    function renderSettlement(months, grandTotal) {
+      const tbody = document.getElementById('settlementTbody');
+      if (!months.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-gray-400 py-8">결제 내역이 없습니다.</td></tr>';
+        return;
+      }
+      const rows = months.map(function (m) {
+        return '<tr>'
+          + '<td class="font-semibold">' + m.month + '</td>'
+          + '<td>' + m.payment_count + '건</td>'
+          + '<td>' + Number(m.total_paid || 0).toLocaleString() + '원</td>'
+          + '<td class="font-semibold text-green-600">' + Number(m.bfm_revenue || 0).toLocaleString() + '원</td>'
+          + '</tr>';
+      }).join('');
+      const totalRow = '<tr class="bg-gray-50 font-semibold">'
+        + '<td>전체 합계</td><td></td>'
+        + '<td>' + Number(grandTotal.total_paid || 0).toLocaleString() + '원</td>'
+        + '<td class="text-green-600">' + Number(grandTotal.bfm_revenue || 0).toLocaleString() + '원</td>'
+        + '</tr>';
+      tbody.innerHTML = rows + totalRow;
     }
 
     let memberPage = 1;
@@ -26563,7 +26684,7 @@ app.get('/bfm-admin', (c) => {
         if (res.status === 403) { hide('loginBox'); hide('mainBox'); show('deniedBox'); return; }
         if (!data.success) { alert(data.message || '조회에 실패했습니다.'); return; }
         hide('loginBox'); hide('deniedBox'); show('mainBox');
-        document.getElementById('affiliateLinkInput').value = location.origin + '/?ref=bfm';
+        updateAffiliateLink();
         renderMembers(data.members, data.total, data.page, data.limit);
       } catch (e) { alert('서버 오류가 발생했습니다.'); }
     }
