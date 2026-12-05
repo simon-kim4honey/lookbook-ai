@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mx9me45v`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mx9no9kz`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -7892,7 +7892,11 @@ ${JSON.stringify(f)}
            VALUES (?, ?, ?, ?, 'admin_set', ?)`).bind(r,l>0?`grant`:`deduct`,l,s,`admin_${Date.now()}`).run(),n.status===`suspended`&&await t.prepare(`DELETE FROM user_sessions WHERE user_id = ?`).bind(r).run(),e.json({success:!0,newCredits:s})}return i.length===0?e.json({success:!1,message:`변경할 항목이 없습니다.`},400):(i.push(`updated_at = datetime('now')`),await t.prepare(`UPDATE users SET ${i.join(`, `)} WHERE id = ?`).bind(...a,r).run(),n.status===`suspended`&&await t.prepare(`DELETE FROM user_sessions WHERE user_id = ?`).bind(r).run(),e.json({success:!0}))}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.delete(`/api/admin/users/:id`,$,async e=>{try{let t=e.env.LOOKBOOK_DB,n=e.req.param(`id`);return await t.prepare(`UPDATE users SET status = 'deleted', updated_at = datetime('now') WHERE id = ?`).bind(n).run(),await t.prepare(`DELETE FROM user_sessions WHERE user_id = ?`).bind(n).run(),e.json({success:!0})}catch(t){return e.json({success:!1,message:t.message},500)}});var CS=.2,wS=async(e,t)=>{let n=e.env.LOOKBOOK_DB,r=await ex(n,e.req.header(`X-Session-Token`)||null);if(!r)return e.json({success:!1,message:`로그인이 필요합니다.`},401);if(r.role!==`bfm_admin`)return e.json({success:!1,message:`BFM 관리자 권한이 없습니다.`},403);await t()};Q.post(`/api/bfm/login`,async e=>{try{let t=e.env.LOOKBOOK_DB,n=await e.req.json(),r=(n.email||``).trim().toLowerCase(),i=n.password||``;if(!r||!i)return e.json({success:!1,message:`이메일과 비밀번호를 입력해주세요.`},400);let a=await t.prepare(`SELECT * FROM users WHERE email = ?`).bind(r).first();if(!a||a.status!==`active`||!a.password_hash||!await Qb(i,a.password_hash))return e.json({success:!1,message:`이메일 또는 비밀번호가 올바르지 않습니다.`},401);if(a.role!==`bfm_admin`)return e.json({success:!1,message:`BFM 관리자 권한이 없습니다.`},403);let o=await tx(t,a.id);return e.json({success:!0,token:o,user:ax(a)})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/bfm/members`,wS,async e=>{try{let t=e.env.LOOKBOOK_DB,n=Math.max(1,parseInt(e.req.query(`page`)||`1`)),r=Math.max(1,Math.min(50,parseInt(e.req.query(`limit`)||`20`))),i=(n-1)*r,a=await t.prepare(`SELECT COUNT(*) as cnt FROM users WHERE referrer = 'BFM회원'`).first(),o=((await t.prepare(`SELECT u.id, u.name, u.email, u.credits, u.status, u.created_at,
               u.utm_source, u.utm_medium, u.utm_campaign, u.referrer_domain, u.landing_path, u.visit_count, u.last_visit_at,
               COALESCE((SELECT SUM(amount) FROM payment_logs WHERE user_id = u.id AND status = 'paid'), 0) AS total_paid
-       FROM users u WHERE u.referrer = 'BFM회원' ORDER BY u.created_at DESC LIMIT ? OFFSET ?`).bind(r,i).all()).results||[]).map(e=>({...e,bfm_revenue:Math.round((e.total_paid||0)*CS)}));return e.json({success:!0,members:o,total:a?.cnt||0,page:n,limit:r})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/bfm/members/:id/payments`,wS,async e=>{try{let t=e.env.LOOKBOOK_DB,n=e.req.param(`id`);if(!await t.prepare(`SELECT id FROM users WHERE id = ? AND referrer = 'BFM회원'`).bind(n).first())return e.json({success:!1,message:`조회 권한이 없는 회원입니다.`},403);let r=Math.max(1,parseInt(e.req.query(`page`)||`1`)),i=Math.max(1,parseInt(e.req.query(`limit`)||`10`)),a=(r-1)*i,o=await t.prepare(`SELECT COUNT(*) as cnt FROM payment_logs WHERE user_id = ?`).bind(n).first(),s=await t.prepare(`SELECT order_id, amount, credits, status, pg_provider, currency, pg_method, product, created_at, paid_at
+       FROM users u WHERE u.referrer = 'BFM회원' ORDER BY u.created_at DESC LIMIT ? OFFSET ?`).bind(r,i).all()).results||[]).map(e=>({...e,bfm_revenue:Math.round((e.total_paid||0)*CS)}));return e.json({success:!0,members:o,total:a?.cnt||0,page:n,limit:r})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/bfm/settlement`,wS,async e=>{try{let t=((await e.env.LOOKBOOK_DB.prepare(`SELECT strftime('%Y-%m', pl.paid_at) AS month, COUNT(*) AS payment_count, SUM(pl.amount) AS total_paid
+       FROM payment_logs pl
+       JOIN users u ON u.id = pl.user_id
+       WHERE pl.status = 'paid' AND u.referrer = 'BFM회원'
+       GROUP BY month ORDER BY month DESC`).all()).results||[]).map(e=>({month:e.month,payment_count:e.payment_count||0,total_paid:e.total_paid||0,bfm_revenue:Math.round((e.total_paid||0)*CS)})),n=t.reduce((e,t)=>e+t.total_paid,0);return e.json({success:!0,months:t,grandTotal:{total_paid:n,bfm_revenue:Math.round(n*CS)}})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/bfm/members/:id/payments`,wS,async e=>{try{let t=e.env.LOOKBOOK_DB,n=e.req.param(`id`);if(!await t.prepare(`SELECT id FROM users WHERE id = ? AND referrer = 'BFM회원'`).bind(n).first())return e.json({success:!1,message:`조회 권한이 없는 회원입니다.`},403);let r=Math.max(1,parseInt(e.req.query(`page`)||`1`)),i=Math.max(1,parseInt(e.req.query(`limit`)||`10`)),a=(r-1)*i,o=await t.prepare(`SELECT COUNT(*) as cnt FROM payment_logs WHERE user_id = ?`).bind(n).first(),s=await t.prepare(`SELECT order_id, amount, credits, status, pg_provider, currency, pg_method, product, created_at, paid_at
        FROM payment_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?`).bind(n,i,a).all();return e.json({success:!0,payments:s.results,total:o?.cnt||0,page:r,limit:i})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/admin/stats`,$,async e=>{try{let t=e.env.LOOKBOOK_DB,n=await t.prepare(`SELECT COUNT(*) as cnt FROM users WHERE status != 'deleted'`).first(),r=await t.prepare(`SELECT COUNT(*) as cnt FROM users WHERE status = 'active'`).first(),i=await t.prepare(`SELECT COUNT(*) as cnt FROM users WHERE status = 'suspended'`).first(),a=await t.prepare(`SELECT COUNT(*) as cnt FROM users WHERE date(created_at) = date('now') AND status != 'deleted'`).first(),o=await t.prepare(`SELECT COUNT(*) as cnt FROM users WHERE provider = 'kakao' AND status = 'active'`).first(),s=await t.prepare(`SELECT COUNT(*) as cnt FROM users WHERE provider = 'google' AND status = 'active'`).first(),l=await t.prepare(`SELECT COUNT(*) as cnt FROM users WHERE provider = 'email' AND status = 'active'`).first();return e.json({success:!0,stats:{total:n?.cnt||0,active:r?.cnt||0,suspended:i?.cnt||0,today:a?.cnt||0,by_provider:{kakao:o?.cnt||0,google:s?.cnt||0,email:l?.cnt||0}}})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/credits/history`,async e=>{try{let t=e.env.LOOKBOOK_DB,n=e.req.header(`X-Session-Token`)||``;if(!n)return e.json({error:`로그인이 필요합니다.`},401);let r=await t.prepare(`SELECT s.user_id, u.credits FROM user_sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token = ? AND s.expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({error:`세션이 만료되었습니다.`},401);let i=await t.prepare(`SELECT cl.type, cl.amount, cl.balance, cl.reason, cl.ref_id, cl.created_at,
@@ -16648,25 +16652,58 @@ function gsOpenBuilder() {
     <div id="mainBox" hidden>
       <div class="card rounded-2xl p-5 mb-4">
         <h2 class="font-semibold text-gray-900 mb-1 text-sm"><i class="fas fa-link mr-1 text-green-600"></i>어필리에이트 가입 링크</h2>
-        <p class="text-xs text-gray-500 mb-3">이 링크로 들어와서 가입한 사용자는 추천인 선택 없이도 자동으로 "BFM회원"으로 등록되어, 아래 목록 및 결제 수수료 산출에 포함됩니다.</p>
+        <p class="text-xs text-gray-500 mb-3">이 링크로 들어와서 가입한 사용자는 추천인 선택 없이도 자동으로 "BFM회원"으로 등록되어, 아래 목록 및 결제 수수료 산출에 포함됩니다. 채널을 고르면 그 채널에서 들어온 가입을 따로 구분해서 볼 수 있는 링크가 만들어집니다.</p>
+        <div class="flex gap-2 mb-2">
+          <select id="affiliateChannelSelect" onchange="updateAffiliateLink()" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white text-gray-700">
+            <option value="">기본 (채널 구분 없음)</option>
+            <option value="instagram">인스타그램용</option>
+            <option value="youtube">유튜브용</option>
+            <option value="kakaotalk">카카오톡 채널용</option>
+            <option value="blog">블로그용</option>
+            <option value="custom">기타(직접 입력)</option>
+          </select>
+          <input id="affiliateChannelCustom" placeholder="채널명 입력(영문/숫자)" oninput="updateAffiliateLink()" hidden class="border border-gray-300 rounded-lg px-3 py-2 text-sm flex-1">
+        </div>
         <div class="flex gap-2">
           <input id="affiliateLinkInput" readonly class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm bg-gray-50 text-gray-700" onclick="this.select()">
           <button onclick="copyAffiliateLink()" class="bg-green-600 hover:bg-green-700 text-white rounded-lg px-4 py-2 text-sm font-semibold btn whitespace-nowrap">복사</button>
         </div>
       </div>
+
       <div class="flex items-center justify-between mb-3">
-        <span class="text-sm text-gray-500" id="memberCount"></span>
+        <div class="flex gap-1">
+          <button id="bfmTabMembersBtn" onclick="switchBfmTab('members')" class="px-3 py-1.5 rounded-lg text-sm font-semibold btn bg-green-600 text-white">회원 목록</button>
+          <button id="bfmTabSettlementBtn" onclick="switchBfmTab('settlement')" class="px-3 py-1.5 rounded-lg text-sm font-semibold btn text-gray-500">월별 정산</button>
+        </div>
         <button onclick="bfmLogout()" class="text-xs text-gray-400 underline btn">로그아웃</button>
       </div>
-      <div class="card rounded-2xl overflow-hidden">
-        <table>
-          <thead>
-            <tr><th>이름</th><th>이메일</th><th>유입경로</th><th>유입횟수</th><th>보유크레딧</th><th>상태</th><th>가입일</th><th>총 결제금액</th><th>BFM수익(20%)</th><th></th></tr>
-          </thead>
-          <tbody id="memberTbody"></tbody>
-        </table>
+
+      <div id="bfmPanelMembers">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-sm text-gray-500" id="memberCount"></span>
+        </div>
+        <div class="card rounded-2xl overflow-hidden">
+          <table>
+            <thead>
+              <tr><th>이름</th><th>이메일</th><th>유입경로</th><th>유입횟수</th><th>보유크레딧</th><th>상태</th><th>가입일</th><th>총 결제금액</th><th>BFM수익(20%)</th><th></th></tr>
+            </thead>
+            <tbody id="memberTbody"></tbody>
+          </table>
+        </div>
+        <div id="memberPaging" class="flex gap-2 justify-center mt-4 text-sm"></div>
       </div>
-      <div id="memberPaging" class="flex gap-2 justify-center mt-4 text-sm"></div>
+
+      <div id="bfmPanelSettlement" hidden>
+        <p class="text-xs text-gray-500 mb-3">월별 "BFM회원" 결제금액(결제완료 기준)과 EZlook이 BFM에 지급해야 할 수익(20%)입니다.</p>
+        <div class="card rounded-2xl overflow-hidden">
+          <table>
+            <thead>
+              <tr><th>월</th><th>결제건수</th><th>BFM회원 총 결제금액</th><th>BFM수익(20%)</th></tr>
+            </thead>
+            <tbody id="settlementTbody"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -16714,6 +16751,19 @@ function gsOpenBuilder() {
       hide('mainBox'); hide('deniedBox'); show('loginBox');
     }
 
+    // 선택된 채널에 맞춰 어필리에이트 링크를 다시 계산해 입력창에 채운다.
+    // utm_source는 기존 유입경로 추적 기능(src/index.tsx AFFILIATE_LINK_CODES와는 별개,
+    // app.js captureFirstTouch)과 완전히 같은 파라미터를 그대로 재사용한다.
+    function updateAffiliateLink() {
+      const channelSel = document.getElementById('affiliateChannelSelect').value;
+      const customInput = document.getElementById('affiliateChannelCustom');
+      customInput.hidden = channelSel !== 'custom';
+      let utmSource = channelSel === 'custom' ? customInput.value.trim() : channelSel;
+      let link = location.origin + '/?ref=bfm';
+      if (utmSource) link += '&utm_source=' + encodeURIComponent(utmSource);
+      document.getElementById('affiliateLinkInput').value = link;
+    }
+
     function copyAffiliateLink() {
       const input = document.getElementById('affiliateLinkInput');
       input.select();
@@ -16722,6 +16772,50 @@ function gsOpenBuilder() {
       }).catch(() => {
         document.execCommand('copy');
       });
+    }
+
+    function switchBfmTab(name) {
+      document.getElementById('bfmPanelMembers').hidden = name !== 'members';
+      document.getElementById('bfmPanelSettlement').hidden = name !== 'settlement';
+      document.getElementById('bfmTabMembersBtn').className = 'px-3 py-1.5 rounded-lg text-sm font-semibold btn ' + (name === 'members' ? 'bg-green-600 text-white' : 'text-gray-500');
+      document.getElementById('bfmTabSettlementBtn').className = 'px-3 py-1.5 rounded-lg text-sm font-semibold btn ' + (name === 'settlement' ? 'bg-green-600 text-white' : 'text-gray-500');
+      if (name === 'settlement') loadSettlement();
+    }
+
+    async function loadSettlement() {
+      const tbody = document.getElementById('settlementTbody');
+      tbody.innerHTML = '<tr><td colspan="4" class="text-center text-gray-400 py-8">불러오는 중...</td></tr>';
+      try {
+        const res = await fetch('/api/bfm/settlement', { headers: { 'X-Session-Token': getToken() } });
+        const data = await res.json();
+        if (res.status === 401) { bfmLogout(); return; }
+        if (!data.success) { tbody.innerHTML = '<tr><td colspan="4" class="text-center text-red-400 py-8">' + (data.message || '조회에 실패했습니다.') + '</td></tr>'; return; }
+        renderSettlement(data.months, data.grandTotal);
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-red-400 py-8">서버 오류가 발생했습니다.</td></tr>';
+      }
+    }
+
+    function renderSettlement(months, grandTotal) {
+      const tbody = document.getElementById('settlementTbody');
+      if (!months.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-gray-400 py-8">결제 내역이 없습니다.</td></tr>';
+        return;
+      }
+      const rows = months.map(function (m) {
+        return '<tr>'
+          + '<td class="font-semibold">' + m.month + '</td>'
+          + '<td>' + m.payment_count + '건</td>'
+          + '<td>' + Number(m.total_paid || 0).toLocaleString() + '원</td>'
+          + '<td class="font-semibold text-green-600">' + Number(m.bfm_revenue || 0).toLocaleString() + '원</td>'
+          + '</tr>';
+      }).join('');
+      const totalRow = '<tr class="bg-gray-50 font-semibold">'
+        + '<td>전체 합계</td><td></td>'
+        + '<td>' + Number(grandTotal.total_paid || 0).toLocaleString() + '원</td>'
+        + '<td class="text-green-600">' + Number(grandTotal.bfm_revenue || 0).toLocaleString() + '원</td>'
+        + '</tr>';
+      tbody.innerHTML = rows + totalRow;
     }
 
     let memberPage = 1;
@@ -16744,7 +16838,7 @@ function gsOpenBuilder() {
         if (res.status === 403) { hide('loginBox'); hide('mainBox'); show('deniedBox'); return; }
         if (!data.success) { alert(data.message || '조회에 실패했습니다.'); return; }
         hide('loginBox'); hide('deniedBox'); show('mainBox');
-        document.getElementById('affiliateLinkInput').value = location.origin + '/?ref=bfm';
+        updateAffiliateLink();
         renderMembers(data.members, data.total, data.page, data.limit);
       } catch (e) { alert('서버 오류가 발생했습니다.'); }
     }
