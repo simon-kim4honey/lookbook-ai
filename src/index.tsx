@@ -12335,6 +12335,8 @@ app.get('/gov-support/result/:id', (c) => {
     .rs-yebi-general-table .rs-yebi-subheader { background: #D8DCE1; text-align: center; font-weight: 700; color: #191F28; }
     .rs-yebi-general-table .rs-yebi-table-head th { background: #EDEFF2; font-weight: 700; color: #333D4B; text-align: center; width: auto; }
     .rs-yebi-th-sub { font-size: 11px; color: #4E5968; font-weight: 400; }
+    .rs-yebi-overview-bullets { margin: 6px 0 0; padding-left: 16px; font-size: 12.5px; color: #4E5968; line-height: 1.6; }
+    .rs-yebi-topic-textarea { min-height: 110px; width: 100%; box-sizing: border-box; }
     /* 2026-12-08 — 일반현황 표(결제 완료 상태) 직접 수정 UI. */
     .rs-yebi-general-edit .rs-yebi-general-table input { width: 100%; box-sizing: border-box; }
     .rs-yebi-team-edit-title { background: #D8DCE1; text-align: center; font-weight: 700; color: #191F28; padding: 8px 10px; border: 1px solid #333D4B; border-top: none; font-size: 13px; }
@@ -12424,6 +12426,7 @@ app.get('/gov-support/result/:id', (c) => {
     <div class="rs-header">
       <a href="/gov-support" class="rs-back">‹</a>
       <div style="display:flex;align-items:center;gap:8px;">
+        <button type="button" class="rs-print-btn" id="rsYebiSaveAllBtn" style="background:#3182F6;display:none;" onclick="rsSaveAllYebi()">임시저장</button>
         <a id="rsDocxLink" href="#" class="rs-print-btn" style="background:#191F28;text-decoration:none;display:none;">워드로 다운로드</a>
         <button type="button" class="rs-print-btn" onclick="window.print()">인쇄 / PDF 저장</button>
       </div>
@@ -12969,7 +12972,9 @@ app.get('/gov-support/result/:id', (c) => {
     function rsYebiAddTeamRow() { rsYebiSyncTeamRowsFromDom(); window.RS_YEBI_TEAM_ROWS.push({}); rsYebiRenderTeamRows(); }
     function rsYebiRemoveTeamRow(i) { rsYebiSyncTeamRowsFromDom(); window.RS_YEBI_TEAM_ROWS.splice(i, 1); rsYebiRenderTeamRows(); }
 
-    async function rsSaveYebiGeneral() {
+    // silent 인자 설명은 rsSaveSection 참고 — rsSaveAllYebi가 전체 저장을 한
+    // 번의 토스트로만 알리기 위해 쓴다.
+    async function rsSaveYebiGeneral(silent) {
       rsYebiSyncTeamRowsFromDom();
       var patch = {
         product1: document.getElementById('rsYebiGenItem').value,
@@ -12979,9 +12984,7 @@ app.get('/gov-support/result/:id', (c) => {
         teamMembers: window.RS_YEBI_TEAM_ROWS.filter(function (r) { return r.position || r.task || r.capability; }),
       };
       var token = localStorage.getItem('lookbook_token') || '';
-      var btn = document.getElementById('rsYebiGenSaveBtn');
       try {
-        if (btn) { btn.disabled = true; btn.textContent = '저장 중...'; }
         var res = await fetch('/api/gov-support/projects/' + RS_PROJECT_ID + '/answers', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
@@ -12989,11 +12992,10 @@ app.get('/gov-support/result/:id', (c) => {
         });
         var data = await res.json();
         if (!data.success) throw new Error(data.message || '저장 실패');
-        showToast('일반현황이 저장됐어요.', 'success');
+        if (!silent) showToast('일반현황이 저장됐어요.', 'success');
       } catch (e) {
+        if (silent) throw e;
         showToast('저장하지 못했어요: ' + ((e && e.message) || ''), 'error');
-      } finally {
-        if (btn) { btn.disabled = false; btn.textContent = '저장'; }
       }
     }
 
@@ -13022,7 +13024,6 @@ app.get('/gov-support/result/:id', (c) => {
         '<div class="rs-yebi-subheader rs-yebi-team-edit-title">팀 구성 현황 (대표자 본인 제외)</div>' +
         '<div id="rsYebiTeamRows"></div>' +
         '<button type="button" class="rs-edit-add-btn" onclick="rsYebiAddTeamRow()">+ 팀원 추가</button>' +
-        '<div class="rs-edit-actions"><button type="button" class="rs-edit-save-btn" id="rsYebiGenSaveBtn" onclick="rsSaveYebiGeneral()">저장</button></div>' +
       '</div>';
     }
 
@@ -13031,34 +13032,173 @@ app.get('/gov-support/result/:id', (c) => {
     // (서버 쪽도 같은 이유로 isSummaryCat에서 제목에 "요약"이 들어있는지로 판단함,
     // src/index.tsx의 generateGovSupportSectionsFromNodes 참고) — 그래서 여기서도
     // sectionId가 아니라 headline에 "요약"이 들어있는지로 요약 섹션을 찾는다.
-    // 그 섹션은 AI가 "1~4번 섹션을 각각 한 문장+글머리 4~5개로 요약"해서 만든
-    // headlineBox 4개를 순서대로(Problem→Solution→Scale-up→Team) 담고 있으므로,
-    // 그 한 문장(headlineBox)만 뽑아 개요(요약) 표 각 행에 넣는다.
     function rsFindYebiSummarySection(sections) {
       return (sections || []).filter(function (s) { return (s.headline || '').indexOf('요약') !== -1; })[0];
     }
+
+    // 요약 섹션의 blocks는 [subhead, headlineBox, bullets, headlineBox, bullets, ...]
+    // 순서로 (Problem→Solution→Scale-up→Team) 한 쌍씩 반복된다(생성 프롬프트가 "1~4번
+    // 섹션을 각각 한 문장+글머리 4~5개로 요약"하도록 지시함) — headlineBox+bullets를
+    // 쌍으로 묶어 토픽 배열로 변환한다. 2026-12-08 사용자 지시 — 처음엔 headlineBox
+    // 한 문장만 표에 넣었더니 "기존보다 너무 짧아졌다"는 피드백 — 글머리까지 같이
+    // 보여줘야 원래 분량이 나온다.
+    function rsExtractYebiSummaryTopics(summarySection) {
+      var topics = [];
+      var current = null;
+      ((summarySection && summarySection.blocks) || []).forEach(function (b) {
+        if (b.type === 'headlineBox') {
+          current = { headline: b.text || '', items: [], tone: b.tone, align: b.align };
+          topics.push(current);
+        } else if (b.type === 'bullets' && current) {
+          current.items = b.items || [];
+        }
+      });
+      return topics;
+    }
+
+    function rsRenderYebiTopicView(topic) {
+      if (!topic) return '';
+      var html = '<div>' + rsMarkArb(topic.headline || '') + '</div>';
+      if (topic.items && topic.items.length) {
+        html += '<ul class="rs-yebi-overview-bullets">' + topic.items.map(function (i) { return '<li>' + rsMarkArb(i) + '</li>'; }).join('') + '</ul>';
+      }
+      return html;
+    }
+
+    function rsStripBulletPrefix(s) {
+      var t = s;
+      while (t.charAt(0) === '-' || t.charAt(0) === '•' || t.charAt(0) === ' ') t = t.slice(1);
+      return t;
+    }
+
+    // 개요(요약) 표를 수정 가능하게 만들면서, 토픽마다 UI를 따로 만드는 대신
+    // "첫 줄 = 한 문장 요약, 나머지 줄 = 글머리" 규칙의 textarea 하나로 단순화했다
+    // (표 칸 안에 중첩 목록 편집 UI를 넣는 것보다 훨씬 가볍고, 기존 textarea 저장
+    // 패턴과도 일관됨).
+    function rsTopicToText(topic) {
+      if (!topic) return '';
+      var lines = [topic.headline || ''];
+      (topic.items || []).forEach(function (i) { lines.push('- ' + i); });
+      return lines.join('\\n');
+    }
+    function rsTextToTopic(text, origTopic) {
+      var parts = String(text || '').split('\\n');
+      var headline = '';
+      var items = [];
+      var sawHeadline = false;
+      parts.forEach(function (line) {
+        var t = line.trim();
+        if (!t) return;
+        if (!sawHeadline) { headline = t; sawHeadline = true; return; }
+        items.push(rsStripBulletPrefix(t));
+      });
+      return {
+        headline: headline,
+        items: items,
+        tone: (origTopic && origTopic.tone) || 'info',
+        align: (origTopic && origTopic.align) || 'left',
+      };
+    }
+
+    window.RS_YEBI_SUMMARY_SECTION = null;
 
     function rsRenderYebiOverviewTable(answers, sections) {
       var itemName = answers.product1 || answers.brandName || '';
       var category = answers.category || '';
       var overview = answers.concept || '';
       var summarySection = rsFindYebiSummarySection(sections);
-      var topicSummaries = summarySection
-        ? (summarySection.blocks || []).filter(function (b) { return b.type === 'headlineBox'; }).map(function (b) { return b.text; })
-        : [];
-      var rows = [
+      window.RS_YEBI_SUMMARY_SECTION = summarySection || null;
+      var topics = rsExtractYebiSummaryTopics(summarySection);
+      var topicLabels = [
+        '문제 인식<br/><span class="rs-yebi-th-sub">[Problem]</span>',
+        '실현 가능성<br/><span class="rs-yebi-th-sub">[Solution]</span>',
+        '성장전략<br/><span class="rs-yebi-th-sub">[Scale-up]</span>',
+        '팀 구성<br/><span class="rs-yebi-th-sub">[Team]</span>',
+      ];
+      var fixedRowsHtml = [
         ['명칭', rsEsc(itemName)],
         ['범주', rsEsc(category)],
         ['창업 아이템 개요', rsEsc(overview)],
-        ['문제 인식<br/><span class="rs-yebi-th-sub">[Problem]</span>', rsMarkArb(topicSummaries[0] || '')],
-        ['실현 가능성<br/><span class="rs-yebi-th-sub">[Solution]</span>', rsMarkArb(topicSummaries[1] || '')],
-        ['성장전략<br/><span class="rs-yebi-th-sub">[Scale-up]</span>', rsMarkArb(topicSummaries[2] || '')],
-        ['팀 구성<br/><span class="rs-yebi-th-sub">[Team]</span>', rsMarkArb(topicSummaries[3] || '')],
-      ];
+      ].map(function (r) { return '<tr><th>' + r[0] + '</th><td>' + r[1] + '</td></tr>'; }).join('');
+      var topicRowsHtml = window.RS_CAN_EDIT
+        ? topicLabels.map(function (label, i) {
+            return '<tr><th>' + label + '</th><td><textarea class="rs-edit-textarea rs-yebi-topic-textarea" id="rsYebiTopic' + i + '">' + rsEsc(rsTopicToText(topics[i])) + '</textarea></td></tr>';
+          }).join('')
+        : topicLabels.map(function (label, i) {
+            return '<tr><th>' + label + '</th><td>' + rsRenderYebiTopicView(topics[i]) + '</td></tr>';
+          }).join('');
       return '<div class="rs-yebi-overview-title">창업 아이템 개요(요약)</div>' +
         '<table class="rs-yebi-overview-table">' +
-        rows.map(function (r) { return '<tr><th>' + r[0] + '</th><td>' + r[1] + '</td></tr>'; }).join('') +
+        fixedRowsHtml + topicRowsHtml +
         '</table>';
+    }
+
+    // 2026-12-08 — 개요(요약) 표도 수정 가능해야 하는데, 이 내용은 answers가
+    // 아니라 generated_content의 "요약" 섹션(blocks)이다 — 기존 PATCH .../content를
+    // 그대로 쓰되, textarea 4개를 다시 headlineBox+bullets 쌍으로 재조립해서
+    // 섹션 전체를 보낸다. 맨 앞 subhead 블록은 원본 그대로 보존한다.
+    function rsBuildYebiSummarySection() {
+      var orig = window.RS_YEBI_SUMMARY_SECTION;
+      if (!orig) return null;
+      var origTopics = rsExtractYebiSummaryTopics(orig);
+      var newBlocks = [];
+      if (orig.blocks && orig.blocks[0] && orig.blocks[0].type === 'subhead') newBlocks.push(orig.blocks[0]);
+      for (var i = 0; i < 4; i++) {
+        var ta = document.getElementById('rsYebiTopic' + i);
+        if (!ta) continue;
+        var parsed = rsTextToTopic(ta.value, origTopics[i]);
+        newBlocks.push({ type: 'headlineBox', text: parsed.headline, tone: parsed.tone, align: parsed.align });
+        newBlocks.push({ type: 'bullets', items: parsed.items });
+      }
+      return Object.assign({}, orig, { blocks: newBlocks });
+    }
+
+    async function rsSaveYebiSummary(silent) {
+      var section = rsBuildYebiSummarySection();
+      if (!section) return;
+      var token = localStorage.getItem('lookbook_token') || '';
+      try {
+        var res = await fetch('/api/gov-support/projects/' + RS_PROJECT_ID + '/content', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
+          body: JSON.stringify({ section: section }),
+        });
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '저장 실패');
+        window.RS_YEBI_SUMMARY_SECTION = section;
+        var idx = window.RS_SECTIONS.findIndex(function (s) { return s.sectionId === section.sectionId; });
+        if (idx !== -1) window.RS_SECTIONS[idx] = section;
+        if (!silent) showToast('개요(요약)가 저장됐어요.', 'success');
+      } catch (e) {
+        if (silent) throw e;
+        showToast('저장하지 못했어요: ' + ((e && e.message) || ''), 'error');
+      }
+    }
+
+    // 2026-12-08 사용자 지시 — 저장 버튼을 섹션마다 두지 않고 화면 상단에 고정된
+    // "임시저장" 버튼 하나로 통합한다 — 일반현황 + 개요(요약) + 본문 섹션 전부를
+    // 한 번에 저장한다. 하나가 실패해도 나머지는 계속 시도하고(Promise 각각
+    // try/catch), 실패 건수만 집계해 토스트 한 번으로 알린다.
+    async function rsSaveAllYebi() {
+      var btn = document.getElementById('rsYebiSaveAllBtn');
+      if (btn) { btn.disabled = true; btn.textContent = '저장 중...'; }
+      var attempted = 0;
+      var fail = 0;
+      try {
+        attempted++;
+        try { await rsSaveYebiGeneral(true); } catch (e) { fail++; }
+        attempted++;
+        try { await rsSaveYebiSummary(true); } catch (e) { fail++; }
+        var sectionIds = Object.keys(window.RS_EDITORJS_INSTANCES || {});
+        for (var i = 0; i < sectionIds.length; i++) {
+          attempted++;
+          try { await rsSaveSection(sectionIds[i], true); } catch (e) { fail++; }
+        }
+        if (fail === 0) showToast('전체 내용이 저장됐어요.', 'success');
+        else showToast('일부 저장에 실패했어요(' + fail + '/' + attempted + '건). 다시 시도해주세요.', 'error');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '임시저장'; }
+      }
     }
 
     // 2026-12-08 사용자 지시 — "수정하기" 버튼을 누를 필요 없이, 결제 완료된
@@ -13156,12 +13296,17 @@ app.get('/gov-support/result/:id', (c) => {
       // 있어 공식 양식처럼 보이는 데 방해만 됨). rsSaveSection의 yebi 분기도 이
       // 엘리먼트가 없다는 전제로 맞춰 수정했다.
       var leadHtml = window.RS_YEBI_SKIN ? '' : '<textarea class="rs-edit-textarea rs-edit-lead" placeholder="리드 문장(선택)">' + rsEsc(s.lead || '') + '</textarea>';
+      // 2026-12-08 사용자 지시 — 저장 버튼을 섹션마다 두지 않고 화면 상단에
+      // 고정된 "임시저장" 버튼 하나로 통합한다(yebi 전용). "취소"(마지막 저장
+      // 시점으로 되돌리기)는 섹션 단위로 남겨둔다 — 저장과 달리 "이 섹션만"
+      // 되돌리는 건 여전히 섹션 단위가 자연스럽다.
+      var saveBtnHtml = window.RS_YEBI_SKIN ? '' : '<button type="button" class="rs-edit-save-btn" onclick="rsSaveSection(' + "'" + s.sectionId + "'" + ')">저장</button>';
       return '<div class="' + sectionClass + '" data-section-id="' + rsEsc(s.sectionId) + '">' +
         '<input type="text" class="rs-edit-input rs-edit-headline" value="' + rsEsc(s.headline || '') + '"/>' +
         leadHtml +
         blocksHtml +
         '<div class="rs-edit-actions">' +
-          '<button type="button" class="rs-edit-save-btn" onclick="rsSaveSection(' + "'" + s.sectionId + "'" + ')">저장</button>' +
+          saveBtnHtml +
           '<button type="button" class="rs-edit-cancel-btn" onclick="rsCancelEdit(' + "'" + s.sectionId + "'" + ')">취소</button>' +
         '</div>' +
         '</div>';
@@ -13220,7 +13365,11 @@ app.get('/gov-support/result/:id', (c) => {
         '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>');
     }
 
-    async function rsSaveSection(sectionId) {
+    // 2026-12-08 사용자 지시 — yebi는 저장을 섹션별이 아니라 화면 상단 "임시저장"
+    // 버튼 하나로 묶는다(rsSaveAllYebi). silent=true면 성공/실패 토스트를 띄우지
+    // 않고 실패 시 그대로 throw해서, 호출한 rsSaveAllYebi가 몇 건 실패했는지
+    // 집계해 토스트 한 번으로만 알려줄 수 있게 한다.
+    async function rsSaveSection(sectionId, silent) {
       var original = rsFindSection(sectionId);
       var sectionEl = document.querySelector('.rs-section[data-section-id="' + sectionId + '"]');
       if (!original || !sectionEl) return;
@@ -13228,11 +13377,16 @@ app.get('/gov-support/result/:id', (c) => {
       var blocks;
       if (window.RS_YEBI_SKIN) {
         var inst = window.RS_EDITORJS_INSTANCES[sectionId];
-        if (!inst) { showToast('에디터가 아직 준비되지 않았어요. 잠시 후 다시 시도해주세요.', 'error'); return; }
+        if (!inst) {
+          if (silent) throw new Error('에디터가 아직 준비되지 않았어요.');
+          showToast('에디터가 아직 준비되지 않았어요. 잠시 후 다시 시도해주세요.', 'error');
+          return;
+        }
         try {
           var out = await inst.save();
           blocks = out.blocks.map(function (b) { return b.data; });
         } catch (e) {
+          if (silent) throw e;
           showToast('저장 내용을 읽지 못했어요: ' + ((e && e.message) || ''), 'error');
           return;
         }
@@ -13287,8 +13441,9 @@ app.get('/gov-support/result/:id', (c) => {
         if (idx !== -1) window.RS_SECTIONS[idx] = section;
         // "수정하기" 토글이 없어져서 저장 후에도 계속 편집 폼 그대로 둔다(읽기
         // 모드로 돌아갈 필요가 없음) — DOM을 안 바꾸니 스크롤/포커스도 안 끊긴다.
-        showToast('수정 내용이 저장됐어요.', 'success');
+        if (!silent) showToast('수정 내용이 저장됐어요.', 'success');
       } catch (e) {
+        if (silent) throw e;
         showToast('저장하지 못했어요: ' + ((e && e.message) || ''), 'error');
       } finally {
         if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '저장'; }
@@ -13540,7 +13695,7 @@ app.get('/gov-support/result/:id', (c) => {
         // 있는 입력창/수정 버튼이 없음) 클릭하면 바로 고칠 수 있다는 게 더 이상
         // 눈에 안 띈다 — 결제 완료(RS_CAN_EDIT) 상태에서만 안내 문구를 넣는다.
         if (window.RS_YEBI_SKIN && window.RS_CAN_EDIT) {
-          html += '<div class="rs-yebi-edit-hint">✏️ 아래 내용을 클릭하면 그 자리에서 바로 수정할 수 있어요. 수정 후에는 각 섹션 아래의 <b>저장</b> 버튼을 꼭 눌러주세요.</div>';
+          html += '<div class="rs-yebi-edit-hint">✏️ 아래 내용을 클릭하면 그 자리에서 바로 수정할 수 있어요. 수정 후에는 화면 상단의 <b>임시저장</b> 버튼을 꼭 눌러주세요.</div>';
         }
         // 2026-12-08 사용자 지시 — "수정하기" 버튼 없이, 결제 완료된 초안은
         // 처음부터 바로 수정 가능한 상태로 보여준다.
@@ -13556,6 +13711,8 @@ app.get('/gov-support/result/:id', (c) => {
         if (window.RS_YEBI_SKIN && window.RS_CAN_EDIT) {
           visibleSections.forEach(function (s) { rsInitYebiEditor(s.sectionId, s); });
           rsYebiRenderTeamRows();
+          var saveAllBtn = document.getElementById('rsYebiSaveAllBtn');
+          if (saveAllBtn) saveAllBtn.style.display = 'inline-block';
         }
         document.getElementById('rsLoading').style.display = 'none';
         document.getElementById('rsContent').style.display = 'block';
