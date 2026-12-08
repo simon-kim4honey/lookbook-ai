@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=`mxeelyvs`;function My(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ny=e=>e?`
+`,jy=`mxej9tvf`;function My(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ny=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -4096,6 +4096,25 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
         var data = await res.json();
         if (!data.success) { showToast(data.message || '불러오기에 실패했어요.', 'error'); location.href = '/gov-support'; return; }
 
+        // 2026-12-08 사용자 리포트 — 생성 중(status:'generating')에 탭이 백그라운드로
+        // 밀려 폴링(setTimeout 체인)이 멈추면, 실제로는 서버가 멀쩡히 끝냈거나 끝낼
+        // 준비가 됐는데도 화면은 "초안을 작성하고 있어요"에서 몇 분이고 멈춰있는
+        // 것처럼 보였다(실사용자 사례: lockedAt이 3분 넘게 그대로라 폴링 자체가
+        // 멈춘 것으로 확인). 페이지를 새로고침해도 지금까지는 폴링을 다시 시작하는
+        // 코드가 아예 없었다 — 여기서 새로고침 시 이어서 폴링을 재개하게 한다.
+        if (data.project.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.project.status === 'generating') {
+          document.getElementById('wzLoading').style.display = 'none';
+          document.getElementById('wzForm').style.display = 'none';
+          document.getElementById('wzNavBar').style.display = 'none';
+          document.getElementById('wzDoneStep').style.display = 'block';
+          document.getElementById('wzDoneBoxIdle').style.display = 'none';
+          document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          document.getElementById('wzProgressBar').style.width = '100%';
+          wzPollGenerationStatus(0);
+          return;
+        }
+
         wzAnswers = data.project.answers || {};
         wzFillFormFromAnswers();
 
@@ -4715,6 +4734,25 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
         if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
         var data = await res.json();
         if (!data.success) { showToast(data.message || '불러오기에 실패했어요.', 'error'); location.href = '/gov-support'; return; }
+
+        // 2026-12-08 사용자 리포트 — 생성 중(status:'generating')에 탭이 백그라운드로
+        // 밀려 폴링(setTimeout 체인)이 멈추면, 실제로는 서버가 멀쩡히 끝냈거나 끝낼
+        // 준비가 됐는데도 화면은 "초안을 작성하고 있어요"에서 몇 분이고 멈춰있는
+        // 것처럼 보였다(실사용자 사례: lockedAt이 3분 넘게 그대로라 폴링 자체가
+        // 멈춘 것으로 확인). 페이지를 새로고침해도 지금까지는 폴링을 다시 시작하는
+        // 코드가 아예 없었다 — 여기서 새로고침 시 이어서 폴링을 재개하게 한다.
+        if (data.project.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.project.status === 'generating') {
+          document.getElementById('wzLoading').style.display = 'none';
+          document.getElementById('wzForm').style.display = 'none';
+          document.getElementById('wzNavBar').style.display = 'none';
+          document.getElementById('wzDoneStep').style.display = 'block';
+          document.getElementById('wzDoneBoxIdle').style.display = 'none';
+          document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          document.getElementById('wzProgressBar').style.width = '100%';
+          wzPollGenerationStatus(0);
+          return;
+        }
 
         wzAnswers = data.project.answers || {};
         wzFillFormFromAnswers();
@@ -5620,6 +5658,25 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
         var data = await res.json();
         if (!data.success) { showToast(data.message || '불러오기에 실패했어요.', 'error'); location.href = '/gov-support'; return; }
 
+        // 2026-12-08 사용자 리포트 — 생성 중(status:'generating')에 탭이 백그라운드로
+        // 밀려 폴링(setTimeout 체인)이 멈추면, 실제로는 서버가 멀쩡히 끝냈거나 끝낼
+        // 준비가 됐는데도 화면은 "초안을 작성하고 있어요"에서 몇 분이고 멈춰있는
+        // 것처럼 보였다(실사용자 사례: lockedAt이 3분 넘게 그대로라 폴링 자체가
+        // 멈춘 것으로 확인). 페이지를 새로고침해도 지금까지는 폴링을 다시 시작하는
+        // 코드가 아예 없었다 — 여기서 새로고침 시 이어서 폴링을 재개하게 한다.
+        if (data.project.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.project.status === 'generating') {
+          document.getElementById('wzLoading').style.display = 'none';
+          document.getElementById('wzForm').style.display = 'none';
+          document.getElementById('wzNavBar').style.display = 'none';
+          document.getElementById('wzDoneStep').style.display = 'block';
+          document.getElementById('wzDoneBoxIdle').style.display = 'none';
+          document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          document.getElementById('wzProgressBar').style.width = '100%';
+          wzPollGenerationStatus(0);
+          return;
+        }
+
         wzAnswers = data.project.answers || {};
         wzProgramId = data.project.program_id;
         wzFillFormFromAnswers();
@@ -6441,6 +6498,25 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
         if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
         var data = await res.json();
         if (!data.success) { showToast(data.message || '불러오기에 실패했어요.', 'error'); location.href = '/gov-support'; return; }
+
+        // 2026-12-08 사용자 리포트 — 생성 중(status:'generating')에 탭이 백그라운드로
+        // 밀려 폴링(setTimeout 체인)이 멈추면, 실제로는 서버가 멀쩡히 끝냈거나 끝낼
+        // 준비가 됐는데도 화면은 "초안을 작성하고 있어요"에서 몇 분이고 멈춰있는
+        // 것처럼 보였다(실사용자 사례: lockedAt이 3분 넘게 그대로라 폴링 자체가
+        // 멈춘 것으로 확인). 페이지를 새로고침해도 지금까지는 폴링을 다시 시작하는
+        // 코드가 아예 없었다 — 여기서 새로고침 시 이어서 폴링을 재개하게 한다.
+        if (data.project.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.project.status === 'generating') {
+          document.getElementById('wzLoading').style.display = 'none';
+          document.getElementById('wzForm').style.display = 'none';
+          document.getElementById('wzNavBar').style.display = 'none';
+          document.getElementById('wzDoneStep').style.display = 'block';
+          document.getElementById('wzDoneBoxIdle').style.display = 'none';
+          document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          document.getElementById('wzProgressBar').style.width = '100%';
+          wzPollGenerationStatus(0);
+          return;
+        }
 
         wzAnswers = data.project.answers || {};
         wzProgramId = data.project.program_id;
