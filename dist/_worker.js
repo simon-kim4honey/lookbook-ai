@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mxfchx02`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mxfcq35z`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -7293,7 +7293,7 @@ ${JSON.stringify(f)}
        맞춘다. */
     .rs-header { position: sticky; top: 0; z-index: 10; background: #E8EAED; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; max-width: 794px; margin: 0 auto; box-sizing: border-box; }
     .rs-back { width: 36px; height: 36px; border: none; background: #FFFFFF; border-radius: 50%; color: #333D4B; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 2px 8px rgba(15,23,42,0.06); }
-    .rs-print-btn { font-size: 13px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 9px 16px; cursor: pointer; }
+    .rs-print-btn { font-size: 13px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 9px 16px; cursor: pointer; min-width: 126px; box-sizing: border-box; text-align: center; }
     .rs-notice { max-width: 794px; margin: 10px auto 20px; background: #FFF8E1; border: 1px solid #F5D98A; border-radius: 12px; padding: 12px 14px; font-size: 12px; color: #8A6D1D; line-height: 1.6; }
     .rs-doc { max-width: 794px; margin: 0 auto; background: #FFFFFF; border-radius: 4px; box-shadow: 0 2px 16px rgba(15,23,42,0.1); padding: 56px 64px; }
     @media (max-width: 860px) { .rs-doc { padding: 24px 22px; border-radius: 16px; } }
