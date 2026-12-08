@@ -6516,6 +6516,80 @@ function gsWizardHintStyle(): string {
   `
 }
 
+// 2026-12-08 사용자 지시 — 생성 전부 끝날 때까지 기다리지 말고, 완성된 섹션부터
+// 로딩 화면에 바로바로 보여준다. generation-status 응답의 sections(서버가 이미
+// 쌓고 있던 generation_progress.partial.sectionsById를 그대로 노출)를 받아
+// 매 폴링마다 다시 그린다. 결과 페이지의 rsRenderBlock(src/index.tsx 내
+// rsRenderSection 근처)처럼 전체 블록 타입을 다 그리진 않는다 — "기다리는 동안의
+// 미리보기"일 뿐 최종본이 아니므로, 흔한 타입(제목류/본문/목록/표/아이콘통계/
+// 콜아웃)만 가볍게 그리고 나머지(이미지/차트/다이어그램 등)는 플레이스홀더
+// 한 줄로 대체해 유지보수 부담을 줄인다.
+function gsGenPreviewScript(): string {
+  return `
+    function wzGpEsc(s) {
+      var d = document.createElement('div');
+      d.textContent = s == null ? '' : String(s);
+      return d.innerHTML;
+    }
+    function wzGpRenderBlock(b) {
+      if (b.type === 'headlineBox') return b.text ? '<div class="wz-gp-headline-box">' + wzGpEsc(b.text) + '</div>' : '';
+      if (b.type === 'subhead') return b.text ? '<div class="wz-gp-subhead">' + wzGpEsc(b.text) + '</div>' : '';
+      if (b.type === 'subhead2') return b.text ? '<div class="wz-gp-subhead2">' + wzGpEsc(b.text) + '</div>' : '';
+      if (b.type === 'paragraph') return b.text ? '<p class="wz-gp-paragraph">' + wzGpEsc(b.text) + '</p>' : '';
+      if (b.type === 'callout') return b.text ? '<div class="wz-gp-callout">' + wzGpEsc(b.text) + '</div>' : '';
+      if (b.type === 'bullets' || b.type === 'bulletsSummary') {
+        return '<ul class="wz-gp-bullets">' + (b.items || []).map(function (i) { return '<li>' + wzGpEsc(i) + '</li>'; }).join('') + '</ul>';
+      }
+      if (b.type === 'table') {
+        var head = '<tr>' + (b.headers || []).map(function (h) { return '<th>' + wzGpEsc(h) + '</th>'; }).join('') + '</tr>';
+        var rows = (b.rows || []).map(function (r) { return '<tr>' + (r || []).map(function (c) { return '<td>' + wzGpEsc(c) + '</td>'; }).join('') + '</tr>'; }).join('');
+        return '<table class="wz-gp-table">' + head + rows + '</table>';
+      }
+      if (b.type === 'iconStats') {
+        var tiles = b.tiles || b.items || [];
+        return '<div class="wz-gp-icon-stats">' + tiles.map(function (t) {
+          return '<div class="wz-gp-icon-stat"><span>' + wzGpEsc(t.icon || '📌') + '</span><b>' + wzGpEsc(t.value || '') + '</b><span>' + wzGpEsc(t.label || '') + '</span></div>';
+        }).join('') + '</div>';
+      }
+      // 미지원 타입(visual/chart/diagram/evidenceGap/compareTable/timeline) — 완료 후
+      // 전체보기에서 실제로 보여주면 되므로 여기선 중립적인 플레이스홀더만 띄운다.
+      return '<div class="wz-gp-placeholder">📎 이 섹션엔 표·이미지 등 추가 콘텐츠가 포함돼 있어요 — 완료 후 전체보기에서 확인하세요.</div>';
+    }
+    function wzGpRenderSection(s) {
+      var head = '<div class="wz-gp-section-headline">' + wzGpEsc(s.headline || '') + '</div>' + (s.lead ? '<p class="wz-gp-lead">' + wzGpEsc(s.lead) + '</p>' : '');
+      var blocks = (s.blocks || []).map(wzGpRenderBlock).join('');
+      return '<div class="wz-gp-section">' + head + blocks + '</div>';
+    }
+    function wzRenderGenPreview(sections) {
+      var el = document.getElementById('wzGenPreview');
+      if (!el) return;
+      el.innerHTML = (sections || []).map(wzGpRenderSection).join('');
+    }
+  `
+}
+
+function gsGenPreviewStyle(): string {
+  return `
+    .wz-gen-preview { margin-top: 20px; text-align: left; display: flex; flex-direction: column; gap: 16px; }
+    .wz-gp-section { background: #F8F9FA; border-radius: 14px; padding: 16px; }
+    .wz-gp-section-headline { font-size: 15px; font-weight: 800; color: #191F28; margin-bottom: 4px; }
+    .wz-gp-lead { font-size: 12.5px; color: #4E5968; line-height: 1.6; margin: 0 0 10px; }
+    .wz-gp-subhead { font-size: 13.5px; font-weight: 700; color: #191F28; margin: 12px 0 6px; }
+    .wz-gp-subhead2 { font-size: 12.5px; font-weight: 700; color: #4E5968; margin: 10px 0 4px; }
+    .wz-gp-headline-box { background: #EAF2FF; border-radius: 10px; padding: 10px 12px; font-size: 13px; font-weight: 700; color: #1B64DA; text-align: center; margin-bottom: 10px; }
+    .wz-gp-paragraph { font-size: 13px; color: #333D4B; line-height: 1.65; margin: 0 0 8px; }
+    .wz-gp-bullets { margin: 0 0 8px; padding-left: 18px; font-size: 13px; color: #333D4B; line-height: 1.7; }
+    .wz-gp-callout { background: #FFF8E1; border-radius: 8px; padding: 9px 12px; font-size: 12px; color: #8A6D1D; line-height: 1.6; margin: 0 0 8px; }
+    .wz-gp-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 0 0 8px; }
+    .wz-gp-table th, .wz-gp-table td { border: 1px solid #E5E8EB; padding: 6px 8px; text-align: left; }
+    .wz-gp-table th { background: #F2F4F6; font-weight: 700; }
+    .wz-gp-icon-stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+    .wz-gp-icon-stat { flex: 1 1 calc(50% - 8px); min-width: 100px; background: #FFFFFF; border: 1px solid #EDEFF2; border-radius: 10px; padding: 10px; text-align: center; display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: #8B95A1; }
+    .wz-gp-icon-stat b { font-size: 14px; color: #191F28; }
+    .wz-gp-placeholder { font-size: 11.5px; color: #B0B8C1; background: #FFFFFF; border: 1px dashed #D1D6DB; border-radius: 8px; padding: 8px 10px; }
+  `
+}
+
 // 2026-11-02: "수출바우처" 메뉴 추가 요청 — 기존 12단계 공유 위저드(yebi/choi/
 // hope-return/youth-academy/local-creator/innov-sop)는 패션 브랜드 창업 정보
 // (브랜드명/카테고리/원가 등)를 모으는 전용 설계라 수출바우처가 필요로 하는 정보
@@ -6745,6 +6819,7 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
           <p>최대 1~2분 정도 걸릴 수 있어요.</p>
+          <div id="wzGenPreview" class="wz-gen-preview"></div>
         </div>
       </div>
     </div>
@@ -6775,6 +6850,25 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
         if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
         var data = await res.json();
         if (!data.success) { showToast(data.message || '불러오기에 실패했어요.', 'error'); location.href = '/gov-support'; return; }
+
+        // 2026-12-08 사용자 리포트 — 생성 중(status:'generating')에 탭이 백그라운드로
+        // 밀려 폴링(setTimeout 체인)이 멈추면, 실제로는 서버가 멀쩡히 끝냈거나 끝낼
+        // 준비가 됐는데도 화면은 "초안을 작성하고 있어요"에서 몇 분이고 멈춰있는
+        // 것처럼 보였다(실사용자 사례: lockedAt이 3분 넘게 그대로라 폴링 자체가
+        // 멈춘 것으로 확인). 페이지를 새로고침해도 지금까지는 폴링을 다시 시작하는
+        // 코드가 아예 없었다 — 여기서 새로고침 시 이어서 폴링을 재개하게 한다.
+        if (data.project.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.project.status === 'generating') {
+          document.getElementById('wzLoading').style.display = 'none';
+          document.getElementById('wzForm').style.display = 'none';
+          document.getElementById('wzNavBar').style.display = 'none';
+          document.getElementById('wzDoneStep').style.display = 'block';
+          document.getElementById('wzDoneBoxIdle').style.display = 'none';
+          document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          document.getElementById('wzProgressBar').style.width = '100%';
+          wzPollGenerationStatus(0);
+          return;
+        }
 
         wzAnswers = data.project.answers || {};
         wzFillFormFromAnswers();
@@ -6969,6 +7063,8 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
         var data = await res.json();
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
+        // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
+        wzRenderGenPreview(data.sections || []);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
           showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
@@ -6990,8 +7086,9 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
 
     wzLoad();
     ${gsWizardHintClientScript()}
+    ${gsGenPreviewScript()}
   </script>
-  <style>${gsWizardHintStyle()}</style>
+  <style>${gsWizardHintStyle()}${gsGenPreviewStyle()}</style>
   `
 }
 
@@ -7385,6 +7482,7 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
           <p>최대 1~2분 정도 걸릴 수 있어요.</p>
+          <div id="wzGenPreview" class="wz-gen-preview"></div>
         </div>
       </div>
     </div>
@@ -7416,6 +7514,25 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
         if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
         var data = await res.json();
         if (!data.success) { showToast(data.message || '불러오기에 실패했어요.', 'error'); location.href = '/gov-support'; return; }
+
+        // 2026-12-08 사용자 리포트 — 생성 중(status:'generating')에 탭이 백그라운드로
+        // 밀려 폴링(setTimeout 체인)이 멈추면, 실제로는 서버가 멀쩡히 끝냈거나 끝낼
+        // 준비가 됐는데도 화면은 "초안을 작성하고 있어요"에서 몇 분이고 멈춰있는
+        // 것처럼 보였다(실사용자 사례: lockedAt이 3분 넘게 그대로라 폴링 자체가
+        // 멈춘 것으로 확인). 페이지를 새로고침해도 지금까지는 폴링을 다시 시작하는
+        // 코드가 아예 없었다 — 여기서 새로고침 시 이어서 폴링을 재개하게 한다.
+        if (data.project.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.project.status === 'generating') {
+          document.getElementById('wzLoading').style.display = 'none';
+          document.getElementById('wzForm').style.display = 'none';
+          document.getElementById('wzNavBar').style.display = 'none';
+          document.getElementById('wzDoneStep').style.display = 'block';
+          document.getElementById('wzDoneBoxIdle').style.display = 'none';
+          document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          document.getElementById('wzProgressBar').style.width = '100%';
+          wzPollGenerationStatus(0);
+          return;
+        }
 
         wzAnswers = data.project.answers || {};
         wzFillFormFromAnswers();
@@ -7907,6 +8024,8 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
         var data = await res.json();
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
+        // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
+        wzRenderGenPreview(data.sections || []);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
           showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
@@ -7928,8 +8047,9 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
 
     wzLoad();
     ${gsWizardHintClientScript()}
+    ${gsGenPreviewScript()}
   </script>
-  <style>${gsWizardHintStyle()}</style>
+  <style>${gsWizardHintStyle()}${gsGenPreviewStyle()}</style>
   `
 }
 // 2026-11-06: 희망리턴패키지(재창업)도 수출바우처/초기창업패키지와 같은 이유로 전용
@@ -8299,6 +8419,7 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
           <p>텍스트와 공정 순서도 이미지를 함께 만들고 있어요. 최대 1~2분 정도 걸릴 수 있어요.</p>
+          <div id="wzGenPreview" class="wz-gen-preview"></div>
         </div>
       </div>
     </div>
@@ -8330,6 +8451,25 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
         if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
         var data = await res.json();
         if (!data.success) { showToast(data.message || '불러오기에 실패했어요.', 'error'); location.href = '/gov-support'; return; }
+
+        // 2026-12-08 사용자 리포트 — 생성 중(status:'generating')에 탭이 백그라운드로
+        // 밀려 폴링(setTimeout 체인)이 멈추면, 실제로는 서버가 멀쩡히 끝냈거나 끝낼
+        // 준비가 됐는데도 화면은 "초안을 작성하고 있어요"에서 몇 분이고 멈춰있는
+        // 것처럼 보였다(실사용자 사례: lockedAt이 3분 넘게 그대로라 폴링 자체가
+        // 멈춘 것으로 확인). 페이지를 새로고침해도 지금까지는 폴링을 다시 시작하는
+        // 코드가 아예 없었다 — 여기서 새로고침 시 이어서 폴링을 재개하게 한다.
+        if (data.project.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.project.status === 'generating') {
+          document.getElementById('wzLoading').style.display = 'none';
+          document.getElementById('wzForm').style.display = 'none';
+          document.getElementById('wzNavBar').style.display = 'none';
+          document.getElementById('wzDoneStep').style.display = 'block';
+          document.getElementById('wzDoneBoxIdle').style.display = 'none';
+          document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          document.getElementById('wzProgressBar').style.width = '100%';
+          wzPollGenerationStatus(0);
+          return;
+        }
 
         wzAnswers = data.project.answers || {};
         wzProgramId = data.project.program_id;
@@ -8755,6 +8895,8 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
         var data = await res.json();
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
+        // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
+        wzRenderGenPreview(data.sections || []);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
           showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
@@ -8776,8 +8918,9 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
 
     wzLoad();
     ${gsWizardHintClientScript()}
+    ${gsGenPreviewScript()}
   </script>
-  <style>${gsWizardHintStyle()}</style>
+  <style>${gsWizardHintStyle()}${gsGenPreviewStyle()}</style>
   `
 }
 
@@ -9150,6 +9293,7 @@ app.get('/gov-support/wizard/:id', async (c) => {
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
           <p>텍스트와 공정 순서도 이미지를 함께 만들고 있어요. 최대 1~2분 정도 걸릴 수 있어요.</p>
+          <div id="wzGenPreview" class="wz-gen-preview"></div>
         </div>
       </div>
     </div>
@@ -9183,6 +9327,25 @@ app.get('/gov-support/wizard/:id', async (c) => {
         if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
         var data = await res.json();
         if (!data.success) { showToast(data.message || '불러오기에 실패했어요.', 'error'); location.href = '/gov-support'; return; }
+
+        // 2026-12-08 사용자 리포트 — 생성 중(status:'generating')에 탭이 백그라운드로
+        // 밀려 폴링(setTimeout 체인)이 멈추면, 실제로는 서버가 멀쩡히 끝냈거나 끝낼
+        // 준비가 됐는데도 화면은 "초안을 작성하고 있어요"에서 몇 분이고 멈춰있는
+        // 것처럼 보였다(실사용자 사례: lockedAt이 3분 넘게 그대로라 폴링 자체가
+        // 멈춘 것으로 확인). 페이지를 새로고침해도 지금까지는 폴링을 다시 시작하는
+        // 코드가 아예 없었다 — 여기서 새로고침 시 이어서 폴링을 재개하게 한다.
+        if (data.project.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.project.status === 'generating') {
+          document.getElementById('wzLoading').style.display = 'none';
+          document.getElementById('wzForm').style.display = 'none';
+          document.getElementById('wzNavBar').style.display = 'none';
+          document.getElementById('wzDoneStep').style.display = 'block';
+          document.getElementById('wzDoneBoxIdle').style.display = 'none';
+          document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          document.getElementById('wzProgressBar').style.width = '100%';
+          wzPollGenerationStatus(0);
+          return;
+        }
 
         wzAnswers = data.project.answers || {};
         wzProgramId = data.project.program_id;
@@ -9648,6 +9811,8 @@ app.get('/gov-support/wizard/:id', async (c) => {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
         var data = await res.json();
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
+        // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
+        wzRenderGenPreview(data.sections || []);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
           showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
@@ -9669,8 +9834,9 @@ app.get('/gov-support/wizard/:id', async (c) => {
 
     wzLoad();
     ${gsWizardHintClientScript()}
+    ${gsGenPreviewScript()}
   </script>
-  <style>${gsWizardHintStyle()}</style>
+  <style>${gsWizardHintStyle()}${gsGenPreviewStyle()}</style>
   `, '', '지원사업 사업계획서 작성 — EZlook 지원사업 도우미', c.env.GA4_MEASUREMENT_ID))
 })
 
@@ -11325,14 +11491,37 @@ app.get('/api/gov-support/projects/:id/generation-status', async (c) => {
     if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
 
     const project = await db.prepare(
-      `SELECT id, program_id, program_name, answers, status, generation_error FROM gov_support_projects WHERE id = ? AND user_id = ?`
+      `SELECT id, program_id, program_name, answers, status, generation_error, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
     ).bind(c.req.param('id'), sess.user_id).first() as any
     if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
 
     if (project.status === 'generating') {
       await gsAdvanceGeneration(c, { id: project.id, program_id: project.program_id, program_name: project.program_name, answers: JSON.parse(project.answers || '{}') })
-      const fresh = await db.prepare(`SELECT status, generation_error FROM gov_support_projects WHERE id = ?`).bind(project.id).first() as any
-      return c.json({ success: true, status: fresh.status, message: fresh.generation_error || null })
+      const fresh = await db.prepare(`SELECT status, generation_error, generation_progress FROM gov_support_projects WHERE id = ?`).bind(project.id).first() as any
+      // 2026-12-08 사용자 지시 — 전부 끝나야 보여주지 말고 완성된 섹션부터 바로
+      // 보여준다. generation_progress.partial.sectionsById는 이미 각 단계가
+      // 끝날 때마다 쌓이고 있던 데이터라(gsAdvanceGeneration 참고) 새로 안
+      // 만들고 그대로 노출만 한다 — 모양이 generated_content.sections와 같아
+      // 결과 페이지의 rsRenderSection이 그리는 것과 동일하게 쓸 수 있다.
+      //
+      // ⚠️ 2026-12-08 — 생성은 결제 전에 이뤄지므로(위저드 완료 → 생성 → 결과
+      // 페이지에서 결제), 여기서 sectionsById를 그대로 다 내려주면 "A4 1페이지만
+      // 무료 미리보기"라는 결제 보안 경계(splitGovSupportPreview, src/gov/
+      // preview.ts — "화면 블러는 CSS일 뿐이라 진짜 경계는 응답 JSON 자체를
+      // 제한하는 것")를 완전히 우회해서 유료 전체 내용을 생성 중 화면에서
+      // 공짜로 다 보여주게 된다. /result 엔드포인트와 동일하게 unlocked_at이
+      // 없으면 미리보기 분량을 넘는 섹션은 아예 제외한다(마스킹된 채움 텍스트를
+      // 보여주는 대신 — 이 로딩 화면은 블러 처리가 없어서 채움 텍스트를 그대로
+      // 노출하면 보기에도 이상하다).
+      let sections: any[] = []
+      if (fresh.generation_progress) {
+        try { sections = Object.values(JSON.parse(fresh.generation_progress).partial?.sectionsById || {}) } catch {}
+      }
+      if (!project.unlocked_at) {
+        const preview = splitGovSupportPreview(sections as any)
+        sections = preview.sections.filter((s: any) => !s.__headLocked && !(s.blocks || []).some((b: any) => b.__locked))
+      }
+      return c.json({ success: true, status: fresh.status, message: fresh.generation_error || null, sections })
     }
 
     return c.json({ success: true, status: project.status, message: project.generation_error || null })
