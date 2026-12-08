@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mxfc4ukd`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mxfchx02`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3771,7 +3771,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'wz-hint-btn';
-        btn.textContent = '✨ 뭘 써야 할지 모르겠어요 (AI 힌트)';
+        btn.textContent = '✨ AI로 답변 예시 보기';
         btn.onclick = function () { wzRequestHint(ta, question, btn, panel); };
         // wzEnsureCharCounter()가 이후(wzShowStep 시점)에 textarea 바로 뒤에 글자수
         // 카운터를 끼워 넣을 수 있어 afterend 기준 상대 위치가 바뀔 수 있다 —
