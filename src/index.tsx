@@ -6353,7 +6353,7 @@ app.post('/api/gov-support/projects/:id/wizard-hint', async (c) => {
     const result = await gsCallClaudeWithSchema(apiKey, prompt, gsWizardHintSchema(), 2, 1200, 20000, c.env, '위저드 힌트', undefined, 'examples')
     if (!result) return c.json({ success: false, message: '힌트를 생성하지 못했어요. 잠시 후 다시 시도해주세요.' }, 502)
 
-    return c.json({ success: true, examples: result })
+    return c.json({ success: true, examples: result.slice(0, 2) })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
@@ -10290,11 +10290,17 @@ function gsSectionsSchema(sectionIds: string[]) {
 
 // 2026-12-08 사용자 지시 — 위저드 질문마다 "AI 힌트"(맞춤 예시 2개) 버튼.
 // gsSectionsSchema와 별개의 작은 스키마 — 섹션 생성 파이프라인과는 무관하다.
+// 2026-12-08: 스테이징에서 Anthropic이 400으로 거부(error_logs #58/#59) —
+// "output_config.format.schema: For 'array' type, 'minItems' values other
+// than 0 or 1 are not supported". gsSectionsSchema가 minItems:1만 쓰는 것과
+// 같은 제약이라 minItems/maxItems를 아예 빼고, "정확히 2개" 보장은 프롬프트
+// 지시문 + gsCallClaudeWithSchema의 expectCount 체크(모자라면 null 반환)에
+// 맡긴다. 혹시 더 많이 와도 호출부에서 앞 2개만 쓰도록 자른다.
 function gsWizardHintSchema() {
   return {
     type: 'object',
     properties: {
-      examples: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'string' } },
+      examples: { type: 'array', items: { type: 'string' } },
     },
     required: ['examples'],
     additionalProperties: false,
