@@ -6444,7 +6444,7 @@ function gsWizardHintClientScript(): string {
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'wz-hint-btn';
-        btn.textContent = '✨ 뭘 써야 할지 모르겠어요 (AI 힌트)';
+        btn.textContent = '✨ AI로 답변 예시 보기';
         btn.onclick = function () { wzRequestHint(ta, question, btn, panel); };
         // wzEnsureCharCounter()가 이후(wzShowStep 시점)에 textarea 바로 뒤에 글자수
         // 카운터를 끼워 넣을 수 있어 afterend 기준 상대 위치가 바뀔 수 있다 —
