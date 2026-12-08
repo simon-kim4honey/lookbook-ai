@@ -127,6 +127,11 @@ const GUARDS = [
     must: "Image 1's ${productLabel} SHAPE and PROPORTIONS must be preserved EXACTLY",
     why: '2026-10-30 추가: 신발/가방 전용 분기에서 샘플(Image 2)의 형태를 베끼지 않고 사용자가 업로드한 실제 제품(Image 1)의 모양을 그대로 유지하도록 강제하는 문구 — 의류 분기의 "LENGTH and SILHOUETTE must be preserved EXACTLY" 가드와 동일한 목적.',
   },
+  {
+    name: '사업계획서 생성(GS_WRITING_PRINCIPLES) — bullets(개조식) 블록 서술형 금지',
+    must: 'bullets(개조식) 블록은 모든 항목을 개조식 어미',
+    why: '2026-12-08 사용자 리포트: 실제 생성된 bullets(개조식) 항목이 "~했습니다/~하고 있다" 같은 서술형 문장으로 나와 공식 서류 특유의 개조식 톤이 깨짐 — 기존 문체 원칙(#5)이 "개조식과 서술형을 섞어 쓴다"고만 돼 있어 AI가 bullets 블록에도 서술형을 섞어 써버린 것. 이 가드는 이미지/영상 생성 프롬프트가 아니라 사업계획서 텍스트 생성 프롬프트(GS_WRITING_PRINCIPLES)지만, 같은 이유(에러 없이 조용히 결과물 품질만 나빠짐)로 동일한 안전장치를 적용함 — bullets는 항상 개조식만 쓰고, 서술형 혼합 허용은 paragraph/headlineBox 문단형 텍스트에만 적용되도록 명확히 분리했다.',
+  },
 ]
 
 let failed = false
