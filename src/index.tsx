@@ -6319,6 +6319,151 @@ app.patch('/api/gov-support/projects/:id/answers', async (c) => {
   }
 })
 
+// 2026-12-08 사용자 지시 — 위저드 질문마다 "AI 힌트"(맞춤 예시 2개). 클라이언트가
+// 보낸 현재 답변 상태(currentAnswers)를 그대로 쓴다 — DB의 answers를 다시 읽지
+// 않는 이유는 아직 저장되지 않은 "지금 단계에서 막 입력한 값"까지 맥락에 포함하기
+// 위해서다(소유권은 아래에서 이미 확인함). 힌트는 저장하지 않는다 — "적용"을 누르면
+// 기존 PATCH .../answers 경로를 그대로 탄다.
+app.post('/api/gov-support/projects/:id/wizard-hint', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    const sess = await db.prepare(
+      `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+
+    const project = await db.prepare(
+      `SELECT program_name FROM gov_support_projects WHERE id = ? AND user_id = ?`
+    ).bind(c.req.param('id'), sess.user_id).first() as any
+    if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
+
+    const body = await c.req.json()
+    const question = String(body.question || '').trim()
+    if (!question) return c.json({ success: false, message: '질문 정보가 없습니다.' }, 400)
+    const placeholder = String(body.placeholder || '').slice(0, 500)
+    const maxlength = Number(body.maxlength) || 0
+    const currentAnswers = body.currentAnswers && typeof body.currentAnswers === 'object' ? body.currentAnswers : {}
+    if (JSON.stringify(currentAnswers).length > 200000) return c.json({ success: false, message: '입력 내용이 너무 많습니다.' }, 400)
+
+    const apiKey = c.env.ANTHROPIC_API_KEY
+    if (!apiKey) return c.json({ success: false, message: '서버 설정 오류: ANTHROPIC_API_KEY 미설정' }, 500)
+
+    const prompt = buildWizardHintPrompt(project.program_name || '정부지원사업', question, placeholder, maxlength, currentAnswers)
+    const result = await gsCallClaudeWithSchema(apiKey, prompt, gsWizardHintSchema(), 2, 1200, 20000, c.env, '위저드 힌트', undefined, 'examples')
+    if (!result) return c.json({ success: false, message: '힌트를 생성하지 못했어요. 잠시 후 다시 시도해주세요.' }, 502)
+
+    return c.json({ success: true, examples: result })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// 2026-12-08 사용자 지시 — 위저드 질문별 "AI 힌트"(맞춤 예시 2개) 버튼.
+// 위저드 템플릿 4개(아래 gsExportVoucherWizardHtml/gsChoiWizardHtml/
+// gsHopeReturnWizardHtml + app.get('/gov-support/wizard/:id') 기본 공유 위저드)가
+// 전부 자기 완결형 <script>를 따로 갖고 있어(의도적 설계, 바로 아래 주석 참고)
+// 로직을 진짜로 공유할 수는 없다 — 대신 이 함수가 리턴하는 JS 문자열을 4곳 모두
+// 같은 자리(wzLoad() 호출 직후)에 끼워 넣어서, 고칠 땐 여기 한 곳만 고치면 되게
+// 한다. authHeaders()/wzCollectStep()/wzCurrentStep/wzAnswers/WZ_PROJECT_ID/
+// showToast는 4개 위저드 전부 이미 가지고 있는 이름이라 그대로 재사용한다.
+function gsWizardHintClientScript(): string {
+  return `
+    function wzInitHintButtons() {
+      document.querySelectorAll('.wz-field textarea.wz-textarea[id^="f_"]').forEach(function (ta) {
+        if (ta.dataset.wzHintInit) return;
+        ta.dataset.wzHintInit = '1';
+        var field = ta.closest('.wz-field');
+        var labelEl = field ? field.querySelector('.wz-field-label') : null;
+        var question = labelEl ? labelEl.textContent.replace(/\\*\\s*$/, '').trim() : '';
+        var panel = document.createElement('div');
+        panel.className = 'wz-hint-panel';
+        panel.style.display = 'none';
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'wz-hint-btn';
+        btn.textContent = '✨ 뭘 써야 할지 모르겠어요 (AI 힌트)';
+        btn.onclick = function () { wzRequestHint(ta, question, btn, panel); };
+        // wzEnsureCharCounter()가 이후(wzShowStep 시점)에 textarea 바로 뒤에 글자수
+        // 카운터를 끼워 넣을 수 있어 afterend 기준 상대 위치가 바뀔 수 있다 —
+        // data-for-id로 실제 참조하는 textarea를 명시해 디버깅/QA에서 식별 가능하게.
+        btn.dataset.forId = ta.id;
+        panel.dataset.forId = ta.id;
+        ta.insertAdjacentElement('afterend', panel);
+        ta.insertAdjacentElement('afterend', btn);
+      });
+    }
+
+    async function wzRequestHint(ta, question, btn, panel) {
+      if (typeof wzCollectStep === 'function' && typeof wzCurrentStep !== 'undefined') wzCollectStep(wzCurrentStep);
+      var origText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '생성 중...';
+      try {
+        var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/wizard-hint', {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({
+            question: question,
+            placeholder: ta.getAttribute('placeholder') || '',
+            maxlength: Number(ta.getAttribute('maxlength')) || 0,
+            currentAnswers: (typeof wzAnswers !== 'undefined' ? wzAnswers : {}),
+          }),
+        });
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '힌트 생성 실패');
+        wzRenderHintPanel(panel, ta, question, btn, data.examples || []);
+      } catch (e) {
+        showToast('힌트를 가져오지 못했어요: ' + ((e && e.message) || ''), 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    }
+
+    function wzRenderHintPanel(panel, ta, question, btn, examples) {
+      panel.innerHTML = examples.map(function (ex, i) {
+        return '<div class="wz-hint-card">' +
+          '<div class="wz-hint-card-text">' + wzHintEsc(ex) + '</div>' +
+          '<button type="button" class="wz-hint-apply-btn" data-idx="' + i + '">이 내용으로 적용</button>' +
+          '</div>';
+      }).join('') + '<button type="button" class="wz-hint-more-btn">🔄 다른 예시 보기</button>';
+      panel.style.display = 'block';
+      panel.querySelectorAll('.wz-hint-apply-btn').forEach(function (b, i) {
+        b.onclick = function () {
+          ta.value = examples[i];
+          ta.dispatchEvent(new Event('input', { bubbles: true }));
+          panel.style.display = 'none';
+          ta.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          ta.focus();
+        };
+      });
+      var moreBtn = panel.querySelector('.wz-hint-more-btn');
+      if (moreBtn) moreBtn.onclick = function () { wzRequestHint(ta, question, btn, panel); };
+    }
+
+    function wzHintEsc(s) {
+      var d = document.createElement('div');
+      d.textContent = s == null ? '' : String(s);
+      return d.innerHTML;
+    }
+
+    wzInitHintButtons();
+  `
+}
+
+function gsWizardHintStyle(): string {
+  return `
+    .wz-hint-btn { display: block; margin-top: 6px; font-size: 12px; font-weight: 600; color: #1B64DA; background: #EAF2FF; border: none; border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+    .wz-hint-btn:disabled { opacity: .6; cursor: default; }
+    .wz-hint-panel { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+    .wz-hint-card { background: #F2F4F6; border-radius: 12px; padding: 10px 12px; }
+    .wz-hint-card-text { font-size: 13px; color: #333D4B; line-height: 1.5; white-space: pre-wrap; margin-bottom: 8px; }
+    .wz-hint-apply-btn { font-size: 12px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+    .wz-hint-more-btn { align-self: flex-start; font-size: 12px; font-weight: 600; color: #8B95A1; background: none; border: none; cursor: pointer; padding: 2px 0; }
+  `
+}
+
 // 2026-11-02: "수출바우처" 메뉴 추가 요청 — 기존 12단계 공유 위저드(yebi/choi/
 // hope-return/youth-academy/local-creator/innov-sop)는 패션 브랜드 창업 정보
 // (브랜드명/카테고리/원가 등)를 모으는 전용 설계라 수출바우처가 필요로 하는 정보
@@ -6792,7 +6937,9 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
     }
 
     wzLoad();
+    ${gsWizardHintClientScript()}
   </script>
+  <style>${gsWizardHintStyle()}</style>
   `
 }
 
@@ -7728,7 +7875,9 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
     }
 
     wzLoad();
+    ${gsWizardHintClientScript()}
   </script>
+  <style>${gsWizardHintStyle()}</style>
   `
 }
 // 2026-11-06: 희망리턴패키지(재창업)도 수출바우처/초기창업패키지와 같은 이유로 전용
@@ -8574,7 +8723,9 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
     }
 
     wzLoad();
+    ${gsWizardHintClientScript()}
   </script>
+  <style>${gsWizardHintStyle()}</style>
   `
 }
 
@@ -9465,7 +9616,9 @@ app.get('/gov-support/wizard/:id', async (c) => {
     }
 
     wzLoad();
+    ${gsWizardHintClientScript()}
   </script>
+  <style>${gsWizardHintStyle()}</style>
   `, '', '지원사업 사업계획서 작성 — EZlook 지원사업 도우미', c.env.GA4_MEASUREMENT_ID))
 })
 
@@ -10135,6 +10288,48 @@ function gsSectionsSchema(sectionIds: string[]) {
   }
 }
 
+// 2026-12-08 사용자 지시 — 위저드 질문마다 "AI 힌트"(맞춤 예시 2개) 버튼.
+// gsSectionsSchema와 별개의 작은 스키마 — 섹션 생성 파이프라인과는 무관하다.
+function gsWizardHintSchema() {
+  return {
+    type: 'object',
+    properties: {
+      examples: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'string' } },
+    },
+    required: ['examples'],
+    additionalProperties: false,
+  }
+}
+
+function buildWizardHintPrompt(programName: string, question: string, placeholder: string, maxlength: number, answersSoFar: Record<string, any>): string {
+  const answersJson = JSON.stringify(answersSoFar || {})
+  return `당신은 '${programName}' 정부지원사업 사업계획서 작성을 돕는 어시스턴트다.
+사용자가 아래 질문에 어떻게 답해야 할지 막막해해서, 참고할 수 있는 예시 답변을
+2개 만들어주려 한다.
+
+[질문]
+${question}
+
+[이 질문의 입력 가이드(placeholder, 참고만 — 그대로 베끼지 말 것)]
+${placeholder || '(없음)'}
+${maxlength ? `\n[글자수 제한] ${maxlength}자 이내` : ''}
+
+[사용자가 지금까지 다른 질문들에 입력한 내용(JSON, 비어있을 수 있음)]
+${answersJson}
+
+지시사항:
+- 위 답변들을 참고해 이 사업/제품/팀과 일관된, 실제로 바로 가져다 쓸 수 있는
+  구체적인 한국어 예시 답변을 정확히 2개 작성할 것.
+- 사용자가 아직 아무것도 입력하지 않았다면(답변이 비어있다면) 이 사업 분야에서
+  흔히 있을 법한 일반적이되 구체적인 가상의 예시를 작성할 것 — "답변이 없어서
+  예시를 만들 수 없다"는 식으로 되묻거나 설명하지 말 것.
+- 2개는 서로 다른 각도(예: 접근 방식, 강조점)로 작성해 사용자가 비교해 고를 수
+  있게 할 것.
+- 각 예시는 글자수 제한을 넘지 않을 것(제한이 없으면 2~4문장 내외로 간결하게).
+- 예시 문장 안에 "예시입니다", "~라고 가정하면" 같은 메타 설명을 넣지 말고,
+  실제 사업계획서에 바로 넣을 수 있는 문장 자체만 작성할 것.`
+}
+
 // 2026-10-22: 프롬프트 지시만으로는 "JSON만 응답할 것"을 강제할 수 없어 입력이 비어있을 때
 // 모델이 설명 문장을 먼저 쓰다 파싱이 깨지는 사례가 반복됐다 — output_config.format(structured
 // outputs)으로 응답 자체를 JSON 스키마에 문법적으로 맞춰 생성하게 해 이 실패 유형을 구조적으로
@@ -10149,7 +10344,10 @@ function gsSectionsSchema(sectionIds: string[]) {
 // 모듈을 정확히 지칭하도록 보장하는 게 더 안전하다.
 async function gsCallClaudeWithSchema(
   apiKey: string, prompt: string, schema: any | null, expectCount: number, maxTokens: number, timeoutMs: number,
-  env: { LOOKBOOK_DB: D1Database; GITHUB_TOKEN?: string; ANTHROPIC_RELAY_URL?: string; ANTHROPIC_RELAY_SECRET?: string } | undefined, label: string, temperature?: number
+  env: { LOOKBOOK_DB: D1Database; GITHUB_TOKEN?: string; ANTHROPIC_RELAY_URL?: string; ANTHROPIC_RELAY_SECRET?: string } | undefined, label: string, temperature?: number,
+  // 2026-12-08 — 위저드 힌트처럼 응답 최상위 키가 'sections'가 아닌 호출부를 위한
+  // 파라미터. 생략하면 기존 호출부 전부와 동일하게 동작한다(하위 호환).
+  resultKey: string = 'sections'
 ): Promise<any[] | null> {
   try {
     // 2026-10-24: anthropic-version을 2023-06-01(3년 전)로 고정해뒀던 게 진짜 원인이었다 —
@@ -10244,7 +10442,7 @@ async function gsCallClaudeWithSchema(
       }
       return null
     }
-    const sections = parsed?.sections
+    const sections = parsed?.[resultKey]
     if (!Array.isArray(sections) || sections.length < expectCount) {
       console.error(`gov-support 섹션 생성(${label}) 결과 개수 부족:`, Array.isArray(sections) ? sections.length : typeof sections)
       if (env) {
