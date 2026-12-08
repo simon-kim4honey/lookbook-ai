@@ -5765,19 +5765,21 @@ app.get('/api/gov-support/projects/:id/result', async (c) => {
     if (projectIdParam.startsWith('example-')) {
       const programId = projectIdParam.slice('example-'.length)
       const example = await db.prepare(
-        `SELECT program_name, status, generated_content, generated_at FROM gov_support_projects WHERE program_id = ? AND is_example = 1`
+        `SELECT program_id, program_name, status, answers, generated_content, generated_at FROM gov_support_projects WHERE program_id = ? AND is_example = 1`
       ).bind(programId).first() as any
       if (!example || example.status !== 'generated' || !example.generated_content) {
         return c.json({ success: false, message: '아직 준비된 예시가 없습니다.' }, 404)
       }
       return c.json({
         success: true,
+        programId: example.program_id,
         programName: example.program_name,
         generatedAt: example.generated_at,
         unlocked: true,
         locked: false,
         unlockPrice: null,
         isExample: true,
+        answers: JSON.parse(example.answers || '{}'),
         content: JSON.parse(example.generated_content),
       })
     }
@@ -5790,7 +5792,7 @@ app.get('/api/gov-support/projects/:id/result', async (c) => {
     if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
 
     const project = await db.prepare(
-      `SELECT id, program_id, program_name, status, generated_content, generated_at, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
+      `SELECT id, program_id, program_name, status, answers, generated_content, generated_at, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
     ).bind(projectIdParam, sess.user_id).first() as any
     if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
     if (project.status !== 'generated' || !project.generated_content) {
@@ -5823,12 +5825,19 @@ app.get('/api/gov-support/projects/:id/result', async (c) => {
 
     return c.json({
       success: true,
+      programId: project.program_id,
       programName: project.program_name,
       generatedAt: project.generated_at,
       unlocked,
       locked: preview ? preview.locked : false,
       unlockPrice: unlocked ? null : gsUnlockPriceFor(sess.referrer),
       govVoucherAvailable,
+      // 2026-12-08 사용자 지시 — 예비창업패키지(yebi) 결과 페이지를 실제 공식
+      // 신청서 양식처럼 보여준다. 일반현황/개요 표는 AI 생성 콘텐츠가 아니라
+      // 위저드 원본 답변(brandName/productOutput/teamMembers 등)에서 직접
+      // 만든다 — 결제 여부와 무관한 "본인이 입력한 기초 정보"라 그대로 내려도
+      // 안전하다(유료 본문은 여전히 content.sections에서만 마스킹된다).
+      answers: JSON.parse(project.answers || '{}'),
       content: {
         ...parsed,
         sections: outSections,
@@ -12296,6 +12305,26 @@ app.get('/gov-support/result/:id', (c) => {
     .rs-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0 14px; }
     .rs-table th, .rs-table td { border: 1px solid #E5E8EB; padding: 8px 10px; text-align: left; }
     .rs-table th { background: #F8F9FA; font-weight: 700; color: #333D4B; }
+    /* 2026-12-08: 예비창업패키지(yebi) 전용 — 결과 페이지를 실제 공식 신청서 양식
+       (예비창업패키지_사업계획서_양식.pdf)처럼 보이게 하는 틀 스타일. programId==='yebi'일
+       때만 .rs-yebi-banner/.rs-yebi-*-table 클래스가 붙으므로 다른 프로그램 화면에는
+       영향 없음. */
+    .rs-yebi-title-banner { background: #F2F4F6; border: 1px solid #333D4B; border-radius: 4px; padding: 14px 18px; font-size: 16px; font-weight: 800; color: #191F28; text-align: center; margin: 0 0 18px; }
+    .rs-yebi-general-table, .rs-yebi-overview-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 0 0 20px; table-layout: fixed; }
+    .rs-yebi-general-table th, .rs-yebi-general-table td,
+    .rs-yebi-overview-table th, .rs-yebi-overview-table td { border: 1px solid #333D4B; padding: 8px 10px; text-align: left; vertical-align: top; word-break: break-word; }
+    .rs-yebi-general-table th, .rs-yebi-overview-table th { background: #E8EAED; font-weight: 700; color: #191F28; width: 130px; }
+    .rs-yebi-general-table .rs-yebi-subheader { background: #D8DCE1; text-align: center; font-weight: 700; color: #191F28; }
+    .rs-yebi-general-table .rs-yebi-table-head th { background: #EDEFF2; font-weight: 700; color: #333D4B; text-align: center; width: auto; }
+    .rs-yebi-th-sub { font-size: 11px; color: #4E5968; font-weight: 400; }
+    .rs-yebi-overview-title { font-size: 14px; font-weight: 800; color: #191F28; margin: 0 0 8px; }
+    /* 잘린 모서리 배너 — 우측 상단이 비스듬히 잘린 사각 배너 안에 기존 s.headline 텍스트 그대로. */
+    .rs-yebi-banner .rs-headline, .rs-yebi-banner .rs-edit-headline {
+      background: #1B2559; color: #FFFFFF; font-weight: 800; padding: 12px 36px 12px 16px;
+      clip-path: polygon(0 0, 100% 0, 100% 60%, calc(100% - 24px) 100%, 0 100%);
+      margin: 0 0 14px; border: none;
+    }
+    .rs-yebi-banner .rs-edit-headline { width: 100%; box-sizing: border-box; font-size: 16px; }
     .rs-visual-img { width: 100%; border-radius: 10px; margin: 10px 0; display: block; }
     .rs-visual-caption { font-size: 11.5px; color: #8B95A1; text-align: center; margin: -4px 0 14px; }
     .rs-arb { color: #D97706; }
@@ -12609,6 +12638,66 @@ app.get('/gov-support/result/:id', (c) => {
       return (locked && html) ? '<div class="rs-locked">' + html + '</div>' : html;
     }
 
+    // ─── 2026-12-08 사용자 지시 — 예비창업패키지(yebi) 결과 페이지를 실제 공식
+    // 신청서 양식(예비창업패키지_사업계획서_양식.pdf)처럼 보여준다. 섹션 본문
+    // 렌더링/편집(rsRenderBlock·rsRenderBlockEditor)은 그대로 재사용하고,
+    // 여기 3개 함수는 "양식 틀" 부분만 새로 만든다 — 일반현황/개요(요약) 표는
+    // AI 생성 콘텐츠가 아니라 위저드 원본 답변(answers)에서 직접 구성한다.
+    // teamMembers/partners가 이미 공식 양식 표 컬럼과 1:1로 같은 모양이라(생성
+    // 프롬프트가 애초에 이 양식을 겨냥해 만들어짐) 그대로 옮기기만 하면 된다.
+    function rsRenderYebiTitleBanner(programName) {
+      return '<div class="rs-yebi-title-banner">' + rsEsc(programName || '예비창업패키지') + ' 사업계획서</div>';
+    }
+
+    function rsRenderYebiTeamRows(teamMembers) {
+      var rows = (teamMembers || []).filter(function (r) { return r && (r.position || r.task || r.capability); });
+      if (!rows.length) {
+        return '<tr><td colspan="5" style="text-align:center;color:#8B95A1;">대표자 단독 창업</td></tr>';
+      }
+      return rows.map(function (r, i) {
+        return '<tr><td>' + (i + 1) + '</td><td>' + rsEsc(r.position || '') + '</td><td>' + rsEsc(r.task || '') + '</td><td>' + rsEsc(r.capability || '') + '</td><td>' + rsEsc(r.status || '') + '</td></tr>';
+      }).join('');
+    }
+
+    function rsRenderYebiGeneralTable(answers) {
+      var itemName = answers.concept || answers.brandName || '';
+      return '<table class="rs-yebi-general-table">' +
+        '<tr><th>창업아이템명</th><td colspan="3">' + rsEsc(itemName) + '</td></tr>' +
+        '<tr><th>산출물<br/><span class="rs-yebi-th-sub">(협약기간 내 목표)</span></th><td colspan="3">' + rsEsc(answers.productOutput || '') + '</td></tr>' +
+        '<tr><th>직업</th><td>—</td><th>기업(예정)명</th><td>' + rsEsc(answers.brandName || '') + '</td></tr>' +
+        '<tr><th colspan="4" class="rs-yebi-subheader">팀 구성 현황 (대표자 본인 제외)</th></tr>' +
+        '<tr class="rs-yebi-table-head"><th>순번</th><th>직위</th><th>담당 업무</th><th>보유 역량(경력 및 학력 등)</th><th>구성 상태</th></tr>' +
+        rsRenderYebiTeamRows(answers.teamMembers) +
+        '</table>';
+    }
+
+    function rsRenderYebiSectionSummary(sections, sectionId) {
+      var s = (sections || []).filter(function (x) { return x.sectionId === sectionId; })[0];
+      if (!s) return '';
+      if (s.lead) return s.lead;
+      var firstTextBlock = (s.blocks || []).filter(function (b) { return b.text; })[0];
+      return firstTextBlock ? firstTextBlock.text : '';
+    }
+
+    function rsRenderYebiOverviewTable(answers, sections) {
+      var itemName = answers.product1 || answers.brandName || '';
+      var category = answers.concept || '';
+      var overview = [answers.product1, answers.product2, answers.product3].filter(Boolean).join(' · ');
+      var rows = [
+        ['명칭', rsEsc(itemName)],
+        ['범주', rsEsc(category)],
+        ['창업 아이템 개요', rsEsc(overview)],
+        ['문제 인식<br/><span class="rs-yebi-th-sub">[Problem]</span>', rsEsc(rsRenderYebiSectionSummary(sections, 'problem'))],
+        ['실현 가능성<br/><span class="rs-yebi-th-sub">[Solution]</span>', rsEsc(rsRenderYebiSectionSummary(sections, 'solution'))],
+        ['성장전략<br/><span class="rs-yebi-th-sub">[Scale-up]</span>', rsEsc(rsRenderYebiSectionSummary(sections, 'scaleup'))],
+        ['팀 구성<br/><span class="rs-yebi-th-sub">[Team]</span>', rsEsc(rsRenderYebiSectionSummary(sections, 'team'))],
+      ];
+      return '<div class="rs-yebi-overview-title">창업 아이템 개요(요약)</div>' +
+        '<table class="rs-yebi-overview-table">' +
+        rows.map(function (r) { return '<tr><th>' + r[0] + '</th><td>' + r[1] + '</td></tr>'; }).join('') +
+        '</table>';
+    }
+
     // 2026-12-08 사용자 지시 — "수정하기" 버튼을 누를 필요 없이, 결제 완료된
     // 초안은 처음부터 바로 수정 가능한 상태로 보여준다. 이 함수는 이제
     // 결제 전 미리보기(잠긴 섹션)에만 쓰인다 — window.RS_CAN_EDIT가 true면
@@ -12621,7 +12710,11 @@ app.get('/gov-support/result/:id', (c) => {
         '<div class="rs-headline">' + rsEsc(s.headline) + '</div>' + (s.lead ? '<p class="rs-lead">' + rsEsc(s.lead) + '</p>' : ''),
         !!s.__headLocked
       );
-      return '<div class="rs-section" data-section-id="' + rsEsc(s.sectionId) + '">' + headHtml + blocksHtml + '</div>';
+      // 2026-12-08 — 예비창업패키지(yebi)는 실제 공식 신청서 양식처럼 보이도록
+      // 섹션 제목을 "잘린 모서리 배너" 스타일로 바꾼다(rs-yebi-banner, CSS만
+      // 다름 — 렌더링/편집 로직은 그대로).
+      var sectionClass = 'rs-section' + (window.RS_YEBI_SKIN ? ' rs-yebi-banner' : '');
+      return '<div class="' + sectionClass + '" data-section-id="' + rsEsc(s.sectionId) + '">' + headHtml + blocksHtml + '</div>';
     }
 
     // ─── 2026-12-08 — 섹션별 "수정하기"(결제 완료 초안 수정/보완) ───
@@ -12685,7 +12778,8 @@ app.get('/gov-support/result/:id', (c) => {
 
     function rsRenderSectionEditor(s) {
       var blocksHtml = (s.blocks || []).map(function (b, i) { return rsRenderBlockEditor(i, b); }).join('');
-      return '<div class="rs-section rs-edit-mode" data-section-id="' + rsEsc(s.sectionId) + '">' +
+      var sectionClass = 'rs-section rs-edit-mode' + (window.RS_YEBI_SKIN ? ' rs-yebi-banner' : '');
+      return '<div class="' + sectionClass + '" data-section-id="' + rsEsc(s.sectionId) + '">' +
         '<input type="text" class="rs-edit-input rs-edit-headline" value="' + rsEsc(s.headline || '') + '"/>' +
         '<textarea class="rs-edit-textarea rs-edit-lead" placeholder="리드 문장(선택)">' + rsEsc(s.lead || '') + '</textarea>' +
         blocksHtml +
@@ -13006,6 +13100,9 @@ app.get('/gov-support/result/:id', (c) => {
         // 결제 전(unlocked=false)에는 어차피 편집 버튼을 안 띄운다.
         window.RS_SECTIONS = sections;
         window.RS_CAN_EDIT = !!data.unlocked && !RS_IS_EXAMPLE;
+        // 2026-12-08 사용자 지시 — 예비창업패키지(yebi)는 실제 공식 신청서
+        // 양식과 같은 모양으로 보여준다(파일럿, 다른 프로그램은 기존 화면 그대로).
+        window.RS_YEBI_SKIN = data.programId === 'yebi';
         var hr = '<hr style="border:none;border-top:1px solid #E5E8EB;margin:28px 0;" />';
 
         // 2026-11-30: 결제 전이면(data.unlocked === false) 미리보기 분량을 넘어서는
@@ -13018,8 +13115,15 @@ app.get('/gov-support/result/:id', (c) => {
         var visibleSections = sections.slice(0, zoneStartIdx);
         var zoneSections = sections.slice(zoneStartIdx);
 
-        var html = '<h1 style="font-size:20px;font-weight:800;color:#191F28;margin:0 0 4px;">' + rsEsc(data.programName) + ' 사업계획서 초안</h1>';
-        html += '<p style="font-size:12px;color:#8B95A1;margin:0 0 24px;">AI 생성 — ' + rsEsc(data.generatedAt || '') + '</p>';
+        var html = '';
+        if (window.RS_YEBI_SKIN) {
+          html += rsRenderYebiTitleBanner(data.programName);
+          html += rsRenderYebiGeneralTable(data.answers || {});
+          html += rsRenderYebiOverviewTable(data.answers || {}, sections);
+        } else {
+          html += '<h1 style="font-size:20px;font-weight:800;color:#191F28;margin:0 0 4px;">' + rsEsc(data.programName) + ' 사업계획서 초안</h1>';
+          html += '<p style="font-size:12px;color:#8B95A1;margin:0 0 24px;">AI 생성 — ' + rsEsc(data.generatedAt || '') + '</p>';
+        }
         // 2026-12-08 사용자 지시 — "수정하기" 버튼 없이, 결제 완료된 초안은
         // 처음부터 바로 수정 가능한 상태로 보여준다.
         html += visibleSections.map(window.RS_CAN_EDIT ? rsRenderSectionEditor : rsRenderSection).join(hr);
