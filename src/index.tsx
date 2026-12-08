@@ -11492,7 +11492,7 @@ app.get('/api/gov-support/projects/:id/generation-status', async (c) => {
     if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
 
     const project = await db.prepare(
-      `SELECT id, program_id, program_name, answers, status, generation_error FROM gov_support_projects WHERE id = ? AND user_id = ?`
+      `SELECT id, program_id, program_name, answers, status, generation_error, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
     ).bind(c.req.param('id'), sess.user_id).first() as any
     if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
 
@@ -11504,9 +11504,23 @@ app.get('/api/gov-support/projects/:id/generation-status', async (c) => {
       // 끝날 때마다 쌓이고 있던 데이터라(gsAdvanceGeneration 참고) 새로 안
       // 만들고 그대로 노출만 한다 — 모양이 generated_content.sections와 같아
       // 결과 페이지의 rsRenderSection이 그리는 것과 동일하게 쓸 수 있다.
+      //
+      // ⚠️ 2026-12-08 — 생성은 결제 전에 이뤄지므로(위저드 완료 → 생성 → 결과
+      // 페이지에서 결제), 여기서 sectionsById를 그대로 다 내려주면 "A4 1페이지만
+      // 무료 미리보기"라는 결제 보안 경계(splitGovSupportPreview, src/gov/
+      // preview.ts — "화면 블러는 CSS일 뿐이라 진짜 경계는 응답 JSON 자체를
+      // 제한하는 것")를 완전히 우회해서 유료 전체 내용을 생성 중 화면에서
+      // 공짜로 다 보여주게 된다. /result 엔드포인트와 동일하게 unlocked_at이
+      // 없으면 미리보기 분량을 넘는 섹션은 아예 제외한다(마스킹된 채움 텍스트를
+      // 보여주는 대신 — 이 로딩 화면은 블러 처리가 없어서 채움 텍스트를 그대로
+      // 노출하면 보기에도 이상하다).
       let sections: any[] = []
       if (fresh.generation_progress) {
         try { sections = Object.values(JSON.parse(fresh.generation_progress).partial?.sectionsById || {}) } catch {}
+      }
+      if (!project.unlocked_at) {
+        const preview = splitGovSupportPreview(sections as any)
+        sections = preview.sections.filter((s: any) => !s.__headLocked && !(s.blocks || []).some((b: any) => b.__locked))
       }
       return c.json({ success: true, status: fresh.status, message: fresh.generation_error || null, sections })
     }
