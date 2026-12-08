@@ -6008,6 +6008,59 @@ app.get('/api/gov-support/projects/:id/export-docx', async (c) => {
   }
 })
 
+// 2026-12-08 사용자 지시 — 결제 완료된 초안을 결과 페이지에서 바로 수정/보완.
+// generated_content만 갱신하면 같은 화면과 export-docx(바로 위, 같은 컬럼을
+// 그 자리에서 다시 읽음) 양쪽에 자동으로 반영된다 — 그래서 저장 대상은 이
+// 컬럼 하나뿐이다. 섹션을 통째로 교체하는 이유는 블록 타입이 다양해서(아래
+// rsRenderBlock 참고) 필드별 부분 패치보다 훨씬 단순하고 안전하기 때문 —
+// 클라이언트는 항상 완전한 섹션 객체를 들고 있다가 그대로 되돌려준다.
+// sectionId로 찾는 이유 — 결과 페이지(rsLoad)는 표시할 때 GS_DISPLAY_ORDER로
+// summary를 맨 앞에 오도록 재정렬해서 보여준다. 그 "화면상 순서"의 index를
+// 그대로 여기 넘기면 DB에 저장된 원본 순서(sections 배열)와 어긋나 엉뚱한
+// 섹션을 덮어쓸 수 있다 — 화면 순서와 무관한 sectionId만 신뢰한다.
+app.patch('/api/gov-support/projects/:id/content', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    const sess = await db.prepare(
+      `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+
+    const project = await db.prepare(
+      `SELECT generated_content, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
+    ).bind(c.req.param('id'), sess.user_id).first() as any
+    if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
+    if (!project.unlocked_at) return c.json({ success: false, message: '결제 후 수정할 수 있습니다.', code: 'PAYMENT_REQUIRED' }, 402)
+    if (!project.generated_content) return c.json({ success: false, message: '아직 생성된 초안이 없습니다.' }, 400)
+
+    const body = await c.req.json()
+    const section = body.section
+    if (!section || typeof section !== 'object' || typeof section.sectionId !== 'string' || !section.sectionId) {
+      return c.json({ success: false, message: '섹션 데이터가 없습니다.' }, 400)
+    }
+    if (typeof section.headline !== 'string' || typeof section.lead !== 'string' || !Array.isArray(section.blocks)) {
+      return c.json({ success: false, message: '섹션 형식이 올바르지 않습니다.' }, 400)
+    }
+    if (JSON.stringify(section).length > 50000) return c.json({ success: false, message: '내용이 너무 많습니다.' }, 400)
+
+    const parsed = JSON.parse(project.generated_content)
+    const sections = parsed.sections || []
+    const idx = sections.findIndex((s: any) => s.sectionId === section.sectionId)
+    if (idx === -1) return c.json({ success: false, message: '섹션을 찾을 수 없습니다.' }, 400)
+
+    sections[idx] = section
+    parsed.sections = sections
+    await db.prepare(
+      `UPDATE gov_support_projects SET generated_content = ?, updated_at = datetime('now') WHERE id = ?`
+    ).bind(JSON.stringify(parsed), c.req.param('id')).run()
+
+    return c.json({ success: true })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
 // POST /api/gov-support/projects/:id/unlock/prepare — 사업계획서 전체보기/다운로드
 // 잠금해제 결제 준비. 기존 크레딧 결제(/api/payments/prepare)와 같은 PG(토스/나이스페이)
 // 결제창을 그대로 재사용하되, 크레딧 패키지가 아니라 이 프로젝트 1건을 가리키는
@@ -12004,9 +12057,31 @@ app.get('/gov-support/result/:id', (c) => {
     .rs-notice { max-width: 794px; margin: 10px auto 20px; background: #FFF8E1; border: 1px solid #F5D98A; border-radius: 12px; padding: 12px 14px; font-size: 12px; color: #8A6D1D; line-height: 1.6; }
     .rs-doc { max-width: 794px; margin: 0 auto; background: #FFFFFF; border-radius: 4px; box-shadow: 0 2px 16px rgba(15,23,42,0.1); padding: 56px 64px; }
     @media (max-width: 860px) { .rs-doc { padding: 24px 22px; border-radius: 16px; } }
-    .rs-section { margin-bottom: 36px; }
+    .rs-section { margin-bottom: 36px; position: relative; }
     .rs-section:last-child { margin-bottom: 0; }
     .rs-section-badge { display: inline-block; font-size: 10.5px; font-weight: 700; color: #3182F6; background: #EAF2FF; border-radius: 999px; padding: 3px 9px; margin-bottom: 8px; }
+    /* 2026-12-08 — 결제 완료 초안은 "수정하기" 클릭 없이 처음부터 바로 수정
+       가능한 상태로 보여준다(rsRenderSectionEditor). */
+    .rs-edit-mode { background: #F8F9FA; border: 1px dashed #D1D6DB; border-radius: 14px; padding: 16px; }
+    .rs-edit-input, .rs-edit-textarea { width: 100%; box-sizing: border-box; font-family: inherit; font-size: 13px; color: #191F28; border: 1px solid #E5E8EB; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+    .rs-edit-headline { font-size: 15px; font-weight: 700; }
+    .rs-edit-textarea { min-height: 54px; resize: vertical; }
+    .rs-edit-block { margin-bottom: 12px; }
+    .rs-edit-removable-row { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
+    .rs-edit-removable-row .rs-edit-textarea, .rs-edit-removable-row .rs-edit-input { margin-bottom: 0; flex: 1; }
+    .rs-edit-tile-row { flex-wrap: wrap; }
+    .rs-edit-tile-row .rs-edit-input { flex: 1; min-width: 60px; }
+    .rs-edit-remove-btn { flex-shrink: 0; font-size: 11.5px; color: #F04452; background: none; border: 1px solid #F3C6C9; border-radius: 8px; padding: 6px 9px; cursor: pointer; }
+    .rs-edit-add-btn { font-size: 12px; font-weight: 600; color: #1B64DA; background: #EAF2FF; border: none; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+    .rs-edit-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+    .rs-edit-table th { font-size: 11.5px; color: #8B95A1; text-align: left; padding: 4px 6px; }
+    .rs-edit-table td { padding: 3px; }
+    .rs-edit-table .rs-edit-cell { margin-bottom: 0; }
+    .rs-edit-readonly-note { font-size: 11px; color: #B0B8C1; margin: -6px 0 12px; }
+    .rs-edit-actions { display: flex; gap: 8px; margin-top: 12px; }
+    .rs-edit-save-btn { font-size: 13px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 9px 18px; cursor: pointer; }
+    .rs-edit-save-btn:disabled { opacity: .6; cursor: default; }
+    .rs-edit-cancel-btn { font-size: 13px; font-weight: 600; color: #4E5968; background: #F2F4F6; border: none; border-radius: 999px; padding: 9px 18px; cursor: pointer; }
     .rs-headline { font-size: 18px; font-weight: 800; color: #191F28; line-height: 1.4; margin: 0 0 8px; }
     .rs-lead { font-size: 13.5px; color: #4E5968; line-height: 1.6; margin: 0 0 16px; }
     .rs-subhead { font-size: 15px; font-weight: 700; color: #191F28; margin: 18px 0 8px; }
@@ -12090,6 +12165,12 @@ app.get('/gov-support/result/:id', (c) => {
       /* §11-6 — 14종 블록 전부 페이지 경계에서 잘리지 않게(표·도식 포함) */
       .rs-headline-box, .rs-subhead2, .rs-icon-stats, .rs-table, .rs-bullets,
       .rs-visual-img, .rs-chart, .rs-evidence-gap { break-inside: avoid; page-break-inside: avoid; }
+      /* 2026-12-08 — 결제 완료 초안이 이제 항상 편집 폼(input/textarea)으로
+         렌더되므로, 인쇄/PDF 저장 시에는 입력칸 테두리·배경을 지워 일반 문서
+         텍스트처럼 보이게 하고 추가/삭제/저장 버튼은 숨긴다. */
+      .rs-edit-mode { background: none; border: none; padding: 0; }
+      .rs-edit-input, .rs-edit-textarea { border: none; padding: 0; resize: none; background: none; }
+      .rs-edit-add-btn, .rs-edit-remove-btn, .rs-edit-actions, .rs-edit-readonly-note { display: none !important; }
     }
   </style>
 
@@ -12338,6 +12419,10 @@ app.get('/gov-support/result/:id', (c) => {
       return (locked && html) ? '<div class="rs-locked">' + html + '</div>' : html;
     }
 
+    // 2026-12-08 사용자 지시 — "수정하기" 버튼을 누를 필요 없이, 결제 완료된
+    // 초안은 처음부터 바로 수정 가능한 상태로 보여준다. 이 함수는 이제
+    // 결제 전 미리보기(잠긴 섹션)에만 쓰인다 — window.RS_CAN_EDIT가 true면
+    // rsLoad()가 애초에 rsRenderSectionEditor를 사용한다.
     function rsRenderSection(s) {
       var blocksHtml = (s.blocks || []).map(function (b) {
         return rsLockWrap(rsRenderBlock(b), !!b.__locked);
@@ -12346,7 +12431,181 @@ app.get('/gov-support/result/:id', (c) => {
         '<div class="rs-headline">' + rsEsc(s.headline) + '</div>' + (s.lead ? '<p class="rs-lead">' + rsEsc(s.lead) + '</p>' : ''),
         !!s.__headLocked
       );
-      return '<div class="rs-section">' + headHtml + blocksHtml + '</div>';
+      return '<div class="rs-section" data-section-id="' + rsEsc(s.sectionId) + '">' + headHtml + blocksHtml + '</div>';
+    }
+
+    // ─── 2026-12-08 — 섹션별 "수정하기"(결제 완료 초안 수정/보완) ───
+    // 텍스트/목록/표(table·timeline)/아이콘통계만 지원한다. 이미지(visual)/
+    // 차트(chart)/다이어그램(diagram)/근거 플레이스홀더(evidenceGap)/비교표
+    // (compareTable, rows가 배열이 아니라 subject별 객체라 구조가 달라 단순
+    // 그리드로 못 다룸)는 읽기 전용으로 그대로 보여준다.
+    var RS_EDIT_TEXT_TYPES = ['headlineBox', 'subhead', 'subhead2', 'paragraph', 'callout'];
+    var RS_EDIT_ITEMS_TYPES = ['bullets', 'bulletsSummary'];
+    var RS_EDIT_TABLE_TYPES = ['table', 'timeline'];
+
+    function rsRenderBlockEditor(blockIndex, b) {
+      var attr = ' data-block-index="' + blockIndex + '"';
+      if (RS_EDIT_TEXT_TYPES.indexOf(b.type) !== -1) {
+        return '<div class="rs-edit-block" data-edit-type="text"' + attr + '>' +
+          '<textarea class="rs-edit-textarea">' + rsEsc(b.text || '') + '</textarea>' +
+          '</div>';
+      }
+      if (RS_EDIT_ITEMS_TYPES.indexOf(b.type) !== -1) {
+        var items = b.items || [];
+        return '<div class="rs-edit-block" data-edit-type="items"' + attr + '>' +
+          '<div class="rs-edit-items">' + items.map(function (it) {
+            return '<div class="rs-edit-removable-row"><textarea class="rs-edit-textarea rs-edit-item">' + rsEsc(it) + '</textarea>' +
+              '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>';
+          }).join('') + '</div>' +
+          '<button type="button" class="rs-edit-add-btn" onclick="rsEditAddItem(this)">+ 항목 추가</button>' +
+          '</div>';
+      }
+      if (RS_EDIT_TABLE_TYPES.indexOf(b.type) !== -1) {
+        var headers = b.headers || b.columns || [];
+        var numCols = headers.length || 1;
+        var rows = (b.rows || []).map(function (r) { return rsNormalizeRow(r, numCols); });
+        var headRow = '<tr>' + headers.map(function (h) { return '<th>' + rsEsc(h) + '</th>'; }).join('') + '<th></th></tr>';
+        var bodyRows = rows.map(function (r) {
+          return '<tr class="rs-edit-removable-row">' + r.map(function (cell) {
+            return '<td><input type="text" class="rs-edit-input rs-edit-cell" value="' + rsEsc(cell) + '"/></td>';
+          }).join('') + '<td><button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></td></tr>';
+        }).join('');
+        return '<div class="rs-edit-block" data-edit-type="table" data-cols="' + numCols + '"' + attr + '>' +
+          '<table class="rs-edit-table"><thead>' + headRow + '</thead><tbody>' + bodyRows + '</tbody></table>' +
+          '<button type="button" class="rs-edit-add-btn" onclick="rsEditAddRow(this)">+ 행 추가</button>' +
+          '</div>';
+      }
+      if (b.type === 'iconStats') {
+        var tiles = b.tiles || b.items || [];
+        return '<div class="rs-edit-block" data-edit-type="iconStats" data-tiles-key="' + (b.tiles ? 'tiles' : 'items') + '"' + attr + '>' +
+          tiles.map(function (t) {
+            return '<div class="rs-edit-removable-row rs-edit-tile-row">' +
+              '<input type="text" class="rs-edit-input rs-edit-tile-icon" value="' + rsEsc(t.icon || '') + '" placeholder="아이콘"/>' +
+              '<input type="text" class="rs-edit-input rs-edit-tile-value" value="' + rsEsc(t.value || '') + '" placeholder="값"/>' +
+              '<input type="text" class="rs-edit-input rs-edit-tile-label" value="' + rsEsc(t.label || '') + '" placeholder="라벨"/>' +
+              '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>';
+          }).join('') +
+          '<button type="button" class="rs-edit-add-btn" onclick="rsEditAddTile(this)">+ 항목 추가</button>' +
+          '</div>';
+      }
+      // 미지원 타입 — 읽기 전용으로 그대로 보여주고 안내만 덧붙인다.
+      return '<div class="rs-edit-block rs-edit-readonly"' + attr + '>' + rsRenderBlock(b) +
+        '<div class="rs-edit-readonly-note">이 항목은 여기서 수정할 수 없어요</div></div>';
+    }
+
+    function rsRenderSectionEditor(s) {
+      var blocksHtml = (s.blocks || []).map(function (b, i) { return rsRenderBlockEditor(i, b); }).join('');
+      return '<div class="rs-section rs-edit-mode" data-section-id="' + rsEsc(s.sectionId) + '">' +
+        '<input type="text" class="rs-edit-input rs-edit-headline" value="' + rsEsc(s.headline || '') + '"/>' +
+        '<textarea class="rs-edit-textarea rs-edit-lead" placeholder="리드 문장(선택)">' + rsEsc(s.lead || '') + '</textarea>' +
+        blocksHtml +
+        '<div class="rs-edit-actions">' +
+          '<button type="button" class="rs-edit-save-btn" onclick="rsSaveSection(' + "'" + s.sectionId + "'" + ')">저장</button>' +
+          '<button type="button" class="rs-edit-cancel-btn" onclick="rsCancelEdit(' + "'" + s.sectionId + "'" + ')">취소</button>' +
+        '</div>' +
+        '</div>';
+    }
+
+    function rsFindSection(sectionId) {
+      return (window.RS_SECTIONS || []).find(function (s) { return s.sectionId === sectionId; });
+    }
+
+    // "수정하기" 토글이 없어졌으니 취소는 "마지막 저장된 내용으로 되돌리기"다
+    // (window.RS_SECTIONS는 rsSaveSection 성공 시에만 갱신되므로 늘 최신 저장본).
+    function rsCancelEdit(sectionId) {
+      var section = rsFindSection(sectionId);
+      var el = document.querySelector('.rs-section[data-section-id="' + sectionId + '"]');
+      if (!section || !el) return;
+      el.outerHTML = rsRenderSectionEditor(section);
+    }
+
+    function rsEditRemoveRow(btn) {
+      var row = btn.closest('.rs-edit-removable-row');
+      if (row) row.remove();
+    }
+
+    function rsEditAddItem(btn) {
+      var container = btn.previousElementSibling;
+      container.insertAdjacentHTML('beforeend', '<div class="rs-edit-removable-row"><textarea class="rs-edit-textarea rs-edit-item"></textarea>' +
+        '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>');
+    }
+
+    function rsEditAddRow(btn) {
+      var block = btn.closest('.rs-edit-block');
+      var tbody = block.querySelector('tbody');
+      var numCols = Number(block.dataset.cols) || 1;
+      var cells = '';
+      for (var i = 0; i < numCols; i++) cells += '<td><input type="text" class="rs-edit-input rs-edit-cell"/></td>';
+      tbody.insertAdjacentHTML('beforeend', '<tr class="rs-edit-removable-row">' + cells + '<td><button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></td></tr>');
+    }
+
+    function rsEditAddTile(btn) {
+      btn.insertAdjacentHTML('beforebegin', '<div class="rs-edit-removable-row rs-edit-tile-row">' +
+        '<input type="text" class="rs-edit-input rs-edit-tile-icon" placeholder="아이콘"/>' +
+        '<input type="text" class="rs-edit-input rs-edit-tile-value" placeholder="값"/>' +
+        '<input type="text" class="rs-edit-input rs-edit-tile-label" placeholder="라벨"/>' +
+        '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>');
+    }
+
+    async function rsSaveSection(sectionId) {
+      var original = rsFindSection(sectionId);
+      var sectionEl = document.querySelector('.rs-section[data-section-id="' + sectionId + '"]');
+      if (!original || !sectionEl) return;
+
+      var blocks = (original.blocks || []).map(function (b, i) {
+        var blockEl = sectionEl.querySelector('.rs-edit-block[data-block-index="' + i + '"]');
+        if (!blockEl || blockEl.classList.contains('rs-edit-readonly')) return b;
+        var clone = Object.assign({}, b);
+        var editType = blockEl.dataset.editType;
+        if (editType === 'text') {
+          clone.text = blockEl.querySelector('.rs-edit-textarea').value;
+        } else if (editType === 'items') {
+          clone.items = Array.prototype.map.call(blockEl.querySelectorAll('.rs-edit-item'), function (ta) { return ta.value; })
+            .filter(function (v) { return v.trim() !== ''; });
+        } else if (editType === 'table') {
+          clone.rows = Array.prototype.map.call(blockEl.querySelectorAll('tbody tr'), function (tr) {
+            return Array.prototype.map.call(tr.querySelectorAll('.rs-edit-cell'), function (inp) { return inp.value; });
+          });
+        } else if (editType === 'iconStats') {
+          var newTiles = Array.prototype.map.call(blockEl.querySelectorAll('.rs-edit-tile-row'), function (row) {
+            return {
+              icon: row.querySelector('.rs-edit-tile-icon').value,
+              value: row.querySelector('.rs-edit-tile-value').value,
+              label: row.querySelector('.rs-edit-tile-label').value,
+            };
+          });
+          clone[blockEl.dataset.tilesKey] = newTiles;
+        }
+        return clone;
+      });
+
+      var section = Object.assign({}, original, {
+        headline: sectionEl.querySelector('.rs-edit-headline').value,
+        lead: sectionEl.querySelector('.rs-edit-lead').value,
+        blocks: blocks,
+      });
+
+      var saveBtn = sectionEl.querySelector('.rs-edit-save-btn');
+      var token = localStorage.getItem('lookbook_token') || '';
+      try {
+        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '저장 중...'; }
+        var res = await fetch('/api/gov-support/projects/' + RS_PROJECT_ID + '/content', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
+          body: JSON.stringify({ section: section }),
+        });
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '저장 실패');
+        var idx = window.RS_SECTIONS.findIndex(function (s) { return s.sectionId === sectionId; });
+        if (idx !== -1) window.RS_SECTIONS[idx] = section;
+        // "수정하기" 토글이 없어져서 저장 후에도 계속 편집 폼 그대로 둔다(읽기
+        // 모드로 돌아갈 필요가 없음) — DOM을 안 바꾸니 스크롤/포커스도 안 끊긴다.
+        showToast('수정 내용이 저장됐어요.', 'success');
+      } catch (e) {
+        showToast('저장하지 못했어요: ' + ((e && e.message) || ''), 'error');
+      } finally {
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '저장'; }
+      }
     }
 
     // 화면 하단에 고정된 별도 바 — 본문(블러 처리된 구간 포함)과 절대 겹치지 않도록
@@ -12552,6 +12811,11 @@ app.get('/gov-support/result/:id', (c) => {
         var sections = (data.content.sections || []).slice().sort(function (a, b) {
           return GS_DISPLAY_ORDER.indexOf(a.sectionId) - GS_DISPLAY_ORDER.indexOf(b.sectionId);
         });
+        // 2026-12-08 — 결제 완료 후 "수정하기" 기능이 섹션을 sectionId로 찾아
+        // 고칠 수 있도록 전역에 노출(이 변수는 원래 rsLoad() 지역 변수였다).
+        // 결제 전(unlocked=false)에는 어차피 편집 버튼을 안 띄운다.
+        window.RS_SECTIONS = sections;
+        window.RS_CAN_EDIT = !!data.unlocked && !RS_IS_EXAMPLE;
         var hr = '<hr style="border:none;border-top:1px solid #E5E8EB;margin:28px 0;" />';
 
         // 2026-11-30: 결제 전이면(data.unlocked === false) 미리보기 분량을 넘어서는
@@ -12566,7 +12830,9 @@ app.get('/gov-support/result/:id', (c) => {
 
         var html = '<h1 style="font-size:20px;font-weight:800;color:#191F28;margin:0 0 4px;">' + rsEsc(data.programName) + ' 사업계획서 초안</h1>';
         html += '<p style="font-size:12px;color:#8B95A1;margin:0 0 24px;">AI 생성 — ' + rsEsc(data.generatedAt || '') + '</p>';
-        html += visibleSections.map(rsRenderSection).join(hr);
+        // 2026-12-08 사용자 지시 — "수정하기" 버튼 없이, 결제 완료된 초안은
+        // 처음부터 바로 수정 가능한 상태로 보여준다.
+        html += visibleSections.map(window.RS_CAN_EDIT ? rsRenderSectionEditor : rsRenderSection).join(hr);
         if (zoneSections.length) {
           if (visibleSections.length) html += hr;
           html += '<div class="rs-locked-zone">' + zoneSections.map(rsRenderSection).join(hr) + rsPaywallHtml(data) + '</div>';
