@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mxeb6z3v`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mxee1au7`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3744,7 +3744,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     })();
   <\/script>
   `,``,`패션 제조 브랜드를 위한 정부지원사업 사업계획서 작성 도우미 — 예비창업패키지·초기창업패키지 등 9개 사업`,e.env.GA4_MEASUREMENT_ID))});var Tx=[`yebi`,`choi`,`hope-return`,`youth-academy`,`local-creator`,`innov-sop`,`export-voucher`,`smart-store`,`online-channel`,`innov-voucher`,`standard`];Q.post(`/api/gov-support/projects`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``,r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let i=await e.req.json(),a=String(i.programId||``),o=wx.find(e=>e.id===a);if(!o||!Tx.includes(a))return e.json({success:!1,message:`아직 지원하지 않는 사업입니다.`},400);let s=crypto.randomUUID();return await t.prepare(`INSERT INTO gov_support_projects (id, user_id, program_id, program_name, answers) VALUES (?,?,?,?,'{}')`).bind(s,r.user_id,a,o.name).run(),e.json({success:!0,projectId:s})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/gov-support/projects`,async e=>{e.header(`Cache-Control`,`no-store`);let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``,r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let{results:i}=await t.prepare(`SELECT id, program_id, program_name, status, created_at, updated_at, generated_at FROM gov_support_projects WHERE user_id = ? ORDER BY updated_at DESC`).bind(r.user_id).all();return e.json({success:!0,projects:i||[]})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/gov-support/projects/:id`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``,r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let i=await t.prepare(`SELECT id, program_id, program_name, answers, status, updated_at FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(e.req.param(`id`),r.user_id).first();return i?e.json({success:!0,project:{...i,answers:JSON.parse(i.answers||`{}`)}}):e.json({success:!1,message:`프로젝트를 찾을 수 없습니다.`},404)}catch(t){return e.json({success:!1,message:t.message},500)}});async function Ex(e,t,n,r){let i=await e.prepare(`SELECT generated_content, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(t,n).first();if(!i)return!1;if(i.unlocked_at)return!0;try{let{sections:e}=dy(JSON.parse(i.generated_content||`{}`).sections||[]);for(let t of e)for(let e of t.blocks||[])if(r(e)&&!e.__maskedVisual)return!0}catch{}return!1}Q.get(`/api/gov-support/projects/:id/result`,async e=>{e.header(`Cache-Control`,`no-store`);let t=e.env.LOOKBOOK_DB;try{let n=e.req.param(`id`);if(n.startsWith(`example-`)){let r=n.slice(8),i=await t.prepare(`SELECT program_name, status, generated_content, generated_at FROM gov_support_projects WHERE program_id = ? AND is_example = 1`).bind(r).first();return!i||i.status!==`generated`||!i.generated_content?e.json({success:!1,message:`아직 준비된 예시가 없습니다.`},404):e.json({success:!0,programName:i.program_name,generatedAt:i.generated_at,unlocked:!0,locked:!1,unlockPrice:null,isExample:!0,content:JSON.parse(i.generated_content)})}let r=e.req.header(`X-Session-Token`)||``,i=await t.prepare(`SELECT s.user_id, u.referrer FROM user_sessions s JOIN users u ON u.id = s.user_id
-       WHERE s.token = ? AND s.expires_at > datetime('now')`).bind(r).first();if(!i)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let a=await t.prepare(`SELECT id, program_id, program_name, status, generated_content, generated_at, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(n,i.user_id).first();if(!a)return e.json({success:!1,message:`프로젝트를 찾을 수 없습니다.`},404);if(a.status!==`generated`||!a.generated_content)return e.json({success:!1,message:`아직 생성된 초안이 없습니다.`},400);let o=JSON.parse(a.generated_content),s=!!a.unlocked_at,l=s?null:dy(o.sections||[]),u=l?l.sections:o.sections||[],d=!!l&&u.some(e=>(e.blocks||[]).some(e=>e.visualId===`process-flow`&&e.__maskedVisual)),f=!1;return s||(f=!!await t.prepare(`SELECT 1 FROM unlock_vouchers WHERE user_id = ? AND product = 'gov_support_unlock' AND status = 'unused' LIMIT 1`).bind(i.user_id).first()),e.json({success:!0,programName:a.program_name,generatedAt:a.generated_at,unlocked:s,locked:l?l.locked:!1,unlockPrice:s?null:yx(i.referrer),govVoucherAvailable:f,content:{...o,sections:u,processImageUrl:d?void 0:o.processImageUrl}})}catch(t){return e.json({success:!1,message:t.message},500)}});function Dx(e){let t=e.match(/^data:([^;]+);base64,([\s\S]*)$/);if(!t)return new Response(JSON.stringify({success:!1,message:`잘못된 이미지 형식입니다.`}),{status:500,headers:{"Content-Type":`application/json`}});let n=t[1],r=atob(t[2]),i=new Uint8Array(r.length);for(let e=0;e<r.length;e++)i[e]=r.charCodeAt(e);return new Response(i,{status:200,headers:{"Content-Type":n,"Cache-Control":`private, max-age=31536000, immutable`}})}Q.get(`/api/gov-support/projects/:id/process-image`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.param(`id`);if(n.startsWith(`example-`)){let r=n.slice(8),i=await t.prepare(`SELECT process_image_b64 FROM gov_support_projects WHERE program_id = ? AND is_example = 1`).bind(r).first();return!i||!i.process_image_b64?e.json({success:!1,message:`이미지를 찾을 수 없습니다.`},404):Dx(i.process_image_b64)}let r=e.req.header(`X-Session-Token`)||e.req.query(`token`)||``,i=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(r).first();if(!i)return e.json({success:!1,message:`로그인이 필요합니다.`},401);if(!await Ex(t,n,i.user_id,e=>e.visualId===`process-flow`))return e.json({success:!1,message:`결제 후 확인할 수 있습니다.`,code:`PAYMENT_REQUIRED`},402);let a=await t.prepare(`SELECT process_image_b64 FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(n,i.user_id).first();return!a||!a.process_image_b64?e.json({success:!1,message:`이미지를 찾을 수 없습니다.`},404):Dx(a.process_image_b64)}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/gov-support/projects/:id/visual-image/:key`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.param(`id`),r=e.req.param(`key`);if(n.startsWith(`example-`)){let i=n.slice(8),a=(await t.prepare(`SELECT json_extract(visual_images_b64, ?) as data_uri FROM gov_support_projects WHERE program_id = ? AND is_example = 1 AND visual_images_b64 IS NOT NULL`).bind(`$."${r}"`,i).first())?.data_uri;return a?Dx(a):e.json({success:!1,message:`이미지를 찾을 수 없습니다.`},404)}let i=e.req.header(`X-Session-Token`)||e.req.query(`token`)||``,a=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(i).first();if(!a)return e.json({success:!1,message:`로그인이 필요합니다.`},401);if(!await Ex(t,n,a.user_id,e=>typeof e.visualUrl==`string`&&e.visualUrl.indexOf(`/visual-image/`+r)!==-1))return e.json({success:!1,message:`결제 후 확인할 수 있습니다.`,code:`PAYMENT_REQUIRED`},402);let o=(await t.prepare(`SELECT json_extract(visual_images_b64, ?) as data_uri FROM gov_support_projects WHERE id = ? AND user_id = ? AND visual_images_b64 IS NOT NULL`).bind(`$."${r}"`,n,a.user_id).first())?.data_uri;return o?Dx(o):e.json({success:!1,message:`이미지를 찾을 수 없습니다.`},404)}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/gov-support/projects/:id/export-docx`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||e.req.query(`token`)||``,r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let i=await t.prepare(`SELECT program_name, status, generated_content, generated_at, process_image_b64, visual_images_b64, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(e.req.param(`id`),r.user_id).first();if(!i)return e.json({success:!1,message:`프로젝트를 찾을 수 없습니다.`},404);if(i.status!==`generated`||!i.generated_content)return e.json({success:!1,message:`아직 생성된 초안이 없습니다.`},400);if(!i.unlocked_at)return e.json({success:!1,message:`결제 후 다운로드할 수 있습니다.`,code:`PAYMENT_REQUIRED`},402);let a={};if(i.visual_images_b64)try{a=JSON.parse(i.visual_images_b64)}catch{}let o=iy({programName:i.program_name,generatedAt:i.generated_at,content:JSON.parse(i.generated_content),images:{process:i.process_image_b64||null,visual:a}}),s=await cg.toBuffer(o),l=`gov-support-${e.req.param(`id`).slice(0,8)}.docx`,u=encodeURIComponent(`${i.program_name||`지원사업`}_사업계획서초안.docx`);return new Response(s,{status:200,headers:{"Content-Type":`application/vnd.openxmlformats-officedocument.wordprocessingml.document`,"Content-Disposition":`attachment; filename="${l}"; filename*=UTF-8''${u}`,"Cache-Control":`private, no-store`}})}catch(t){return console.error(`gov-support export-docx 실패:`,t),await Fy(e.env,{source:`server`,message:`gov-support export-docx 실패: ${t?.message||t}`,route:`/api/gov-support/projects/:id/export-docx`}).catch(()=>{}),e.json({success:!1,message:t.message},500)}}),Q.post(`/api/gov-support/projects/:id/unlock/prepare`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``;if(!n)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let r=await t.prepare(`SELECT s.user_id, u.name, u.email, u.referrer, u.credits FROM user_sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token = ? AND s.expires_at > datetime('now')`).bind(r).first();if(!i)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let a=await t.prepare(`SELECT id, program_id, program_name, status, generated_content, generated_at, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(n,i.user_id).first();if(!a)return e.json({success:!1,message:`프로젝트를 찾을 수 없습니다.`},404);if(a.status!==`generated`||!a.generated_content)return e.json({success:!1,message:`아직 생성된 초안이 없습니다.`},400);let o=JSON.parse(a.generated_content),s=!!a.unlocked_at,l=s?null:dy(o.sections||[]),u=l?l.sections:o.sections||[],d=!!l&&u.some(e=>(e.blocks||[]).some(e=>e.visualId===`process-flow`&&e.__maskedVisual)),f=!1;return s||(f=!!await t.prepare(`SELECT 1 FROM unlock_vouchers WHERE user_id = ? AND product = 'gov_support_unlock' AND status = 'unused' LIMIT 1`).bind(i.user_id).first()),e.json({success:!0,programName:a.program_name,generatedAt:a.generated_at,unlocked:s,locked:l?l.locked:!1,unlockPrice:s?null:yx(i.referrer),govVoucherAvailable:f,content:{...o,sections:u,processImageUrl:d?void 0:o.processImageUrl}})}catch(t){return e.json({success:!1,message:t.message},500)}});function Dx(e){let t=e.match(/^data:([^;]+);base64,([\s\S]*)$/);if(!t)return new Response(JSON.stringify({success:!1,message:`잘못된 이미지 형식입니다.`}),{status:500,headers:{"Content-Type":`application/json`}});let n=t[1],r=atob(t[2]),i=new Uint8Array(r.length);for(let e=0;e<r.length;e++)i[e]=r.charCodeAt(e);return new Response(i,{status:200,headers:{"Content-Type":n,"Cache-Control":`private, max-age=31536000, immutable`}})}Q.get(`/api/gov-support/projects/:id/process-image`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.param(`id`);if(n.startsWith(`example-`)){let r=n.slice(8),i=await t.prepare(`SELECT process_image_b64 FROM gov_support_projects WHERE program_id = ? AND is_example = 1`).bind(r).first();return!i||!i.process_image_b64?e.json({success:!1,message:`이미지를 찾을 수 없습니다.`},404):Dx(i.process_image_b64)}let r=e.req.header(`X-Session-Token`)||e.req.query(`token`)||``,i=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(r).first();if(!i)return e.json({success:!1,message:`로그인이 필요합니다.`},401);if(!await Ex(t,n,i.user_id,e=>e.visualId===`process-flow`))return e.json({success:!1,message:`결제 후 확인할 수 있습니다.`,code:`PAYMENT_REQUIRED`},402);let a=await t.prepare(`SELECT process_image_b64 FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(n,i.user_id).first();return!a||!a.process_image_b64?e.json({success:!1,message:`이미지를 찾을 수 없습니다.`},404):Dx(a.process_image_b64)}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/gov-support/projects/:id/visual-image/:key`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.param(`id`),r=e.req.param(`key`);if(n.startsWith(`example-`)){let i=n.slice(8),a=(await t.prepare(`SELECT json_extract(visual_images_b64, ?) as data_uri FROM gov_support_projects WHERE program_id = ? AND is_example = 1 AND visual_images_b64 IS NOT NULL`).bind(`$."${r}"`,i).first())?.data_uri;return a?Dx(a):e.json({success:!1,message:`이미지를 찾을 수 없습니다.`},404)}let i=e.req.header(`X-Session-Token`)||e.req.query(`token`)||``,a=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(i).first();if(!a)return e.json({success:!1,message:`로그인이 필요합니다.`},401);if(!await Ex(t,n,a.user_id,e=>typeof e.visualUrl==`string`&&e.visualUrl.indexOf(`/visual-image/`+r)!==-1))return e.json({success:!1,message:`결제 후 확인할 수 있습니다.`,code:`PAYMENT_REQUIRED`},402);let o=(await t.prepare(`SELECT json_extract(visual_images_b64, ?) as data_uri FROM gov_support_projects WHERE id = ? AND user_id = ? AND visual_images_b64 IS NOT NULL`).bind(`$."${r}"`,n,a.user_id).first())?.data_uri;return o?Dx(o):e.json({success:!1,message:`이미지를 찾을 수 없습니다.`},404)}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/gov-support/projects/:id/export-docx`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||e.req.query(`token`)||``,r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let i=await t.prepare(`SELECT program_name, status, generated_content, generated_at, process_image_b64, visual_images_b64, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(e.req.param(`id`),r.user_id).first();if(!i)return e.json({success:!1,message:`프로젝트를 찾을 수 없습니다.`},404);if(i.status!==`generated`||!i.generated_content)return e.json({success:!1,message:`아직 생성된 초안이 없습니다.`},400);if(!i.unlocked_at)return e.json({success:!1,message:`결제 후 다운로드할 수 있습니다.`,code:`PAYMENT_REQUIRED`},402);let a={};if(i.visual_images_b64)try{a=JSON.parse(i.visual_images_b64)}catch{}let o=iy({programName:i.program_name,generatedAt:i.generated_at,content:JSON.parse(i.generated_content),images:{process:i.process_image_b64||null,visual:a}}),s=await cg.toBuffer(o),l=`gov-support-${e.req.param(`id`).slice(0,8)}.docx`,u=encodeURIComponent(`${i.program_name||`지원사업`}_사업계획서초안.docx`);return new Response(s,{status:200,headers:{"Content-Type":`application/vnd.openxmlformats-officedocument.wordprocessingml.document`,"Content-Disposition":`attachment; filename="${l}"; filename*=UTF-8''${u}`,"Cache-Control":`private, no-store`}})}catch(t){return console.error(`gov-support export-docx 실패:`,t),await Fy(e.env,{source:`server`,message:`gov-support export-docx 실패: ${t?.message||t}`,route:`/api/gov-support/projects/:id/export-docx`}).catch(()=>{}),e.json({success:!1,message:t.message},500)}}),Q.patch(`/api/gov-support/projects/:id/content`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``,r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let i=await t.prepare(`SELECT generated_content, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(e.req.param(`id`),r.user_id).first();if(!i)return e.json({success:!1,message:`프로젝트를 찾을 수 없습니다.`},404);if(!i.unlocked_at)return e.json({success:!1,message:`결제 후 수정할 수 있습니다.`,code:`PAYMENT_REQUIRED`},402);if(!i.generated_content)return e.json({success:!1,message:`아직 생성된 초안이 없습니다.`},400);let a=(await e.req.json()).section;if(!a||typeof a!=`object`||typeof a.sectionId!=`string`||!a.sectionId)return e.json({success:!1,message:`섹션 데이터가 없습니다.`},400);if(typeof a.headline!=`string`||typeof a.lead!=`string`||!Array.isArray(a.blocks))return e.json({success:!1,message:`섹션 형식이 올바르지 않습니다.`},400);if(JSON.stringify(a).length>5e4)return e.json({success:!1,message:`내용이 너무 많습니다.`},400);let o=JSON.parse(i.generated_content),s=o.sections||[],l=s.findIndex(e=>e.sectionId===a.sectionId);return l===-1?e.json({success:!1,message:`섹션을 찾을 수 없습니다.`},400):(s[l]=a,o.sections=s,await t.prepare(`UPDATE gov_support_projects SET generated_content = ?, updated_at = datetime('now') WHERE id = ?`).bind(JSON.stringify(o),e.req.param(`id`)).run(),e.json({success:!0}))}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.post(`/api/gov-support/projects/:id/unlock/prepare`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``;if(!n)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let r=await t.prepare(`SELECT s.user_id, u.name, u.email, u.referrer, u.credits FROM user_sessions s JOIN users u ON u.id = s.user_id
        WHERE s.token = ? AND s.expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`세션이 만료되었습니다.`},401);let i=e.req.param(`id`),a=await t.prepare(`SELECT id, program_name, status, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(i,r.user_id).first();if(!a)return e.json({success:!1,message:`프로젝트를 찾을 수 없습니다.`},404);if(a.status!==`generated`)return e.json({success:!1,message:`아직 생성된 초안이 없습니다.`},400);if(a.unlocked_at)return e.json({success:!1,message:`이미 결제된 사업계획서입니다.`},400);let{amount:o,isPromo:s}=yx(r.referrer),l=qb(e.env),u=await e.req.json().catch(()=>({})),d=Math.max(0,Math.floor(Number(r.credits)||0)),f=Math.max(0,Math.min(Math.floor(Number(u.creditsToApply)||0),d,o)),p=o-f;if(p<=0){let n=`lookbook-gs-${r.user_id.slice(0,6)}-${Date.now()}-${Math.random().toString(36).slice(2,6).toUpperCase()}`,a=d-f;return await t.prepare(`UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`).bind(a,r.user_id).run(),await t.prepare(`INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id) VALUES (?, 'spend', ?, ?, 'gov_support_unlock', ?)`).bind(r.user_id,-f,a,n).run(),await t.prepare(`INSERT INTO payment_logs (user_id, order_id, amount, credits, credits_applied, status, pg_provider, currency, product, ref_id, paid_at)
          VALUES (?, ?, 0, 0, ?, 'paid', 'credits', 'KRW', 'gov_support_unlock', ?, datetime('now'))`).bind(r.user_id,n,f,i).run(),await t.prepare(`UPDATE gov_support_projects SET unlocked_at = datetime('now') WHERE id = ? AND user_id = ?`).bind(i,r.user_id).run(),e.json({success:!0,fullyCoveredByCredits:!0,creditsApplied:f,newBalance:a})}let m=await t.prepare(`SELECT order_id, amount, credits_applied FROM payment_logs
        WHERE user_id = ? AND ref_id = ? AND product = 'gov_support_unlock' AND status = 'pending'
@@ -7147,9 +7147,31 @@ ${JSON.stringify(f)}
     .rs-notice { max-width: 794px; margin: 10px auto 20px; background: #FFF8E1; border: 1px solid #F5D98A; border-radius: 12px; padding: 12px 14px; font-size: 12px; color: #8A6D1D; line-height: 1.6; }
     .rs-doc { max-width: 794px; margin: 0 auto; background: #FFFFFF; border-radius: 4px; box-shadow: 0 2px 16px rgba(15,23,42,0.1); padding: 56px 64px; }
     @media (max-width: 860px) { .rs-doc { padding: 24px 22px; border-radius: 16px; } }
-    .rs-section { margin-bottom: 36px; }
+    .rs-section { margin-bottom: 36px; position: relative; }
     .rs-section:last-child { margin-bottom: 0; }
     .rs-section-badge { display: inline-block; font-size: 10.5px; font-weight: 700; color: #3182F6; background: #EAF2FF; border-radius: 999px; padding: 3px 9px; margin-bottom: 8px; }
+    /* 2026-12-08 — 결제 완료 초안 섹션별 수정 모드 */
+    .rs-edit-btn { position: absolute; top: 0; right: 0; font-size: 11.5px; font-weight: 700; color: #3182F6; background: #EAF2FF; border: none; border-radius: 999px; padding: 5px 11px; cursor: pointer; }
+    .rs-edit-mode { background: #F8F9FA; border: 1px dashed #D1D6DB; border-radius: 14px; padding: 16px; }
+    .rs-edit-input, .rs-edit-textarea { width: 100%; box-sizing: border-box; font-family: inherit; font-size: 13px; color: #191F28; border: 1px solid #E5E8EB; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+    .rs-edit-headline { font-size: 15px; font-weight: 700; }
+    .rs-edit-textarea { min-height: 54px; resize: vertical; }
+    .rs-edit-block { margin-bottom: 12px; }
+    .rs-edit-removable-row { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
+    .rs-edit-removable-row .rs-edit-textarea, .rs-edit-removable-row .rs-edit-input { margin-bottom: 0; flex: 1; }
+    .rs-edit-tile-row { flex-wrap: wrap; }
+    .rs-edit-tile-row .rs-edit-input { flex: 1; min-width: 60px; }
+    .rs-edit-remove-btn { flex-shrink: 0; font-size: 11.5px; color: #F04452; background: none; border: 1px solid #F3C6C9; border-radius: 8px; padding: 6px 9px; cursor: pointer; }
+    .rs-edit-add-btn { font-size: 12px; font-weight: 600; color: #1B64DA; background: #EAF2FF; border: none; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+    .rs-edit-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+    .rs-edit-table th { font-size: 11.5px; color: #8B95A1; text-align: left; padding: 4px 6px; }
+    .rs-edit-table td { padding: 3px; }
+    .rs-edit-table .rs-edit-cell { margin-bottom: 0; }
+    .rs-edit-readonly-note { font-size: 11px; color: #B0B8C1; margin: -6px 0 12px; }
+    .rs-edit-actions { display: flex; gap: 8px; margin-top: 12px; }
+    .rs-edit-save-btn { font-size: 13px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 9px 18px; cursor: pointer; }
+    .rs-edit-save-btn:disabled { opacity: .6; cursor: default; }
+    .rs-edit-cancel-btn { font-size: 13px; font-weight: 600; color: #4E5968; background: #F2F4F6; border: none; border-radius: 999px; padding: 9px 18px; cursor: pointer; }
     .rs-headline { font-size: 18px; font-weight: 800; color: #191F28; line-height: 1.4; margin: 0 0 8px; }
     .rs-lead { font-size: 13.5px; color: #4E5968; line-height: 1.6; margin: 0 0 16px; }
     .rs-subhead { font-size: 15px; font-weight: 700; color: #191F28; margin: 18px 0 8px; }
@@ -7226,7 +7248,7 @@ ${JSON.stringify(f)}
     .gs-unlock-pass-rate { font-weight: 800; }
     @media print {
       body { background: #fff; }
-      .rs-header, .rs-notice, .gs-topnav, .rs-paywall { display: none !important; }
+      .rs-header, .rs-notice, .gs-topnav, .rs-paywall, .rs-edit-btn { display: none !important; }
       .rs-wrap { padding: 0; }
       .rs-doc { box-shadow: none; border-radius: 0; padding: 0; }
       .rs-section { page-break-inside: avoid; }
@@ -7487,7 +7509,188 @@ ${JSON.stringify(f)}
         '<div class="rs-headline">' + rsEsc(s.headline) + '</div>' + (s.lead ? '<p class="rs-lead">' + rsEsc(s.lead) + '</p>' : ''),
         !!s.__headLocked
       );
-      return '<div class="rs-section">' + headHtml + blocksHtml + '</div>';
+      // 2026-12-08 사용자 지시 — 결제 완료된 초안을 그 자리에서 바로 수정/보완.
+      // window.RS_CAN_EDIT는 unlocked && !isExample일 때만 true(rsLoad 참고) —
+      // 그 경우 __headLocked/__locked는 애초에 존재하지 않는 상태다.
+      var editBtn = window.RS_CAN_EDIT ? '<button type="button" class="rs-edit-btn" onclick="rsEnterEditMode(' + "'" + s.sectionId + "'" + ')">✏️ 수정하기</button>' : '';
+      return '<div class="rs-section" data-section-id="' + rsEsc(s.sectionId) + '">' + editBtn + headHtml + blocksHtml + '</div>';
+    }
+
+    // ─── 2026-12-08 — 섹션별 "수정하기"(결제 완료 초안 수정/보완) ───
+    // 텍스트/목록/표(table·timeline)/아이콘통계만 지원한다. 이미지(visual)/
+    // 차트(chart)/다이어그램(diagram)/근거 플레이스홀더(evidenceGap)/비교표
+    // (compareTable, rows가 배열이 아니라 subject별 객체라 구조가 달라 단순
+    // 그리드로 못 다룸)는 읽기 전용으로 그대로 보여준다.
+    var RS_EDIT_TEXT_TYPES = ['headlineBox', 'subhead', 'subhead2', 'paragraph', 'callout'];
+    var RS_EDIT_ITEMS_TYPES = ['bullets', 'bulletsSummary'];
+    var RS_EDIT_TABLE_TYPES = ['table', 'timeline'];
+
+    function rsRenderBlockEditor(blockIndex, b) {
+      var attr = ' data-block-index="' + blockIndex + '"';
+      if (RS_EDIT_TEXT_TYPES.indexOf(b.type) !== -1) {
+        return '<div class="rs-edit-block" data-edit-type="text"' + attr + '>' +
+          '<textarea class="rs-edit-textarea">' + rsEsc(b.text || '') + '</textarea>' +
+          '</div>';
+      }
+      if (RS_EDIT_ITEMS_TYPES.indexOf(b.type) !== -1) {
+        var items = b.items || [];
+        return '<div class="rs-edit-block" data-edit-type="items"' + attr + '>' +
+          '<div class="rs-edit-items">' + items.map(function (it) {
+            return '<div class="rs-edit-removable-row"><textarea class="rs-edit-textarea rs-edit-item">' + rsEsc(it) + '</textarea>' +
+              '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>';
+          }).join('') + '</div>' +
+          '<button type="button" class="rs-edit-add-btn" onclick="rsEditAddItem(this)">+ 항목 추가</button>' +
+          '</div>';
+      }
+      if (RS_EDIT_TABLE_TYPES.indexOf(b.type) !== -1) {
+        var headers = b.headers || b.columns || [];
+        var numCols = headers.length || 1;
+        var rows = (b.rows || []).map(function (r) { return rsNormalizeRow(r, numCols); });
+        var headRow = '<tr>' + headers.map(function (h) { return '<th>' + rsEsc(h) + '</th>'; }).join('') + '<th></th></tr>';
+        var bodyRows = rows.map(function (r) {
+          return '<tr class="rs-edit-removable-row">' + r.map(function (cell) {
+            return '<td><input type="text" class="rs-edit-input rs-edit-cell" value="' + rsEsc(cell) + '"/></td>';
+          }).join('') + '<td><button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></td></tr>';
+        }).join('');
+        return '<div class="rs-edit-block" data-edit-type="table" data-cols="' + numCols + '"' + attr + '>' +
+          '<table class="rs-edit-table"><thead>' + headRow + '</thead><tbody>' + bodyRows + '</tbody></table>' +
+          '<button type="button" class="rs-edit-add-btn" onclick="rsEditAddRow(this)">+ 행 추가</button>' +
+          '</div>';
+      }
+      if (b.type === 'iconStats') {
+        var tiles = b.tiles || b.items || [];
+        return '<div class="rs-edit-block" data-edit-type="iconStats" data-tiles-key="' + (b.tiles ? 'tiles' : 'items') + '"' + attr + '>' +
+          tiles.map(function (t) {
+            return '<div class="rs-edit-removable-row rs-edit-tile-row">' +
+              '<input type="text" class="rs-edit-input rs-edit-tile-icon" value="' + rsEsc(t.icon || '') + '" placeholder="아이콘"/>' +
+              '<input type="text" class="rs-edit-input rs-edit-tile-value" value="' + rsEsc(t.value || '') + '" placeholder="값"/>' +
+              '<input type="text" class="rs-edit-input rs-edit-tile-label" value="' + rsEsc(t.label || '') + '" placeholder="라벨"/>' +
+              '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>';
+          }).join('') +
+          '<button type="button" class="rs-edit-add-btn" onclick="rsEditAddTile(this)">+ 항목 추가</button>' +
+          '</div>';
+      }
+      // 미지원 타입 — 읽기 전용으로 그대로 보여주고 안내만 덧붙인다.
+      return '<div class="rs-edit-block rs-edit-readonly"' + attr + '>' + rsRenderBlock(b) +
+        '<div class="rs-edit-readonly-note">이 항목은 여기서 수정할 수 없어요</div></div>';
+    }
+
+    function rsRenderSectionEditor(s) {
+      var blocksHtml = (s.blocks || []).map(function (b, i) { return rsRenderBlockEditor(i, b); }).join('');
+      return '<div class="rs-section rs-edit-mode" data-section-id="' + rsEsc(s.sectionId) + '">' +
+        '<input type="text" class="rs-edit-input rs-edit-headline" value="' + rsEsc(s.headline || '') + '"/>' +
+        '<textarea class="rs-edit-textarea rs-edit-lead" placeholder="리드 문장(선택)">' + rsEsc(s.lead || '') + '</textarea>' +
+        blocksHtml +
+        '<div class="rs-edit-actions">' +
+          '<button type="button" class="rs-edit-save-btn" onclick="rsSaveSection(' + "'" + s.sectionId + "'" + ')">저장</button>' +
+          '<button type="button" class="rs-edit-cancel-btn" onclick="rsCancelEdit(' + "'" + s.sectionId + "'" + ')">취소</button>' +
+        '</div>' +
+        '</div>';
+    }
+
+    function rsFindSection(sectionId) {
+      return (window.RS_SECTIONS || []).find(function (s) { return s.sectionId === sectionId; });
+    }
+
+    function rsEnterEditMode(sectionId) {
+      var section = rsFindSection(sectionId);
+      var el = document.querySelector('.rs-section[data-section-id="' + sectionId + '"]');
+      if (!section || !el) return;
+      el.outerHTML = rsRenderSectionEditor(section);
+    }
+
+    function rsCancelEdit(sectionId) {
+      var section = rsFindSection(sectionId);
+      var el = document.querySelector('.rs-section[data-section-id="' + sectionId + '"]');
+      if (!section || !el) return;
+      el.outerHTML = rsRenderSection(section);
+    }
+
+    function rsEditRemoveRow(btn) {
+      var row = btn.closest('.rs-edit-removable-row');
+      if (row) row.remove();
+    }
+
+    function rsEditAddItem(btn) {
+      var container = btn.previousElementSibling;
+      container.insertAdjacentHTML('beforeend', '<div class="rs-edit-removable-row"><textarea class="rs-edit-textarea rs-edit-item"></textarea>' +
+        '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>');
+    }
+
+    function rsEditAddRow(btn) {
+      var block = btn.closest('.rs-edit-block');
+      var tbody = block.querySelector('tbody');
+      var numCols = Number(block.dataset.cols) || 1;
+      var cells = '';
+      for (var i = 0; i < numCols; i++) cells += '<td><input type="text" class="rs-edit-input rs-edit-cell"/></td>';
+      tbody.insertAdjacentHTML('beforeend', '<tr class="rs-edit-removable-row">' + cells + '<td><button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></td></tr>');
+    }
+
+    function rsEditAddTile(btn) {
+      btn.insertAdjacentHTML('beforebegin', '<div class="rs-edit-removable-row rs-edit-tile-row">' +
+        '<input type="text" class="rs-edit-input rs-edit-tile-icon" placeholder="아이콘"/>' +
+        '<input type="text" class="rs-edit-input rs-edit-tile-value" placeholder="값"/>' +
+        '<input type="text" class="rs-edit-input rs-edit-tile-label" placeholder="라벨"/>' +
+        '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>');
+    }
+
+    async function rsSaveSection(sectionId) {
+      var original = rsFindSection(sectionId);
+      var sectionEl = document.querySelector('.rs-section[data-section-id="' + sectionId + '"]');
+      if (!original || !sectionEl) return;
+
+      var blocks = (original.blocks || []).map(function (b, i) {
+        var blockEl = sectionEl.querySelector('.rs-edit-block[data-block-index="' + i + '"]');
+        if (!blockEl || blockEl.classList.contains('rs-edit-readonly')) return b;
+        var clone = Object.assign({}, b);
+        var editType = blockEl.dataset.editType;
+        if (editType === 'text') {
+          clone.text = blockEl.querySelector('.rs-edit-textarea').value;
+        } else if (editType === 'items') {
+          clone.items = Array.prototype.map.call(blockEl.querySelectorAll('.rs-edit-item'), function (ta) { return ta.value; })
+            .filter(function (v) { return v.trim() !== ''; });
+        } else if (editType === 'table') {
+          clone.rows = Array.prototype.map.call(blockEl.querySelectorAll('tbody tr'), function (tr) {
+            return Array.prototype.map.call(tr.querySelectorAll('.rs-edit-cell'), function (inp) { return inp.value; });
+          });
+        } else if (editType === 'iconStats') {
+          var newTiles = Array.prototype.map.call(blockEl.querySelectorAll('.rs-edit-tile-row'), function (row) {
+            return {
+              icon: row.querySelector('.rs-edit-tile-icon').value,
+              value: row.querySelector('.rs-edit-tile-value').value,
+              label: row.querySelector('.rs-edit-tile-label').value,
+            };
+          });
+          clone[blockEl.dataset.tilesKey] = newTiles;
+        }
+        return clone;
+      });
+
+      var section = Object.assign({}, original, {
+        headline: sectionEl.querySelector('.rs-edit-headline').value,
+        lead: sectionEl.querySelector('.rs-edit-lead').value,
+        blocks: blocks,
+      });
+
+      var saveBtn = sectionEl.querySelector('.rs-edit-save-btn');
+      var token = localStorage.getItem('lookbook_token') || '';
+      try {
+        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '저장 중...'; }
+        var res = await fetch('/api/gov-support/projects/' + RS_PROJECT_ID + '/content', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
+          body: JSON.stringify({ section: section }),
+        });
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '저장 실패');
+        var idx = window.RS_SECTIONS.findIndex(function (s) { return s.sectionId === sectionId; });
+        if (idx !== -1) window.RS_SECTIONS[idx] = section;
+        sectionEl.outerHTML = rsRenderSection(section);
+        showToast('수정 내용이 저장됐어요.', 'success');
+      } catch (e) {
+        showToast('저장하지 못했어요: ' + ((e && e.message) || ''), 'error');
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '저장'; }
+      }
     }
 
     // 화면 하단에 고정된 별도 바 — 본문(블러 처리된 구간 포함)과 절대 겹치지 않도록
@@ -7693,6 +7896,11 @@ ${JSON.stringify(f)}
         var sections = (data.content.sections || []).slice().sort(function (a, b) {
           return GS_DISPLAY_ORDER.indexOf(a.sectionId) - GS_DISPLAY_ORDER.indexOf(b.sectionId);
         });
+        // 2026-12-08 — 결제 완료 후 "수정하기" 기능이 섹션을 sectionId로 찾아
+        // 고칠 수 있도록 전역에 노출(이 변수는 원래 rsLoad() 지역 변수였다).
+        // 결제 전(unlocked=false)에는 어차피 편집 버튼을 안 띄운다.
+        window.RS_SECTIONS = sections;
+        window.RS_CAN_EDIT = !!data.unlocked && !RS_IS_EXAMPLE;
         var hr = '<hr style="border:none;border-top:1px solid #E5E8EB;margin:28px 0;" />';
 
         // 2026-11-30: 결제 전이면(data.unlocked === false) 미리보기 분량을 넘어서는
