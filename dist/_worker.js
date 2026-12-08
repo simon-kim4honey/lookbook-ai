@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mxemtq1e`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mxen5i9j`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -7470,6 +7470,7 @@ ${JSON.stringify(f)}
        스크립트를 로드만 하고 실제 new EditorJS(...) 호출은 안 한다(조건부 실행이
        조건부 HTML 삽입보다 실수 여지가 적다). -->
   <script src="https://cdn.jsdelivr.net/npm/@editorjs/editorjs@2.30.8"><\/script>
+  <script src="https://cdn.jsdelivr.net/npm/editorjs-undo@2.0.28"><\/script>
   <script>
     var RS_PROJECT_ID = ${JSON.stringify(t)};
     var RS_IS_EXAMPLE = RS_PROJECT_ID.indexOf('example-') === 0;
@@ -7903,6 +7904,26 @@ ${JSON.stringify(f)}
     // Editor.js 인스턴스 생성은 비동기(isReady)라, 준비되기 전에 저장을 누르면
     // 빈 blocks가 저장되는 사고가 날 수 있다 — isReady 이후에만 맵에 등록해서
     // rsSaveSection이 "아직 준비 안 됨"을 감지해 저장을 막게 한다.
+    // 2026-12-08 — Editor.js 기본 UI 문구(블록 설정 메뉴의 "Move up"/"Delete" 등)를
+    // 한글로 교체한다. 지정 안 한 키는 영어 기본값이 그대로 남으므로, 사용자가
+    // 실제로 본 메뉴(Filter/Move up/Delete/Move down)와 그 주변(설정 토글/변환/
+    // 추가 버튼)을 모두 채운다.
+    var RS_EDITORJS_I18N = {
+      messages: {
+        ui: {
+          blockTunes: { toggler: { 'Click to tune': '블록 설정', 'or drag to move': '또는 드래그해서 이동' } },
+          inlineToolbar: { converter: { 'Convert to': '블록 유형 변경' } },
+          toolbar: { toolbox: { Add: '추가' } },
+          popover: { Filter: '검색', 'Nothing found': '검색 결과가 없어요', 'Convert to': '블록 유형 변경' },
+        },
+        blockTunes: {
+          delete: { Delete: '삭제', 'Click to delete': '한 번 더 클릭하면 삭제돼요' },
+          moveUp: { 'Move up': '위로 이동' },
+          moveDown: { 'Move down': '아래로 이동' },
+        },
+      },
+    };
+
     function rsInitYebiEditor(sectionId, section) {
       var holderId = 'rs-ej-' + sectionId;
       if (!document.getElementById(holderId)) return;
@@ -7913,11 +7934,21 @@ ${JSON.stringify(f)}
         holder: holderId,
         data: { blocks: blocks },
         tools: { rsText: RsTextTool, rsList: RsListTool, rsTable: RsTableTool, rsIconStats: RsIconStatsTool, rsReadonly: RsReadonlyTool },
+        i18n: RS_EDITORJS_I18N,
         minHeight: 0,
         placeholder: '',
       });
       editor.isReady.then(function () {
         window.RS_EDITORJS_INSTANCES[sectionId] = editor;
+        // 2026-12-08 — Ctrl/Cmd+Z(실행 취소)/Shift+Ctrl/Cmd+Z(다시 실행)를 섹션별로
+        // 지원한다(editorjs-undo). undo.initialize()로 로드 직후 상태를 기준점으로
+        // 잡아둬야 첫 Ctrl+Z가 "빈 섹션"이 아니라 원래 불러온 내용으로 되돌아간다.
+        if (window.Undo) {
+          try {
+            var undo = new window.Undo({ editor: editor });
+            undo.initialize({ blocks: blocks });
+          } catch (e) { console.error('editorjs-undo init failed:', e); }
+        }
       }).catch(function (e) { console.error('Editor.js init failed:', e); });
     }
 
