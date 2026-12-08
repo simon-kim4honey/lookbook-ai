@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mxee1au7`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mxeebmp8`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -7150,8 +7150,8 @@ ${JSON.stringify(f)}
     .rs-section { margin-bottom: 36px; position: relative; }
     .rs-section:last-child { margin-bottom: 0; }
     .rs-section-badge { display: inline-block; font-size: 10.5px; font-weight: 700; color: #3182F6; background: #EAF2FF; border-radius: 999px; padding: 3px 9px; margin-bottom: 8px; }
-    /* 2026-12-08 — 결제 완료 초안 섹션별 수정 모드 */
-    .rs-edit-btn { position: absolute; top: 0; right: 0; font-size: 11.5px; font-weight: 700; color: #3182F6; background: #EAF2FF; border: none; border-radius: 999px; padding: 5px 11px; cursor: pointer; }
+    /* 2026-12-08 — 결제 완료 초안은 "수정하기" 클릭 없이 처음부터 바로 수정
+       가능한 상태로 보여준다(rsRenderSectionEditor). */
     .rs-edit-mode { background: #F8F9FA; border: 1px dashed #D1D6DB; border-radius: 14px; padding: 16px; }
     .rs-edit-input, .rs-edit-textarea { width: 100%; box-sizing: border-box; font-family: inherit; font-size: 13px; color: #191F28; border: 1px solid #E5E8EB; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
     .rs-edit-headline { font-size: 15px; font-weight: 700; }
@@ -7248,13 +7248,19 @@ ${JSON.stringify(f)}
     .gs-unlock-pass-rate { font-weight: 800; }
     @media print {
       body { background: #fff; }
-      .rs-header, .rs-notice, .gs-topnav, .rs-paywall, .rs-edit-btn { display: none !important; }
+      .rs-header, .rs-notice, .gs-topnav, .rs-paywall { display: none !important; }
       .rs-wrap { padding: 0; }
       .rs-doc { box-shadow: none; border-radius: 0; padding: 0; }
       .rs-section { page-break-inside: avoid; }
       /* §11-6 — 14종 블록 전부 페이지 경계에서 잘리지 않게(표·도식 포함) */
       .rs-headline-box, .rs-subhead2, .rs-icon-stats, .rs-table, .rs-bullets,
       .rs-visual-img, .rs-chart, .rs-evidence-gap { break-inside: avoid; page-break-inside: avoid; }
+      /* 2026-12-08 — 결제 완료 초안이 이제 항상 편집 폼(input/textarea)으로
+         렌더되므로, 인쇄/PDF 저장 시에는 입력칸 테두리·배경을 지워 일반 문서
+         텍스트처럼 보이게 하고 추가/삭제/저장 버튼은 숨긴다. */
+      .rs-edit-mode { background: none; border: none; padding: 0; }
+      .rs-edit-input, .rs-edit-textarea { border: none; padding: 0; resize: none; background: none; }
+      .rs-edit-add-btn, .rs-edit-remove-btn, .rs-edit-actions, .rs-edit-readonly-note { display: none !important; }
     }
   </style>
 
@@ -7501,6 +7507,10 @@ ${JSON.stringify(f)}
       return (locked && html) ? '<div class="rs-locked">' + html + '</div>' : html;
     }
 
+    // 2026-12-08 사용자 지시 — "수정하기" 버튼을 누를 필요 없이, 결제 완료된
+    // 초안은 처음부터 바로 수정 가능한 상태로 보여준다. 이 함수는 이제
+    // 결제 전 미리보기(잠긴 섹션)에만 쓰인다 — window.RS_CAN_EDIT가 true면
+    // rsLoad()가 애초에 rsRenderSectionEditor를 사용한다.
     function rsRenderSection(s) {
       var blocksHtml = (s.blocks || []).map(function (b) {
         return rsLockWrap(rsRenderBlock(b), !!b.__locked);
@@ -7509,11 +7519,7 @@ ${JSON.stringify(f)}
         '<div class="rs-headline">' + rsEsc(s.headline) + '</div>' + (s.lead ? '<p class="rs-lead">' + rsEsc(s.lead) + '</p>' : ''),
         !!s.__headLocked
       );
-      // 2026-12-08 사용자 지시 — 결제 완료된 초안을 그 자리에서 바로 수정/보완.
-      // window.RS_CAN_EDIT는 unlocked && !isExample일 때만 true(rsLoad 참고) —
-      // 그 경우 __headLocked/__locked는 애초에 존재하지 않는 상태다.
-      var editBtn = window.RS_CAN_EDIT ? '<button type="button" class="rs-edit-btn" onclick="rsEnterEditMode(' + "'" + s.sectionId + "'" + ')">✏️ 수정하기</button>' : '';
-      return '<div class="rs-section" data-section-id="' + rsEsc(s.sectionId) + '">' + editBtn + headHtml + blocksHtml + '</div>';
+      return '<div class="rs-section" data-section-id="' + rsEsc(s.sectionId) + '">' + headHtml + blocksHtml + '</div>';
     }
 
     // ─── 2026-12-08 — 섹션별 "수정하기"(결제 완료 초안 수정/보완) ───
@@ -7592,18 +7598,13 @@ ${JSON.stringify(f)}
       return (window.RS_SECTIONS || []).find(function (s) { return s.sectionId === sectionId; });
     }
 
-    function rsEnterEditMode(sectionId) {
-      var section = rsFindSection(sectionId);
-      var el = document.querySelector('.rs-section[data-section-id="' + sectionId + '"]');
-      if (!section || !el) return;
-      el.outerHTML = rsRenderSectionEditor(section);
-    }
-
+    // "수정하기" 토글이 없어졌으니 취소는 "마지막 저장된 내용으로 되돌리기"다
+    // (window.RS_SECTIONS는 rsSaveSection 성공 시에만 갱신되므로 늘 최신 저장본).
     function rsCancelEdit(sectionId) {
       var section = rsFindSection(sectionId);
       var el = document.querySelector('.rs-section[data-section-id="' + sectionId + '"]');
       if (!section || !el) return;
-      el.outerHTML = rsRenderSection(section);
+      el.outerHTML = rsRenderSectionEditor(section);
     }
 
     function rsEditRemoveRow(btn) {
@@ -7685,10 +7686,12 @@ ${JSON.stringify(f)}
         if (!data.success) throw new Error(data.message || '저장 실패');
         var idx = window.RS_SECTIONS.findIndex(function (s) { return s.sectionId === sectionId; });
         if (idx !== -1) window.RS_SECTIONS[idx] = section;
-        sectionEl.outerHTML = rsRenderSection(section);
+        // "수정하기" 토글이 없어져서 저장 후에도 계속 편집 폼 그대로 둔다(읽기
+        // 모드로 돌아갈 필요가 없음) — DOM을 안 바꾸니 스크롤/포커스도 안 끊긴다.
         showToast('수정 내용이 저장됐어요.', 'success');
       } catch (e) {
         showToast('저장하지 못했어요: ' + ((e && e.message) || ''), 'error');
+      } finally {
         if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '저장'; }
       }
     }
@@ -7915,7 +7918,9 @@ ${JSON.stringify(f)}
 
         var html = '<h1 style="font-size:20px;font-weight:800;color:#191F28;margin:0 0 4px;">' + rsEsc(data.programName) + ' 사업계획서 초안</h1>';
         html += '<p style="font-size:12px;color:#8B95A1;margin:0 0 24px;">AI 생성 — ' + rsEsc(data.generatedAt || '') + '</p>';
-        html += visibleSections.map(rsRenderSection).join(hr);
+        // 2026-12-08 사용자 지시 — "수정하기" 버튼 없이, 결제 완료된 초안은
+        // 처음부터 바로 수정 가능한 상태로 보여준다.
+        html += visibleSections.map(window.RS_CAN_EDIT ? rsRenderSectionEditor : rsRenderSection).join(hr);
         if (zoneSections.length) {
           if (visibleSections.length) html += hr;
           html += '<div class="rs-locked-zone">' + zoneSections.map(rsRenderSection).join(hr) + rsPaywallHtml(data) + '</div>';
