@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=`mxenuvi3`;function My(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ny=e=>e?`
+`,jy=`mxenuzv5`;function My(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ny=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -7326,6 +7326,19 @@ ${JSON.stringify(f)}
     .rs-edit-table td { padding: 3px; }
     .rs-edit-table .rs-edit-cell { margin-bottom: 0; }
     .rs-edit-readonly-note { font-size: 11px; color: #B0B8C1; margin: -6px 0 12px; }
+    /* 2026-12-08 — yebi 전용 Editor.js 블록 영역. 기존 .rs-edit-block(카드형 박스)과
+       달리 테두리/간격 없이 이어지는 "문서" 느낌을 주는 게 목적이라 chrome을 최소화한다. */
+    .rs-ej-holder .ce-block { padding: 0; }
+    .rs-ej-holder .ce-block__content, .rs-ej-holder .codex-editor__redactor { max-width: none; margin: 0; }
+    .rs-ej-holder .rs-ej-editable { outline: none; border-radius: 4px; }
+    .rs-ej-holder .rs-ej-editable:focus { box-shadow: 0 0 0 2px #BFDBFE; }
+    .rs-ej-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0 8px; }
+    .rs-ej-table th, .rs-ej-table td { border: 1px solid #E5E8EB; padding: 8px 10px; text-align: left; outline: none; }
+    .rs-ej-table th { background: #F8F9FA; font-weight: 700; color: #333D4B; }
+    .rs-ej-table td:focus, .rs-ej-table th:focus { box-shadow: inset 0 0 0 2px #BFDBFE; }
+    .rs-ej-table-actions { display: flex; gap: 6px; margin: 0 0 14px; }
+    .rs-ej-table-btn { font-size: 11.5px; color: #4E5968; background: #F2F4F6; border: none; border-radius: 8px; padding: 5px 9px; cursor: pointer; }
+    .rs-ej-readonly { margin-bottom: 4px; }
     .rs-edit-actions { display: flex; gap: 8px; margin-top: 12px; }
     .rs-edit-save-btn { font-size: 13px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 9px 18px; cursor: pointer; }
     .rs-edit-save-btn:disabled { opacity: .6; cursor: default; }
@@ -7461,6 +7474,10 @@ ${JSON.stringify(f)}
     </div>
   </div>
 
+  <!-- 2026-12-08 — yebi 전용 "연속 문서" 에디터(Editor.js). 다른 프로그램은 이
+       스크립트를 로드만 하고 실제 new EditorJS(...) 호출은 안 한다(조건부 실행이
+       조건부 HTML 삽입보다 실수 여지가 적다). -->
+  <script src="https://cdn.jsdelivr.net/npm/@editorjs/editorjs@2.30.8"><\/script>
   <script>
     var RS_PROJECT_ID = ${JSON.stringify(t)};
     var RS_IS_EXAMPLE = RS_PROJECT_ID.indexOf('example-') === 0;
@@ -7685,6 +7702,233 @@ ${JSON.stringify(f)}
       return (locked && html) ? '<div class="rs-locked">' + html + '</div>' : html;
     }
 
+    // ─── 2026-12-08 — yebi 전용 Editor.js 커스텀 Tool 5종 ───
+    // 서버가 저장/렌더링하는 section.blocks[] 스키마는 그대로 두고, Editor.js는
+    // 에디팅 UI 셸만 담당한다 — 각 Tool의 save()가 "원래 블록 객체를 텍스트/
+    // 아이템/행만 갱신해서 그대로" 돌려주므로, "Editor.js 출력 → blocks[]" 변환이
+    // outputData.blocks.map(b => b.data) 한 줄로 끝난다(각 Tool이 원래 도메인
+    // type 문자열을 data에 그대로 보존해서 반환하기 때문).
+    //
+    // 번호(subhead의 b.number)/라벨(paragraph의 b.label)은 지금 폼 에디터
+    // (rsRenderBlockEditor)에서도 편집 불가능한 필드였다 — 여기서도 똑같이
+    // "비편집 고정 prefix"로 contentEditable 요소 바깥의 형제 노드로 렌더해
+    // 사용자가 지우거나 고칠 수 없게 한다(만약 같은 요소 안에 넣으면 전체 선택
+    // 삭제 등으로 날아갈 수 있어 형제 노드로 분리하는 게 안전하다).
+    var RS_EDITORJS_TOOLS = {
+      headlineBox: 'rsText', subhead: 'rsText', subhead2: 'rsText', paragraph: 'rsText', callout: 'rsText',
+      bullets: 'rsList', bulletsSummary: 'rsList',
+      table: 'rsTable', timeline: 'rsTable',
+      iconStats: 'rsIconStats',
+      compareTable: 'rsReadonly', diagram: 'rsReadonly', chart: 'rsReadonly', visual: 'rsReadonly', evidenceGap: 'rsReadonly',
+    };
+
+    function RsTextTool(opts) { this.data = (opts && opts.data) || { type: 'paragraph', text: '' }; }
+    RsTextTool.toolbox = { title: '문단', icon: '¶' };
+    RsTextTool.prototype.render = function () {
+      var d = this.data;
+      var wrap = document.createElement('div');
+      var pre = '';
+      var editableHtml;
+      if (d.type === 'headlineBox') {
+        editableHtml = '<div class="rs-headline-box rs-ej-editable" contenteditable="true">' + rsEsc(d.text || '') + '</div>';
+      } else if (d.type === 'subhead' || d.type === 'subhead2') {
+        if (d.number) pre = rsEsc(d.number);
+        var scls = d.type === 'subhead' ? 'rs-subhead' : 'rs-subhead2';
+        editableHtml = '<div class="' + scls + ' rs-ej-editable" contenteditable="true">' + rsEsc(d.text || '') + '</div>';
+      } else if (d.type === 'callout') {
+        var toneColor = d.tone === 'legal' ? '#B91C1C' : d.tone === 'warning' ? '#8A6D1D' : '#1B64DA';
+        var toneBg = d.tone === 'legal' ? '#FFF5F5' : d.tone === 'warning' ? '#FFF8E1' : '#EAF2FF';
+        editableHtml = '<div class="rs-ej-editable" contenteditable="true" style="background:' + toneBg + ';border-radius:10px;padding:12px 14px;font-size:12.5px;color:' + toneColor + ';line-height:1.6;margin:0 0 14px;">' + rsEsc(d.text || '') + '</div>';
+      } else {
+        if (d.inlineLabel && d.label) pre = rsEsc(d.label) + ':';
+        editableHtml = '<p class="rs-paragraph rs-ej-editable" contenteditable="true">' + rsEsc(d.text || '') + '</p>';
+      }
+      var blockLabel = (d.type === 'paragraph' && d.label && !d.inlineLabel) ? '<div class="rs-subhead2">' + rsEsc(d.label) + '</div>' : '';
+      wrap.innerHTML = blockLabel + (pre
+        ? '<div style="display:flex;gap:6px;align-items:baseline;"><span class="rs-inline-label" style="flex-shrink:0;">' + pre + '</span>' + editableHtml + '</div>'
+        : editableHtml);
+      this._el = wrap.querySelector('.rs-ej-editable');
+      return wrap;
+    };
+    // 주의: 바깥쪽 템플릿 리터럴 안이라 개행 이스케이프 문자를 코드나 주석에
+    // "그대로"(백슬래시+n 두 글자로) 적으면 TS 컴파일러가 실제 개행문자로
+    // 치환해버려 브라우저에서 구문 오류가 난다(CLAUDE.md에 기록된 같은 종류의
+    // 버그, rsMarkArb 사고와 동일 원인) — 정규식/문자열 리터럴에선 백슬래시를
+    // 두 번 적어야 하고, 주석 안에서는 아예 그 표기 자체를 피한다.
+    RsTextTool.prototype.save = function () {
+      var t = this._el.innerText || '';
+      while (t.length && (t.charAt(t.length - 1) === '\\n' || t.charAt(t.length - 1) === '\\r')) t = t.slice(0, -1);
+      return Object.assign({}, this.data, { text: t });
+    };
+
+    function RsListTool(opts) { this.data = (opts && opts.data) || { type: 'bullets', items: [] }; }
+    RsListTool.toolbox = { title: '목록', icon: '•' };
+    RsListTool.prototype.render = function () {
+      var d = this.data;
+      var wrap = document.createElement('div');
+      var labelHtml = d.label ? '<div class="rs-subhead2">' + rsEsc(d.label) + '</div>' : '';
+      var itemsHtml = (d.items || []).map(function (i) { return '<li>' + rsEsc(i) + '</li>'; }).join('') || '<li></li>';
+      wrap.innerHTML = labelHtml + '<ul class="rs-bullets rs-ej-editable" contenteditable="true">' + itemsHtml + '</ul>';
+      var ul = wrap.querySelector('.rs-ej-editable');
+      this._ul = ul;
+      ul.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          var sel = window.getSelection();
+          var cur = sel.anchorNode && sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
+          var curLi = cur && cur.closest ? cur.closest('li') : null;
+          var li = document.createElement('li');
+          if (curLi && curLi.nextSibling) curLi.parentNode.insertBefore(li, curLi.nextSibling);
+          else ul.appendChild(li);
+          var range = document.createRange();
+          range.setStart(li, 0); range.collapse(true);
+          sel.removeAllRanges(); sel.addRange(range);
+        } else if (e.key === 'Backspace') {
+          var sel2 = window.getSelection();
+          if (sel2.isCollapsed && sel2.anchorOffset === 0) {
+            var cur2 = sel2.anchorNode && sel2.anchorNode.nodeType === 3 ? sel2.anchorNode.parentElement : sel2.anchorNode;
+            var curLi2 = cur2 && cur2.closest ? cur2.closest('li') : null;
+            if (curLi2 && curLi2.textContent === '' && curLi2.previousSibling) {
+              e.preventDefault();
+              var prevLi = curLi2.previousSibling;
+              curLi2.remove();
+              var r = document.createRange();
+              r.selectNodeContents(prevLi); r.collapse(false);
+              sel2.removeAllRanges(); sel2.addRange(r);
+            }
+          }
+        }
+      });
+      return wrap;
+    };
+    RsListTool.prototype.save = function () {
+      var items = Array.prototype.map.call(this._ul.querySelectorAll('li'), function (li) { return li.textContent.trim(); })
+        .filter(function (v) { return v !== ''; });
+      return Object.assign({}, this.data, { items: items });
+    };
+
+    function RsTableTool(opts) { this.data = (opts && opts.data) || { type: 'table', headers: [], rows: [] }; }
+    RsTableTool.toolbox = { title: '표', icon: '▦' };
+    RsTableTool.prototype.render = function () {
+      var d = this.data;
+      var headers = d.headers || d.columns || [];
+      var numCols = headers.length || 1;
+      var wrap = document.createElement('div');
+      var titleHtml = (d.type === 'timeline' && d.title) ? '<div class="rs-subhead2">' + rsEsc(d.title) + '</div>'
+        : (d.label ? '<div class="rs-subhead2">' + rsEsc(d.label) + '</div>' : '');
+      var headRow = '<tr>' + headers.map(function (h) { return '<th contenteditable="true">' + rsEsc(h) + '</th>'; }).join('') + '</tr>';
+      var bodyRows = (d.rows || []).map(function (r) {
+        var cells = rsNormalizeRow(r, numCols);
+        return '<tr>' + cells.map(function (c) { return '<td contenteditable="true">' + rsEsc(c) + '</td>'; }).join('') + '</tr>';
+      }).join('');
+      wrap.innerHTML = titleHtml +
+        '<table class="rs-ej-table"><thead>' + headRow + '</thead><tbody>' + bodyRows + '</tbody></table>' +
+        '<div class="rs-ej-table-actions"><button type="button" class="rs-ej-table-btn" data-act="addrow">+ 행 추가</button><button type="button" class="rs-ej-table-btn" data-act="delrow">- 마지막 행 삭제</button></div>';
+      var table = wrap.querySelector('.rs-ej-table');
+      this._table = table;
+      this._numCols = numCols;
+      wrap.querySelector('[data-act="addrow"]').addEventListener('click', function () {
+        var tr = document.createElement('tr');
+        for (var i = 0; i < numCols; i++) {
+          var td = document.createElement('td');
+          td.contentEditable = 'true';
+          tr.appendChild(td);
+        }
+        table.querySelector('tbody').appendChild(tr);
+      });
+      wrap.querySelector('[data-act="delrow"]').addEventListener('click', function () {
+        var tbody = table.querySelector('tbody');
+        if (tbody.lastElementChild) tbody.removeChild(tbody.lastElementChild);
+      });
+      return wrap;
+    };
+    RsTableTool.prototype.save = function () {
+      var d = this.data;
+      var headers = Array.prototype.map.call(this._table.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
+      var rows = Array.prototype.map.call(this._table.querySelectorAll('tbody tr'), function (tr) {
+        return Array.prototype.map.call(tr.querySelectorAll('td'), function (td) { return td.textContent; });
+      });
+      var out = Object.assign({}, d, { rows: rows });
+      if (d.headers) out.headers = headers; else if (d.columns) out.columns = headers;
+      return out;
+    };
+
+    // iconStats는 보기 모드에서도 "카드 그리드"라 지금 폼 에디터의 아이콘/값/라벨
+    // 3-입력 타일 UI를 그대로 재사용한다(시각적으로만 Editor.js 블록 틀에 맞춤) —
+    // rsEditAddTile/rsEditRemoveRow(아래 정의)는 DOM 상대 탐색이라 Editor.js가
+    // 렌더한 서브트리 안에서도 그대로 동작한다.
+    function RsIconStatsTool(opts) { this.data = (opts && opts.data) || { type: 'iconStats', tiles: [] }; }
+    RsIconStatsTool.toolbox = false;
+    RsIconStatsTool.prototype.render = function () {
+      var d = this.data;
+      var tilesKey = d.tiles ? 'tiles' : 'items';
+      var tiles = d[tilesKey] || [];
+      var wrap = document.createElement('div');
+      wrap.className = 'rs-edit-block';
+      wrap.dataset.tilesKey = tilesKey;
+      wrap.innerHTML = (d.caption ? '<div class="rs-subhead2">' + rsEsc(d.caption) + '</div>' : '') +
+        tiles.map(function (t) {
+          return '<div class="rs-edit-removable-row rs-edit-tile-row">' +
+            '<input type="text" class="rs-edit-input rs-edit-tile-icon" value="' + rsEsc(t.icon || '') + '" placeholder="아이콘"/>' +
+            '<input type="text" class="rs-edit-input rs-edit-tile-value" value="' + rsEsc(t.value || '') + '" placeholder="값"/>' +
+            '<input type="text" class="rs-edit-input rs-edit-tile-label" value="' + rsEsc(t.label || '') + '" placeholder="라벨"/>' +
+            '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>';
+        }).join('') +
+        '<button type="button" class="rs-edit-add-btn" onclick="rsEditAddTile(this)">+ 항목 추가</button>';
+      this._wrap = wrap;
+      return wrap;
+    };
+    RsIconStatsTool.prototype.save = function () {
+      var d = this.data;
+      var tilesKey = this._wrap.dataset.tilesKey;
+      var newTiles = Array.prototype.map.call(this._wrap.querySelectorAll('.rs-edit-tile-row'), function (row) {
+        return {
+          icon: row.querySelector('.rs-edit-tile-icon').value,
+          value: row.querySelector('.rs-edit-tile-value').value,
+          label: row.querySelector('.rs-edit-tile-label').value,
+        };
+      });
+      var out = Object.assign({}, d);
+      out[tilesKey] = newTiles;
+      return out;
+    };
+
+    // compareTable/diagram/chart/visual/evidenceGap — 지금처럼 읽기 전용. 기존
+    // rsRenderBlock(b)의 HTML을 그대로 넣되 contentEditable 요소가 없어 자동으로
+    // 비편집 처리된다(Editor.js의 드래그/삭제 컨트롤은 그대로 동작).
+    function RsReadonlyTool(opts) { this.data = (opts && opts.data) || {}; }
+    RsReadonlyTool.toolbox = false;
+    RsReadonlyTool.prototype.render = function () {
+      var wrap = document.createElement('div');
+      wrap.className = 'rs-ej-readonly';
+      wrap.innerHTML = rsRenderBlock(this.data);
+      return wrap;
+    };
+    RsReadonlyTool.prototype.save = function () { return this.data; };
+
+    window.RS_EDITORJS_INSTANCES = {};
+
+    // Editor.js 인스턴스 생성은 비동기(isReady)라, 준비되기 전에 저장을 누르면
+    // 빈 blocks가 저장되는 사고가 날 수 있다 — isReady 이후에만 맵에 등록해서
+    // rsSaveSection이 "아직 준비 안 됨"을 감지해 저장을 막게 한다.
+    function rsInitYebiEditor(sectionId, section) {
+      var holderId = 'rs-ej-' + sectionId;
+      if (!document.getElementById(holderId)) return;
+      var blocks = (section.blocks || []).map(function (b) {
+        return { type: RS_EDITORJS_TOOLS[b.type] || 'rsReadonly', data: b };
+      });
+      var editor = new EditorJS({
+        holder: holderId,
+        data: { blocks: blocks },
+        tools: { rsText: RsTextTool, rsList: RsListTool, rsTable: RsTableTool, rsIconStats: RsIconStatsTool, rsReadonly: RsReadonlyTool },
+        minHeight: 0,
+        placeholder: '',
+      });
+      editor.isReady.then(function () {
+        window.RS_EDITORJS_INSTANCES[sectionId] = editor;
+      }).catch(function (e) { console.error('Editor.js init failed:', e); });
+    }
+
     // ─── 2026-12-08 사용자 지시 — 예비창업패키지(yebi) 결과 페이지를 실제 공식
     // 신청서 양식(예비창업패키지_사업계획서_양식.pdf)처럼 보여준다. 섹션 본문
     // 렌더링/편집(rsRenderBlock·rsRenderBlockEditor)은 그대로 재사용하고,
@@ -7824,7 +8068,13 @@ ${JSON.stringify(f)}
     }
 
     function rsRenderSectionEditor(s) {
-      var blocksHtml = (s.blocks || []).map(function (b, i) { return rsRenderBlockEditor(i, b); }).join('');
+      // 2026-12-08 — yebi는 블록 영역을 빈 홀더로만 렌더하고, 실제 내용은
+      // rsInitYebiEditor()가 DOM 삽입 후 Editor.js 인스턴스를 붙여 채운다
+      // (Editor.js는 실제 컨테이너 엘리먼트가 있어야 생성 가능해 동기 HTML
+      // 문자열 생성 단계에서는 홀더만 만들 수 있다).
+      var blocksHtml = window.RS_YEBI_SKIN
+        ? '<div class="rs-ej-holder" id="rs-ej-' + rsEsc(s.sectionId) + '"></div>'
+        : (s.blocks || []).map(function (b, i) { return rsRenderBlockEditor(i, b); }).join('');
       var sectionClass = 'rs-section rs-edit-mode' + (window.RS_YEBI_SKIN ? ' rs-yebi-banner' : '');
       return '<div class="' + sectionClass + '" data-section-id="' + rsEsc(s.sectionId) + '">' +
         '<input type="text" class="rs-edit-input rs-edit-headline" value="' + rsEsc(s.headline || '') + '"/>' +
@@ -7847,7 +8097,19 @@ ${JSON.stringify(f)}
       var section = rsFindSection(sectionId);
       var el = document.querySelector('.rs-section[data-section-id="' + sectionId + '"]');
       if (!section || !el) return;
-      el.outerHTML = rsRenderSectionEditor(section);
+      var redraw = function () {
+        el.outerHTML = rsRenderSectionEditor(section);
+        if (window.RS_YEBI_SKIN) rsInitYebiEditor(sectionId, section);
+      };
+      // outerHTML 교체 전에 기존 Editor.js 인스턴스를 먼저 정리한다 — 안 하면
+      // 분리된(detached) DOM에 리스너가 남아 누수/오동작할 수 있다.
+      var inst = window.RS_EDITORJS_INSTANCES[sectionId];
+      if (inst) {
+        delete window.RS_EDITORJS_INSTANCES[sectionId];
+        inst.destroy().then(redraw).catch(redraw);
+      } else {
+        redraw();
+      }
     }
 
     function rsEditRemoveRow(btn) {
@@ -7883,32 +8145,45 @@ ${JSON.stringify(f)}
       var sectionEl = document.querySelector('.rs-section[data-section-id="' + sectionId + '"]');
       if (!original || !sectionEl) return;
 
-      var blocks = (original.blocks || []).map(function (b, i) {
-        var blockEl = sectionEl.querySelector('.rs-edit-block[data-block-index="' + i + '"]');
-        if (!blockEl || blockEl.classList.contains('rs-edit-readonly')) return b;
-        var clone = Object.assign({}, b);
-        var editType = blockEl.dataset.editType;
-        if (editType === 'text') {
-          clone.text = blockEl.querySelector('.rs-edit-textarea').value;
-        } else if (editType === 'items') {
-          clone.items = Array.prototype.map.call(blockEl.querySelectorAll('.rs-edit-item'), function (ta) { return ta.value; })
-            .filter(function (v) { return v.trim() !== ''; });
-        } else if (editType === 'table') {
-          clone.rows = Array.prototype.map.call(blockEl.querySelectorAll('tbody tr'), function (tr) {
-            return Array.prototype.map.call(tr.querySelectorAll('.rs-edit-cell'), function (inp) { return inp.value; });
-          });
-        } else if (editType === 'iconStats') {
-          var newTiles = Array.prototype.map.call(blockEl.querySelectorAll('.rs-edit-tile-row'), function (row) {
-            return {
-              icon: row.querySelector('.rs-edit-tile-icon').value,
-              value: row.querySelector('.rs-edit-tile-value').value,
-              label: row.querySelector('.rs-edit-tile-label').value,
-            };
-          });
-          clone[blockEl.dataset.tilesKey] = newTiles;
+      var blocks;
+      if (window.RS_YEBI_SKIN) {
+        var inst = window.RS_EDITORJS_INSTANCES[sectionId];
+        if (!inst) { showToast('에디터가 아직 준비되지 않았어요. 잠시 후 다시 시도해주세요.', 'error'); return; }
+        try {
+          var out = await inst.save();
+          blocks = out.blocks.map(function (b) { return b.data; });
+        } catch (e) {
+          showToast('저장 내용을 읽지 못했어요: ' + ((e && e.message) || ''), 'error');
+          return;
         }
-        return clone;
-      });
+      } else {
+        blocks = (original.blocks || []).map(function (b, i) {
+          var blockEl = sectionEl.querySelector('.rs-edit-block[data-block-index="' + i + '"]');
+          if (!blockEl || blockEl.classList.contains('rs-edit-readonly')) return b;
+          var clone = Object.assign({}, b);
+          var editType = blockEl.dataset.editType;
+          if (editType === 'text') {
+            clone.text = blockEl.querySelector('.rs-edit-textarea').value;
+          } else if (editType === 'items') {
+            clone.items = Array.prototype.map.call(blockEl.querySelectorAll('.rs-edit-item'), function (ta) { return ta.value; })
+              .filter(function (v) { return v.trim() !== ''; });
+          } else if (editType === 'table') {
+            clone.rows = Array.prototype.map.call(blockEl.querySelectorAll('tbody tr'), function (tr) {
+              return Array.prototype.map.call(tr.querySelectorAll('.rs-edit-cell'), function (inp) { return inp.value; });
+            });
+          } else if (editType === 'iconStats') {
+            var newTiles = Array.prototype.map.call(blockEl.querySelectorAll('.rs-edit-tile-row'), function (row) {
+              return {
+                icon: row.querySelector('.rs-edit-tile-icon').value,
+                value: row.querySelector('.rs-edit-tile-value').value,
+                label: row.querySelector('.rs-edit-tile-label').value,
+              };
+            });
+            clone[blockEl.dataset.tilesKey] = newTiles;
+          }
+          return clone;
+        });
+      }
 
       var section = Object.assign({}, original, {
         headline: sectionEl.querySelector('.rs-edit-headline').value,
@@ -8179,6 +8454,12 @@ ${JSON.stringify(f)}
           html += '<div class="rs-locked-zone">' + zoneSections.map(rsRenderSection).join(hr) + rsPaywallHtml(data) + '</div>';
         }
         document.getElementById('rsDoc').innerHTML = html;
+        // 2026-12-08 — yebi 에디터 홀더는 방금 innerHTML로 막 삽입된 실제 DOM
+        // 노드가 있어야 Editor.js를 붙일 수 있다(동기 HTML 문자열 생성 단계에서는
+        // 홀더만 만들어뒀다 — rsRenderSectionEditor 참고).
+        if (window.RS_YEBI_SKIN && window.RS_CAN_EDIT) {
+          visibleSections.forEach(function (s) { rsInitYebiEditor(s.sectionId, s); });
+        }
         document.getElementById('rsLoading').style.display = 'none';
         document.getElementById('rsContent').style.display = 'block';
 
