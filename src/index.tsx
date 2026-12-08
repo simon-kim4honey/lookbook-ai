@@ -12321,6 +12321,10 @@ app.get('/gov-support/result/:id', (c) => {
     .rs-icon-stat.tone-positive .rs-icon-stat-bar-fill { background: #1DB955; }
     .rs-paragraph { font-size: 14px; color: #333D4B; line-height: 1.7; margin: 0 0 10px; }
     .rs-bullets { margin: 0 0 10px; padding-left: 18px; font-size: 14px; color: #333D4B; line-height: 1.8; }
+    /* 2026-12-08 — AI가 bullets 블록을 빈 배열로 돌려줄 때(생성은 정상 완료, 그
+       블록만 비어서 옴) 아무 표시 없이 조용히 비어있으면 "멈췄나?" 오해를 산다 —
+       빈 <li>에 안내 문구를 얹어 "아직 안 채워진 항목"임을 명확히 보여준다. */
+    .rs-bullets li:empty::before { content: "AI가 이 항목을 만들지 못했어요 — 클릭해서 직접 입력해주세요"; color: #B0B8C1; font-style: italic; }
     .rs-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0 14px; }
     .rs-table th, .rs-table td { border: 1px solid #E5E8EB; padding: 8px 10px; text-align: left; }
     .rs-table th { background: #F8F9FA; font-weight: 700; color: #333D4B; }
@@ -12554,8 +12558,12 @@ app.get('/gov-support/result/:id', (c) => {
       if (b.type === 'subhead') return (b.number || b.text) ? '<div class="rs-subhead">' + (b.number ? rsEsc(b.number) + ' ' : '') + rsMarkArb(b.text) + '</div>' : '';
       if (b.type === 'subhead2') return (b.number || b.text) ? '<div class="rs-subhead2">' + (b.number ? rsEsc(b.number) + ' ' : '') + rsMarkArb(b.text) + '</div>' : '';
       if (b.type === 'bulletsSummary') {
+        // 2026-12-08 — AI가 이 bullets 블록 자체를 빈 배열로 돌려줄 때가 있다(생성은
+        // 정상 완료됐고 "아직 생성 중"이 아님 — 그냥 그 블록만 비어서 온 것). <li>를
+        // 아예 안 그리면 아무 표시도 없어 "멈췄나?" 오해를 사니, 빈 <li>는 그대로
+        // 두고 CSS :empty::before(아래)로 안내 문구를 보여준다.
         return (b.label ? '<div class="rs-subhead2">' + rsEsc(b.label) + '</div>' : '') +
-          '<ul class="rs-bullets">' + (b.items||[]).map(function(i){ return '<li>' + rsMarkArb(i) + '</li>'; }).join('') + '</ul>';
+          '<ul class="rs-bullets">' + ((b.items||[]).map(function(i){ return '<li>' + rsMarkArb(i) + '</li>'; }).join('') || '<li></li>') + '</ul>';
       }
       if (b.type === 'compareTable') {
         var subjects = b.subjects || [];
@@ -12623,7 +12631,7 @@ app.get('/gov-support/result/:id', (c) => {
         if (b.inlineLabel && b.label) return '<p class="rs-paragraph"><span class="rs-inline-label">' + rsEsc(b.label) + ':</span> ' + rsMarkArb(b.text) + '</p>';
         return (b.label ? '<div class="rs-subhead2">' + rsEsc(b.label) + '</div>' : '') + '<p class="rs-paragraph">' + rsMarkArb(b.text) + '</p>';
       }
-      if (b.type === 'bullets') return (b.label ? '<div class="rs-subhead2">' + rsEsc(b.label) + '</div>' : '') + '<ul class="rs-bullets">' + (b.items||[]).map(function(i){ return '<li>' + rsMarkArb(i) + '</li>'; }).join('') + '</ul>';
+      if (b.type === 'bullets') return (b.label ? '<div class="rs-subhead2">' + rsEsc(b.label) + '</div>' : '') + '<ul class="rs-bullets">' + ((b.items||[]).map(function(i){ return '<li>' + rsMarkArb(i) + '</li>'; }).join('') || '<li></li>') + '</ul>';
       if (b.type === 'table') {
         var tblHeaders = b.headers || [];
         var tblCols = tblHeaders.length || 1;
