@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=`mxenv3za`;function My(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ny=e=>e?`
+`,jy=`mxenv8dh`;function My(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ny=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -7330,6 +7330,12 @@ ${JSON.stringify(f)}
        달리 테두리/간격 없이 이어지는 "문서" 느낌을 주는 게 목적이라 chrome을 최소화한다. */
     .rs-ej-holder .ce-block { padding: 0; }
     .rs-ej-holder .ce-block__content, .rs-ej-holder .codex-editor__redactor { max-width: none; margin: 0; }
+    /* 2026-12-08 사용자 지시 — 블록 추가("+")/이동·삭제("⠿" 설정 메뉴) 기능을 아예
+       없앤다(한글화가 아니라 기능 자체 제거). 이 둘은 전부 Editor.js가 블록마다
+       띄우는 .ce-toolbar 안에만 있어서, 이 한 줄로 숨기면 둘 다 한번에 제거된다 —
+       표의 행 추가/삭제(.rs-ej-table-actions, 우리가 직접 만든 버튼)는 전혀 별개라
+       그대로 남는다. */
+    .rs-ej-holder .ce-toolbar { display: none !important; }
     .rs-ej-holder .rs-ej-editable { outline: none; border-radius: 4px; }
     .rs-ej-holder .rs-ej-editable:focus { box-shadow: 0 0 0 2px #BFDBFE; }
     .rs-ej-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0 8px; }
@@ -7380,6 +7386,7 @@ ${JSON.stringify(f)}
     .rs-yebi-general-table .rs-yebi-table-head th { background: #EDEFF2; font-weight: 700; color: #333D4B; text-align: center; width: auto; }
     .rs-yebi-th-sub { font-size: 11px; color: #4E5968; font-weight: 400; }
     .rs-yebi-overview-title { font-size: 14px; font-weight: 800; color: #191F28; margin: 0 0 8px; }
+    .rs-yebi-edit-hint { background: #EAF2FF; border-radius: 10px; padding: 11px 14px; font-size: 12.5px; color: #1B64DA; line-height: 1.6; margin: 0 0 20px; }
     /* 잘린 모서리 배너 — 우측 상단이 비스듬히 잘린 사각 배너 안에 기존 s.headline 텍스트 그대로. */
     .rs-yebi-banner .rs-headline, .rs-yebi-banner .rs-edit-headline {
       background: #1B2559; color: #FFFFFF; font-weight: 800; padding: 12px 36px 12px 16px;
@@ -7912,26 +7919,6 @@ ${JSON.stringify(f)}
     // Editor.js 인스턴스 생성은 비동기(isReady)라, 준비되기 전에 저장을 누르면
     // 빈 blocks가 저장되는 사고가 날 수 있다 — isReady 이후에만 맵에 등록해서
     // rsSaveSection이 "아직 준비 안 됨"을 감지해 저장을 막게 한다.
-    // 2026-12-08 — Editor.js 기본 UI 문구(블록 설정 메뉴의 "Move up"/"Delete" 등)를
-    // 한글로 교체한다. 지정 안 한 키는 영어 기본값이 그대로 남으므로, 사용자가
-    // 실제로 본 메뉴(Filter/Move up/Delete/Move down)와 그 주변(설정 토글/변환/
-    // 추가 버튼)을 모두 채운다.
-    var RS_EDITORJS_I18N = {
-      messages: {
-        ui: {
-          blockTunes: { toggler: { 'Click to tune': '블록 설정', 'or drag to move': '또는 드래그해서 이동' } },
-          inlineToolbar: { converter: { 'Convert to': '블록 유형 변경' } },
-          toolbar: { toolbox: { Add: '추가' } },
-          popover: { Filter: '검색', 'Nothing found': '검색 결과가 없어요', 'Convert to': '블록 유형 변경' },
-        },
-        blockTunes: {
-          delete: { Delete: '삭제', 'Click to delete': '한 번 더 클릭하면 삭제돼요' },
-          moveUp: { 'Move up': '위로 이동' },
-          moveDown: { 'Move down': '아래로 이동' },
-        },
-      },
-    };
-
     function rsInitYebiEditor(sectionId, section) {
       var holderId = 'rs-ej-' + sectionId;
       if (!document.getElementById(holderId)) return;
@@ -7942,7 +7929,6 @@ ${JSON.stringify(f)}
         holder: holderId,
         data: { blocks: blocks },
         tools: { rsText: RsTextTool, rsList: RsListTool, rsTable: RsTableTool, rsIconStats: RsIconStatsTool, rsReadonly: RsReadonlyTool },
-        i18n: RS_EDITORJS_I18N,
         minHeight: 0,
         placeholder: '',
       });
@@ -8476,6 +8462,12 @@ ${JSON.stringify(f)}
         } else {
           html += '<h1 style="font-size:20px;font-weight:800;color:#191F28;margin:0 0 4px;">' + rsEsc(data.programName) + ' 사업계획서 초안</h1>';
           html += '<p style="font-size:12px;color:#8B95A1;margin:0 0 24px;">AI 생성 — ' + rsEsc(data.generatedAt || '') + '</p>';
+        }
+        // 2026-12-08 사용자 지시 — yebi는 본문이 이제 일반 문서처럼 보여서(테두리
+        // 있는 입력창/수정 버튼이 없음) 클릭하면 바로 고칠 수 있다는 게 더 이상
+        // 눈에 안 띈다 — 결제 완료(RS_CAN_EDIT) 상태에서만 안내 문구를 넣는다.
+        if (window.RS_YEBI_SKIN && window.RS_CAN_EDIT) {
+          html += '<div class="rs-yebi-edit-hint">✏️ 아래 내용을 클릭하면 그 자리에서 바로 수정할 수 있어요. 수정 후에는 각 섹션 아래의 <b>저장</b> 버튼을 꼭 눌러주세요.</div>';
         }
         // 2026-12-08 사용자 지시 — "수정하기" 버튼 없이, 결제 완료된 초안은
         // 처음부터 바로 수정 가능한 상태로 보여준다.
