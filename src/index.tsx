@@ -11440,6 +11440,11 @@ const GS_VISUAL_THEME_HINTS: Record<string, string> = {
   'hr-customer-type': '주요 고객 특성을 요약하는 패널',
   'hr-store': '현재 또는 계획되어 있는 사업장(매장) 현황을 요약하는 패널',
   'hr-sales-diff': '판매 전략 차별화 포인트를 요약하는 패널',
+  // 2026-12-09 — 청년창업사관학교(ya-*)에 사용자 지시로 4곳에 요약 이미지 추가.
+  'ya-necessity': '제품·서비스의 목적(필요성)을 요약하는 패널',
+  'ya-dev-plan': '제품·서비스 개발 방안(구현정도·추진일정)을 요약하는 패널',
+  'ya-biz-model': '비즈니스 모델(핵심고객·제공가치·차별성)을 요약하는 패널',
+  'ya-domestic-market': '내수시장 확보 방안(소비자층·판매전략)을 요약하는 패널',
 }
 
 async function gsInitGenerationProgress(
