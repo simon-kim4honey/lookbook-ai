@@ -129,11 +129,28 @@ export interface GsPreviewResult {
 // 지점부터(그 지점 포함) 전부 마스킹한다. process-image/visual-image처럼 별도
 // 엔드포인트로 서빙되는 이미지 URL은, 호출하는 쪽(index.tsx)이 locked 블록에서
 // visualUrl이 빠진 것을 보고 그 이미지 자체를 내려주지 않는 방식으로 가린다.
+//
+// 2026-12-09 — "창업 아이템 개요(요약)" 섹션은 생성 파이프라인상 항상 배열 맨
+// 끝에 저장되지만(본문 1~4번을 요약하는 거라 가장 나중에 만들어짐), 결과
+// 페이지에서는 표지(일반현황 바로 다음 개요 요약 표)로 맨 앞에 보여준다. 배열
+// 순서 그대로 예산을 소비하면 본문 섹션 몇 개만으로 예산이 바닥나, 결제 전에는
+// 정작 표지 요약 표가 통째로 마스킹돼 비어 보이는 문제가 있었다(실사용자 리포트
+// — "요약내용이 없다"). 예산 소비 순서만 "화면에 보이는 순서"(요약 먼저)로
+// 바꾸고, 반환 배열 자체의 순서는 입력 그대로 유지한다(다른 호출부가 순서에
+// 의존하지 않게 하기 위함).
 export function splitGovSupportPreview(sections: GsPreviewSection[]): GsPreviewResult {
+  const input = sections || []
+  const summaryIdx = input.findIndex((s) => /요약/.test(s.headline || ''))
+  const order = summaryIdx > 0
+    ? [summaryIdx, ...input.map((_, i) => i).filter((i) => i !== summaryIdx)]
+    : input.map((_, i) => i)
+
   let budget = GS_PREVIEW_CHAR_BUDGET
   let locked = false
+  const outSections: GsPreviewSection[] = new Array(input.length)
 
-  const outSections = (sections || []).map((s) => {
+  for (const i of order) {
+    const s = input[i]
     if (!locked) {
       const w = headWeight(s.headline, s.lead)
       if (budget - w < 0) locked = true
@@ -149,14 +166,14 @@ export function splitGovSupportPreview(sections: GsPreviewSection[]): GsPreviewR
       return b
     })
 
-    return {
+    outSections[i] = {
       ...s,
       headline: headLocked ? maskText(s.headline) : s.headline,
       lead: headLocked && s.lead ? maskText(s.lead) : s.lead,
       blocks: outBlocks,
       __headLocked: headLocked,
     }
-  })
+  }
 
   return { sections: outSections, locked }
 }
