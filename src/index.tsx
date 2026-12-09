@@ -13,6 +13,13 @@ import {
 } from './gov/generationAssembly.ts'
 import { buildGovSupportDocx } from './gov/docxExport.ts'
 import { splitGovSupportPreview } from './gov/preview.ts'
+
+// 2026-12-09 — 클라이언트의 window.RS_YEBI_COVER(제목배너+일반현황표+개요(요약)표를
+// 표지로 보여주는 프로그램) 목록과 반드시 동일하게 유지한다 — splitGovSupportPreview의
+// summaryFirst 옵션은 "이 프로그램이 요약을 화면 맨 앞에 보여주는지"를 그대로
+// 반영해야 하므로, 두 목록이 어긋나면 표지가 있는데 예산만 뒤섞이거나(화면엔
+// 요약이 맨 앞인데 예산은 본문 순서로 소비) 그 반대 상황이 재현된다.
+const GS_COVER_PROGRAM_IDS = ['yebi', 'choi', 'standard']
 import { Packer } from 'docx'
 import { rewriteForCardNews, renderCardSvg } from './card-image'
 import studyApi from './study'
@@ -4834,7 +4841,18 @@ function govSupportTopNav(c: any, maxWidth: number): string {
 // AI 초안 자동생성(위저드 → 섹션별 AI 생성 → 재무 계산 → 인쇄 미리보기)은 다음 단계로 별도 구현 예정 —
 // 여기 보이는 funding/eligibility 등은 모두 예시 수치이며 연도·기관별 공고에 따라 달라진다.
 // ────────────────────────────────────────────────────
+// 2026-12-09 사용자 지시 — 목록 순서: 모두의 창업(최상단) → 예비창업패키지 →
+// 초기창업패키지 → 수출바우처 → 희망리턴패키지 → 청년창업사관학교 → 로컬기업
+// 육성 사업 → 소공인 판로개척 → (순서 지정 없는 나머지는 기존 상대 순서 유지)
+// 혁신소상공인 → 스마트상점 → 온라인 판로지원 → 혁신바우처 → 표준형(맨 끝, 목록 미노출).
 const GOV_SUPPORT_PROGRAMS = [
+  {
+    id: 'modu-startup', name: '모두의 창업 프로젝트', agency: '중소벤처기업부 · 창업진흥원(일반/기술트랙) · 소상공인시장진흥공단(로컬트랙)', formType: '사업계획서형 (PSST 간소화 — 문제인식/실현가능성/성장전략/향후 발전방안)',
+    funding: '1R 창업활동자금 200만원 + AI솔루션·멘토링(트랙별 상이) — 토너먼트 방식으로 단계적 선발, 최종 최대 5억 원(일반/기술트랙) · 1억 원(로컬트랙)',
+    target: '혁신적인 아이디어를 보유한 예비창업자 또는 업력 7년 이내 기창업자',
+    eligibility: ['예비창업자(사업자등록 없음) 또는 업력 7년 이내 기창업자(이종창업)', '일반/기술트랙(8,000명 선발) 또는 로컬트랙(2,000명 선발) 중 택1', '채무불이행·세금체납 등 신청 제외 대상 및 세부 요건은 공고 확인'],
+    criteria: [['문제인식', 25], ['실현가능성', 25], ['성장전략', 25], ['향후 발전방안', 25]],
+  },
   {
     id: 'yebi', name: '예비창업패키지', agency: '중소벤처기업부 · 창업진흥원', formType: '사업계획서형 (PSST)',
     funding: '최대 8,000만 원 (평균 4,000만 원 내외)',
@@ -4848,6 +4866,13 @@ const GOV_SUPPORT_PROGRAMS = [
     target: '창업 3년 미만 대표자',
     eligibility: ['창업(사업자등록) 3년 미만 기업 대표', '재창업·특화분야 요건은 공고 확인'],
     criteria: [['사업성', 40], ['실행가능성', 40], ['자기효능감', 20]],
+  },
+  {
+    id: 'export-voucher', name: '수출바우처', agency: '중소벤처기업부 · 중소기업유통센터', formType: '수출역량진단 + 사업계획서형',
+    funding: '기업당 최대 3,000만 원(자기부담률 수출입실적 등에 따라 20~70%, 바우처 포인트로 사용처 선택)',
+    target: '해외 진출(수출)을 준비·확대하려는 중소기업',
+    eligibility: ['중소기업기본법상 중소기업', '수출역량진단 참여 후 통합관리기관 심의를 통과한 기업', '한국무역협회 등 사업수행기관 등록 절차 필요(세부 요건 공고 확인)'],
+    criteria: [['수출 준비도·필요성', 35], ['목표시장 전략의 구체성', 35], ['사업화 실행가능성', 30]],
   },
   {
     id: 'hope-return', name: '희망리턴패키지(재창업)', agency: '소상공인시장진흥공단', formType: '자기역량기술서 + 사업계획서',
@@ -4870,12 +4895,16 @@ const GOV_SUPPORT_PROGRAMS = [
     eligibility: ['지역의 자연환경·문화적 자산과 아이디어를 결합해 사업적 가치를 창출하는 창업가', '기창업자 중심 (예비창업자 대상 지자체별 공고 별도 존재)'],
     criteria: [['지역자원 활용방안', 40], ['사업성', 30], ['신청자 역량·실행가능성', 30]],
   },
+  // 2026-12-09 — 전용 위저드(수출바우처와 같은 이유: 기존 업체 프로필/제품 체크박스/
+  // TRACKⅡ 신청항목 등 기존 12단계 공유 위저드와 전혀 다른 질문 구성)가 아직 없어
+  // GS_WIZARD_READY(_IDS)에는 포함하지 않는다 — 목록에는 노출되지만 누르면
+  // "입력 양식을 준비 중입니다" 안내만 뜨는 안전한 자리표시자. 위저드 제작 후 추가 예정.
   {
-    id: 'export-voucher', name: '수출바우처', agency: '중소벤처기업부 · 중소기업유통센터', formType: '수출역량진단 + 사업계획서형',
-    funding: '기업당 최대 3,000만 원(자기부담률 수출입실적 등에 따라 20~70%, 바우처 포인트로 사용처 선택)',
-    target: '해외 진출(수출)을 준비·확대하려는 중소기업',
-    eligibility: ['중소기업기본법상 중소기업', '수출역량진단 참여 후 통합관리기관 심의를 통과한 기업', '한국무역협회 등 사업수행기관 등록 절차 필요(세부 요건 공고 확인)'],
-    criteria: [['수출 준비도·필요성', 35], ['목표시장 전략의 구체성', 35], ['사업화 실행가능성', 30]],
+    id: 'sosigin', name: '소공인 판로개척 지원사업', agency: '중소벤처기업부 · 소상공인시장진흥공단', formType: '수행계획서형 (개별형, TRACK Ⅱ)',
+    funding: '전시회참가·브랜드강화·오프라인 매장입점 등 선택 항목별 지원(국고보조금+자기부담금)',
+    target: '판로개척이 필요한 소공인(제조업 중심)',
+    eligibility: ['소공인(상시근로자 수 등 법적 요건 충족)', 'TRACKⅡ 개별형 — 전시회참가/브랜드강화/오프라인 매장입점 중 중복 신청 가능', '세부 요건은 공고 확인'],
+    criteria: [['판로개척 필요성·준비도', 40], ['제품 경쟁력', 30], ['수행계획의 구체성', 30]],
   },
   {
     id: 'innov-sop', name: '혁신소상공인 창업지원', agency: '중소벤처기업부 · 소상공인시장진흥공단', formType: '신청서 + 창업 아이템 계획 (오디션 발표 포함)',
@@ -5426,7 +5455,7 @@ app.get('/gov-support', async (c) => {
       document.getElementById('gsNextBtn').disabled = false;
     }
 
-    var GS_WIZARD_READY = ['yebi','choi','hope-return','youth-academy','local-creator','innov-sop','export-voucher','smart-store','online-channel','innov-voucher','standard'];
+    var GS_WIZARD_READY = ['modu-startup','yebi','choi','hope-return','youth-academy','local-creator','sosigin','innov-sop','export-voucher','smart-store','online-channel','innov-voucher','standard'];
 
     async function goToGsWizard() {
       if (!gsSelected) return;
@@ -5654,7 +5683,7 @@ app.get('/gov-support', async (c) => {
 // "AI가 초안을 만들어주는 기능은 아직 준비 중"으로 안내한다(gsIsGenerationReady 참고).
 // 여기서는 입력 수집 + 중간 저장(자동 저장 + 수동 "임시저장" 버튼)까지만 다룬다.
 // ────────────────────────────────────────────────────
-const GS_WIZARD_READY_IDS = ['yebi', 'choi', 'hope-return', 'youth-academy', 'local-creator', 'innov-sop', 'export-voucher', 'smart-store', 'online-channel', 'innov-voucher', 'standard']
+const GS_WIZARD_READY_IDS = ['modu-startup', 'yebi', 'choi', 'hope-return', 'youth-academy', 'local-creator', 'sosigin', 'innov-sop', 'export-voucher', 'smart-store', 'online-channel', 'innov-voucher', 'standard']
 
 app.post('/api/gov-support/projects', async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
@@ -5736,13 +5765,13 @@ async function gsIsVisualAccessAllowed(
   db: D1Database, projectId: string, userId: string, matchBlock: (b: any) => boolean,
 ): Promise<boolean> {
   const project = await db.prepare(
-    `SELECT generated_content, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
+    `SELECT program_id, generated_content, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
   ).bind(projectId, userId).first() as any
   if (!project) return false
   if (project.unlocked_at) return true
   try {
     const parsed = JSON.parse(project.generated_content || '{}')
-    const { sections } = splitGovSupportPreview(parsed.sections || [])
+    const { sections } = splitGovSupportPreview(parsed.sections || [], { summaryFirst: GS_COVER_PROGRAM_IDS.includes(project.program_id) })
     for (const s of sections) {
       for (const b of (s.blocks || [])) {
         if (matchBlock(b) && !b.__maskedVisual) return true
@@ -5803,7 +5832,7 @@ app.get('/api/gov-support/projects/:id/result', async (c) => {
     // 2026-11-30: 결제 전에는 서버 응답 자체에 "A4 1페이지" 분량을 넘어선 실제 본문을
     // 담지 않는다 — 화면 블러는 CSS일 뿐이라 개발자도구로 우회 가능하므로, 진짜
     // 보안 경계는 여기(splitGovSupportPreview)다. src/gov/preview.ts 참고.
-    const preview = unlocked ? null : splitGovSupportPreview(parsed.sections || [])
+    const preview = unlocked ? null : splitGovSupportPreview(parsed.sections || [], { summaryFirst: GS_COVER_PROGRAM_IDS.includes(project.program_id) })
     const outSections = preview ? preview.sections : (parsed.sections || [])
     // processImageUrl은 블록이 아니라 generated_content 최상위 필드라, 해당
     // process-flow 블록이 마스킹됐으면 URL 자체를 응답에서 빼서 직접 접근도 막는다
@@ -6676,9 +6705,16 @@ function gsWizardHintStyle(): string {
 // 한 줄로 대체해 유지보수 부담을 줄인다.
 function gsGenPreviewScript(): string {
   return `
+    // 2026-12-09 사용자 리포트 — 생성 중 로딩 화면의 실시간 미리보기(완성된 섹션부터
+    // 바로 보여주는 기능)가 "[[AI]]" 토큰(GS_WRITING_PRINCIPLES 원칙 3 — AI가 임의로
+    // 채운 내용 끝에 붙는 표시, 결과 페이지의 rsMarkArb는 이미 조용히 제거하지만 이
+    // 미리보기는 별도 스크립트라 빠져있었음)을 그대로 노출했다. 결과 페이지와
+    // 동일하게 조용히 제거한다.
     function wzGpEsc(s) {
       var d = document.createElement('div');
-      d.textContent = s == null ? '' : String(s);
+      var str = String(s == null ? '' : s);
+      var re = /\\[\\[AI(?::([^\\]]*))?\\]\\]/g;
+      d.textContent = str.replace(re, '');
       return d.innerHTML;
     }
     function wzGpRenderBlock(b) {
@@ -6715,11 +6751,49 @@ function gsGenPreviewScript(): string {
       if (!el) return;
       el.innerHTML = (sections || []).map(wzGpRenderSection).join('');
     }
+    // 2026-12-09 — "초안을 작성하고 있어요" 대기화면의 체감 대기시간을 줄이기 위한
+    // 실제 진행률 표시. 타이머 기반 가짜 진행바는 실제 완료 시점과 안 맞으면(다
+    // 됐는데 멈춰있거나, 거의 다 찼는데 안 끝나거나) 오히려 신뢰를 깎아먹으므로,
+    // 서버가 /generation-status에서 내려주는 실제 생성 단계 머신 진행도
+    // (completedSteps/totalSteps — 텍스트 섹션뿐 아니라 iconStats 요약 이미지
+    // 생성·마무리 단계까지 포함)를 그대로 반영한다. 처음엔 "대분류 수 중 완성된
+    // 섹션 수"로 계산했다가, 텍스트가 끝나는 즉시 100%로 떠버려 그 뒤 이미지
+    // 생성이 한참 더 걸리는데도 "다 됐다"고 오인시킨 사고가 있었다(실사용자
+    // 리포트) — 값이 없으면(구버전 응답 등) 조용히 숨긴다.
+    function wzUpdateGenProgress(completedSteps, totalSteps) {
+      var wrap = document.getElementById('wzGenProgressWrap');
+      if (!wrap) return;
+      if (!totalSteps) { wrap.style.display = 'none'; return; }
+      wrap.style.display = 'block';
+      var pct = Math.max(4, Math.min(100, Math.round((completedSteps / totalSteps) * 100)));
+      var fill = document.getElementById('wzGenProgressFill');
+      if (fill) fill.style.width = pct + '%';
+      var label = document.getElementById('wzGenProgressLabel');
+      if (label) label.textContent = '전체 ' + totalSteps + '단계 중 ' + completedSteps + '단계 진행';
+    }
+    // 2026-12-09 사용자 지시 — 진행률 막대가 서버의 첫 응답(생성 1단계가 끝날
+    // 때까지, 느리면 1분 가까이 걸릴 수 있음)이 와야 비로소 나타나 "한참 후에
+    // 시작하는" 것처럼 보였다. 로딩 화면이 뜨는 즉시(실제 완료 개수를 알기 전)
+    // 막대 자체는 먼저 보여주고, 폴링 응답이 오면 wzUpdateGenProgress가 실제
+    // 값으로 덮어쓴다.
+    function wzShowGenProgressPlaceholder() {
+      var wrap = document.getElementById('wzGenProgressWrap');
+      if (!wrap) return;
+      wrap.style.display = 'block';
+      var fill = document.getElementById('wzGenProgressFill');
+      if (fill) fill.style.width = '4%';
+      var label = document.getElementById('wzGenProgressLabel');
+      if (label) label.textContent = '초안 작성을 준비하고 있어요...';
+    }
   `
 }
 
 function gsGenPreviewStyle(): string {
   return `
+    .wz-gen-progress-wrap { margin: 16px 0 0; }
+    .wz-gen-progress-bar { height: 8px; background: #E5E8EB; border-radius: 999px; overflow: hidden; }
+    .wz-gen-progress-fill { height: 100%; background: #3182F6; border-radius: 999px; width: 4%; transition: width .4s ease; }
+    .wz-gen-progress-label { margin-top: 8px; font-size: 12.5px; color: #8B95A1; }
     .wz-gen-preview { margin-top: 20px; text-align: left; display: flex; flex-direction: column; gap: 16px; }
     .wz-gp-section { background: #F8F9FA; border-radius: 14px; padding: 16px; }
     .wz-gp-section-headline { font-size: 15px; font-weight: 800; color: #191F28; margin-bottom: 4px; }
@@ -6969,6 +7043,10 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
           <p>최대 1~2분 정도 걸릴 수 있어요.</p>
+          <div class="wz-gen-progress-wrap" id="wzGenProgressWrap" style="display:none;">
+            <div class="wz-gen-progress-bar"><div class="wz-gen-progress-fill" id="wzGenProgressFill"></div></div>
+            <div class="wz-gen-progress-label" id="wzGenProgressLabel"></div>
+          </div>
           <div id="wzGenPreview" class="wz-gen-preview"></div>
         </div>
       </div>
@@ -7015,6 +7093,7 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
           document.getElementById('wzDoneStep').style.display = 'block';
           document.getElementById('wzDoneBoxIdle').style.display = 'none';
           document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          wzShowGenProgressPlaceholder();
           document.getElementById('wzProgressBar').style.width = '100%';
           wzPollGenerationStatus(0);
           return;
@@ -7183,6 +7262,7 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
+      wzShowGenProgressPlaceholder();
       try {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generate', {
           method: 'POST', headers: authHeaders(),
@@ -7215,6 +7295,523 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
         // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
         wzRenderGenPreview(data.sections || []);
+        wzUpdateGenProgress(data.completedCount, data.totalCategories);
+        if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.status === 'failed') {
+          showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
+          document.getElementById('wzDoneBoxLoading').style.display = 'none';
+          document.getElementById('wzDoneBoxIdle').style.display = 'block';
+          return;
+        }
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
+      } catch (e) {
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
+      }
+    }
+
+    function wzPrevStep() {
+      if (wzCurrentStep === 1) return;
+      wzCollectStep(wzCurrentStep);
+      wzShowStep(wzCurrentStep - 1);
+    }
+
+    wzLoad();
+    ${gsWizardHintClientScript()}
+    ${gsGenPreviewScript()}
+  </script>
+  <style>${gsWizardHintStyle()}${gsGenPreviewStyle()}</style>
+  `
+}
+
+// 2026-12-09: "소공인 판로개척 지원사업"(sosigin) 추가 요청 — 수출바우처와 같은
+// 이유로 전용 위저드로 분리한다. 이 사업은 "신규 창업 아이디어"가 아니라 "이미
+// 운영 중인 소공인의 기존 제품·회사"에 대한 수행계획서(기업명/설립일/운영역량/
+// 제품구분 체크박스/생산유형/사업모델/인증특허 현황/TRACKⅡ 신청항목 등)라, 기존
+// 12단계 공유 위저드(신규 브랜드 창업 아이디어용 질문)와 질문 구성 자체가 전혀
+// 다르다.
+function gsSosiginWizardHtml(c: any, projectId: string): string {
+  const productCategoryOptions = ['식품', '의류', '패션잡화', '애견용품', '생활가전', '주방가전', 'AV기기', 'PC', '멀티미디어', '차량용품', '조명기기', '가구/홈인테리어', '유아용품', '스포츠용품', '건강보조기기', '생활용품', '주방용품', '뷰티용품', '산업용기계/장비/부품', '기타']
+
+  const certRows = [1, 2, 3].map((i) => `
+    <div class="wz-dynrow">
+      <div class="wz-dynrow-head"><span>인증·특허 ${i}</span></div>
+      <div class="wz-dynrow-grid">
+        <div class="wz-dynrow-cell"><label>명칭</label><input type="text" class="wz-input" id="f_cert${i}_name" maxlength="40" placeholder="예: KC인증" /></div>
+        <div class="wz-dynrow-cell"><label>발급기관</label><input type="text" class="wz-input" id="f_cert${i}_org" maxlength="40" placeholder="예: 한국산업기술시험원" /></div>
+        <div class="wz-dynrow-cell"><label>내용</label><input type="text" class="wz-input" id="f_cert${i}_detail" maxlength="60" placeholder="예: 전기용품 안전인증" /></div>
+        <div class="wz-dynrow-cell"><label>취득일자</label><input type="text" class="wz-input" id="f_cert${i}_date" maxlength="20" placeholder="예: 2025.03" /></div>
+      </div>
+    </div>
+  `).join('')
+
+  return `
+  <div class="toast-container" id="toastContainer"></div>
+
+  <style>
+    body { background: #F2F4F6; }
+    .wz-wrap { min-height: 100vh; padding: 0 0 100px; background: #F2F4F6; }
+    .wz-inner { max-width: 480px; margin: 0 auto; padding: 0 16px; }
+    .wz-header { position: sticky; top: 0; z-index: 10; background: #F2F4F6; padding: 14px 16px; display: flex; align-items: center; gap: 10px; max-width: 480px; margin: 0 auto; }
+    .wz-progress { flex: 1; height: 6px; background: #E5E8EB; border-radius: 999px; overflow: hidden; }
+    .wz-progress-bar { height: 100%; background: #3182F6; border-radius: 999px; transition: width .2s; width: 9%; }
+    .wz-save-btn { font-size: 12.5px; font-weight: 700; color: #3182F6; background: #EAF2FF; border: none; border-radius: 999px; padding: 7px 12px; cursor: pointer; flex-shrink: 0; white-space: nowrap; }
+    .wz-step { display: none; }
+    .wz-step.active { display: block; }
+    .wz-step-label { font-size: 12.5px; font-weight: 700; color: #3182F6; margin: 8px 0 4px; }
+    .wz-step h2 { font-size: 21px; font-weight: 800; color: #191F28; margin: 0 0 20px; line-height: 1.3; }
+    .wz-field { margin-bottom: 18px; }
+    .wz-field-label { font-size: 13.5px; font-weight: 700; color: #333D4B; margin-bottom: 8px; }
+    .wz-field-hint { font-size: 12px; color: #8B95A1; margin-top: 6px; line-height: 1.5; }
+    .wz-required { color: #F04452; font-weight: 800; }
+    .wz-char-counter { text-align: right; font-size: 11px; color: #B0B8C1; margin-top: 4px; }
+    .wz-char-counter.wz-char-counter-near { color: #F04452; font-weight: 600; }
+    .wz-input.wz-invalid, .wz-chip-row.wz-invalid { border-color: #F04452 !important; box-shadow: 0 0 0 2px rgba(240,68,82,0.15); border-radius: 12px; }
+    .wz-input, .wz-textarea, .wz-select { width: 100%; box-sizing: border-box; padding: 13px 14px; border: 1px solid #E5E8EB; border-radius: 12px; font-size: 15px; color: #191F28; background: #FFFFFF; font-family: inherit; }
+    .wz-textarea { min-height: 90px; resize: vertical; line-height: 1.5; }
+    .wz-chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .wz-chip { padding: 10px 16px; border: 1px solid #E5E8EB; border-radius: 999px; background: #FFFFFF; font-size: 13.5px; color: #4E5968; cursor: pointer; }
+    .wz-chip.on { background: #3182F6; border-color: #3182F6; color: #fff; font-weight: 700; }
+    .wz-dynrow { background: #F9FAFB; border: 1px solid #E5E8EB; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+    .wz-dynrow-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 700; color: #4E5968; margin-bottom: 8px; }
+    .wz-dynrow-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .wz-dynrow-cell label { display: block; font-size: 11px; color: #8B95A1; font-weight: 600; margin-bottom: 3px; }
+    .wz-nav-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-top: 1px solid #E5E8EB; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 20; display: flex; gap: 8px; max-width: 480px; margin: 0 auto; }
+    .wz-nav-btn { flex: 1; padding: 15px; border-radius: 14px; font-size: 15.5px; font-weight: 700; cursor: pointer; border: none; }
+    .wz-nav-prev { background: #F2F4F6; color: #4E5968; flex: 0 0 90px; }
+    .wz-nav-next { background: #3182F6; color: #fff; }
+    .wz-done-box { text-align: center; padding: 40px 10px; }
+    .wz-done-box .wz-done-icon { font-size: 44px; margin-bottom: 14px; }
+    .wz-done-box h2 { font-size: 20px; margin-bottom: 10px; }
+    .wz-done-box p { font-size: 14px; color: #4E5968; line-height: 1.6; margin-bottom: 24px; }
+  </style>
+
+  <div class="wz-wrap">
+    ${govSupportTopNav(c, 480)}
+    <div class="wz-header">
+      <div class="wz-progress"><div class="wz-progress-bar" id="wzProgressBar"></div></div>
+      <button type="button" class="wz-save-btn" onclick="wzManualSave()">임시 저장</button>
+    </div>
+
+    <div class="wz-inner">
+      <div id="wzLoading" style="text-align:center;padding:60px 0;color:#8B95A1;font-size:14px;">불러오는 중...</div>
+      <form id="wzForm" style="display:none;">
+
+        <div class="wz-step active" data-step="1">
+          <div class="wz-step-label">1 / 8 · 기업 개요</div>
+          <h2>어떤 기업인가요?</h2>
+          <div class="wz-field">
+            <div class="wz-field-label">기업명 <span class="wz-required">*</span></div>
+            <input type="text" class="wz-input" id="f_companyName" placeholder="예: (주)한빛공방" maxlength="40" data-required="1" />
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">설립일 <span class="wz-required">*</span></div>
+            <input type="text" class="wz-input" id="f_foundedDate" placeholder="예: 2021.03.15" maxlength="20" data-required="1" />
+          </div>
+        </div>
+
+        <div class="wz-step" data-step="2">
+          <div class="wz-step-label">2 / 8 · 운영역량</div>
+          <h2>국내외 판로개척 조직·인력이 있나요?</h2>
+          <div class="wz-field">
+            <div class="wz-field-label">국내 전담조직 <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="orgDomestic" data-required="1">
+              ${['있음', '없음'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">국내 전담인력 <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="staffDomestic" data-required="1">
+              ${['있음', '없음'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">국내 홈페이지 URL (선택)</div>
+            <input type="text" class="wz-input" id="f_homepageDomestic" placeholder="예: https://hanbit-studio.co.kr" maxlength="100" />
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">국외 전담조직 <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="orgForeign" data-required="1">
+              ${['있음', '없음'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">국외 전담인력 <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="staffForeign" data-required="1">
+              ${['있음', '없음'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">국외 홈페이지 URL (선택)</div>
+            <input type="text" class="wz-input" id="f_homepageForeign" placeholder="해당 시 입력" maxlength="100" />
+          </div>
+        </div>
+
+        <div class="wz-step" data-step="3">
+          <div class="wz-step-label">3 / 8 · 회사소개</div>
+          <h2>회사를 소개해주세요</h2>
+          <div class="wz-field">
+            <div class="wz-field-label">회사소개 <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">비즈니스모델, 주요 경쟁력, 차별점 등을 위주로 5줄 이내로.</div>
+            <textarea class="wz-textarea" id="f_companyIntro" placeholder="예: 천연 염색 원단을 자체 생산해 친환경 생활소품을 제작·판매한다. 전 공정 국내 생산과 수작업 마감이 강점이며, 지역 공방·편집숍 입점을 중심으로 성장해왔다." maxlength="400" data-required="1"></textarea>
+          </div>
+        </div>
+
+        <div class="wz-step" data-step="4">
+          <div class="wz-step-label">4 / 8 · 제품 분류</div>
+          <h2>어떤 제품을 만드시나요?</h2>
+          <div class="wz-field">
+            <div class="wz-field-label">제품구분 (해당하는 것 모두 선택) <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="productCategory" data-multi="1" data-required="1">
+              ${productCategoryOptions.map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">자체공장 <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="ownFactory" data-required="1">
+              ${['있음', '없음'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">생산유형 <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="productionType" data-required="1">
+              ${['직접(자체)생산', '위탁생산(아웃소싱)'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">생산방식 <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="productionFlow" data-required="1">
+              ${['선주문-후생산', '선생산-후판매'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">사업모델 (중복선택 가능) <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="bizModel" data-multi="1" data-required="1">
+              ${['B2G', 'B2B', 'B2C'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="wz-step" data-step="5">
+          <div class="wz-step-label">5 / 8 · 대표 제품 정보</div>
+          <h2>대표 제품을 알려주세요</h2>
+          <div class="wz-field">
+            <div class="wz-field-label">제품명 <span class="wz-required">*</span></div>
+            <input type="text" class="wz-input" id="f_productName" placeholder="예: 천연염색 리넨 테이블러너" maxlength="40" data-required="1" />
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">제품가격 <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">시중에서 판매되고 있는 소비자가격.</div>
+            <input type="text" class="wz-input" id="f_productPrice" placeholder="예: 38,000원" maxlength="30" data-required="1" />
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">제품기본정보 <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">제품 특징을 한 줄로 간략하게.</div>
+            <input type="text" class="wz-input" id="f_productInfo" placeholder="예: 천연 쪽염색 리넨 원단, 전량 국내 수작업 제작" maxlength="80" data-required="1" />
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">제품구성 (선택)</div>
+            <input type="text" class="wz-input" id="f_productComposition" placeholder="예: 테이블러너 1개, 세탁 안내서 동봉" maxlength="80" />
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">주판매처 (선택)</div>
+            <input type="text" class="wz-input" id="f_mainSalesChannel" placeholder="예: 자사몰, 지역 편집숍 3곳" maxlength="80" />
+          </div>
+        </div>
+
+        <div class="wz-step" data-step="6">
+          <div class="wz-step-label">6 / 8 · 제품 경쟁력</div>
+          <h2>타사 제품과 어떻게 다른가요?</h2>
+          <div class="wz-field">
+            <div class="wz-field-label">제품특징상세 <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">시장성, 가격경쟁력, 품질 및 기술력, 디자인 및 창의성 등 자사 제품역량을 상세히.</div>
+            <textarea class="wz-textarea" id="f_productDetail" placeholder="예: 1) 가격경쟁력 - 자체 염색 공정으로 경쟁사 대비 20% 저렴 2) 제품의 특수성 - 화학 염료 없는 천연 쪽염색" maxlength="1000" data-required="1"></textarea>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">인증·특허 현황 (선택)</div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">특허, 시험성적서 등 제품관련 주요 인증현황. 없으면 비워두세요.</div>
+            ${certRows}
+          </div>
+        </div>
+
+        <div class="wz-step" data-step="7">
+          <div class="wz-step-label">7 / 8 · 판로개척 현황 및 지원배경</div>
+          <h2>판로개척을 위해 무엇을 준비해왔나요?</h2>
+          <div class="wz-field">
+            <div class="wz-field-label">판로개척노력(현황) <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">시장 환경분석, 판로개척·확대를 위한 사전준비(전담인력채용, 인증획득, 홈페이지구축, SNS활용 등).</div>
+            <textarea class="wz-textarea" id="f_channelEffort" placeholder="예: 인스타그램·네이버스마트스토어 운영 중이며, 올해 초 자사몰을 새로 구축했다. 지역 편집숍 3곳에 입점했고, 추가 입점처를 발굴 중이다." maxlength="500" data-required="1"></textarea>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">신청유형 <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="applyType" data-required="1">
+              ${['국내', '해외'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">지원배경 및 기대효과 <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">사업을 신청하게 된 이유, 신청유형에 맞는 사업목표(목표시장 및 목표 매출액) 및 기대효과.</div>
+            <textarea class="wz-textarea" id="f_supportBackground" placeholder="예: 자사몰만으로는 매출 확대에 한계가 있어, 오프라인 편집숍 입점을 통해 올해 매출 30% 성장을 목표로 한다." maxlength="500" data-required="1"></textarea>
+          </div>
+        </div>
+
+        <div class="wz-step" data-step="8">
+          <div class="wz-step-label">8 / 8 · 신청항목 및 수행계획</div>
+          <h2>어떤 지원을 신청하시나요?</h2>
+          <div class="wz-field">
+            <div class="wz-field-label">TRACKⅡ 신청항목 (중복신청 가능) <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="trackItems" data-multi="1" data-required="1">
+              ${['전시회참가', '브랜드강화', '오프라인 매장입점'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">수행계획 및 세부목표 <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">선택한 항목으로 수행계획과 달성목표를 상세히. 예산(국고보조금/자기부담금)도 가능하면 함께.</div>
+            <textarea class="wz-textarea" id="f_executionPlan" placeholder="예: 예산 1,000만원(국고 700만원, 자부담 300만원) — 국내 OO전시회 참가 및 바이어 상담회 참가, 목표는 신규 거래처 3곳 확보." maxlength="600" data-required="1"></textarea>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">향후계획 (선택)</div>
+            <textarea class="wz-textarea" id="f_futurePlan" placeholder="이번 지원사업 이후의 추가 확장 계획이 있다면 적어주세요." maxlength="400"></textarea>
+          </div>
+        </div>
+
+      </form>
+
+      <div class="wz-step" id="wzDoneStep" style="display:none;">
+        <div class="wz-done-box" id="wzDoneBoxIdle">
+          <div class="wz-done-icon">✅</div>
+          <h2>입력이 끝났어요</h2>
+          <p>입력하신 내용으로 AI가 초안을 만들어드릴게요.</p>
+          <button type="button" class="wz-nav-btn wz-nav-next" id="wzGenerateBtn" style="display:inline-block;padding:15px 28px;" onclick="wzStartGenerate()">AI 초안 생성하기</button>
+        </div>
+        <div class="wz-done-box" id="wzDoneBoxLoading" style="display:none;">
+          <div class="wz-done-icon">✨</div>
+          <h2>초안을 작성하고 있어요</h2>
+          <p>최대 1~2분 정도 걸릴 수 있어요.</p>
+          <div class="wz-gen-progress-wrap" id="wzGenProgressWrap" style="display:none;">
+            <div class="wz-gen-progress-bar"><div class="wz-gen-progress-fill" id="wzGenProgressFill"></div></div>
+            <div class="wz-gen-progress-label" id="wzGenProgressLabel"></div>
+          </div>
+          <div id="wzGenPreview" class="wz-gen-preview"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wz-nav-bar" id="wzNavBar" style="display:none;">
+      <button type="button" class="wz-nav-btn wz-nav-prev" id="wzPrevBtn" onclick="wzPrevStep()">이전</button>
+      <button type="button" class="wz-nav-btn wz-nav-next" id="wzNextBtn" onclick="wzNextStep()">다음</button>
+    </div>
+  </div>
+
+  <script>
+    var WZ_PROJECT_ID = ${JSON.stringify(projectId)};
+    var WZ_TOTAL_STEPS = 8;
+    var wzCurrentStep = 1;
+    var wzAnswers = {};
+
+    function authHeaders() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      return { 'X-Session-Token': token, 'Content-Type': 'application/json' };
+    }
+    function val(id) { var el = document.getElementById(id); return el ? el.value : ''; }
+
+    async function wzLoad() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
+      try {
+        var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID, { headers: authHeaders() });
+        if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
+        var data = await res.json();
+        if (!data.success) { showToast(data.message || '불러오기에 실패했어요.', 'error'); location.href = '/gov-support'; return; }
+
+        if (data.project.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.project.status === 'generating') {
+          document.getElementById('wzLoading').style.display = 'none';
+          document.getElementById('wzForm').style.display = 'none';
+          document.getElementById('wzNavBar').style.display = 'none';
+          document.getElementById('wzDoneStep').style.display = 'block';
+          document.getElementById('wzDoneBoxIdle').style.display = 'none';
+          document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          wzShowGenProgressPlaceholder();
+          document.getElementById('wzProgressBar').style.width = '100%';
+          wzPollGenerationStatus(0);
+          return;
+        }
+
+        wzAnswers = data.project.answers || {};
+        wzFillFormFromAnswers();
+
+        document.getElementById('wzLoading').style.display = 'none';
+        document.getElementById('wzForm').style.display = 'block';
+        document.getElementById('wzNavBar').style.display = 'flex';
+        wzShowStep(1);
+      } catch (e) {
+        showToast('네트워크 오류가 발생했어요.', 'error');
+      }
+    }
+
+    function wzEnsureCharCounter(el) {
+      var max = parseInt(el.getAttribute('maxlength') || '', 10);
+      if (!max) return;
+      var next = el.nextElementSibling;
+      var counter = (next && next.classList && next.classList.contains('wz-char-counter')) ? next : null;
+      if (!counter) {
+        counter = document.createElement('div');
+        counter.className = 'wz-char-counter';
+        el.insertAdjacentElement('afterend', counter);
+      }
+      function update() {
+        var len = el.value.length;
+        counter.textContent = len + ' / ' + max;
+        counter.classList.toggle('wz-char-counter-near', len >= max * 0.9);
+      }
+      if (!el.dataset.wzCounterBound) {
+        el.addEventListener('input', update);
+        el.dataset.wzCounterBound = '1';
+      }
+      update();
+    }
+
+    function wzFillFormFromAnswers() {
+      document.querySelectorAll('#wzForm input[id^="f_"], #wzForm textarea[id^="f_"]').forEach(function (el) {
+        var key = el.id.slice(2);
+        if (wzAnswers[key] !== undefined) el.value = wzAnswers[key];
+        wzEnsureCharCounter(el);
+      });
+      document.querySelectorAll('.wz-chip-row').forEach(function (row) {
+        var field = row.getAttribute('data-field');
+        var val2 = wzAnswers[field];
+        if (val2 === undefined) return;
+        var selected = Array.isArray(val2) ? val2 : [val2];
+        row.querySelectorAll('.wz-chip').forEach(function (chip) {
+          chip.classList.toggle('on', selected.indexOf(chip.getAttribute('data-value')) !== -1);
+        });
+      });
+    }
+
+    document.addEventListener('click', function (e) {
+      var chip = e.target.closest('.wz-chip');
+      if (!chip) return;
+      var row = chip.parentElement;
+      var multi = row.getAttribute('data-multi');
+      if (multi) {
+        chip.classList.toggle('on');
+      } else {
+        row.querySelectorAll('.wz-chip').forEach(function (c) { c.classList.remove('on'); });
+        chip.classList.add('on');
+      }
+    });
+
+    function wzCollectStep(stepNum) {
+      var stepEl = document.querySelector('.wz-step[data-step="' + stepNum + '"]');
+      if (!stepEl) return;
+      var patch = {};
+      stepEl.querySelectorAll('input[id^="f_"], textarea[id^="f_"]').forEach(function (el) {
+        patch[el.id.slice(2)] = el.value;
+      });
+      stepEl.querySelectorAll('.wz-chip-row').forEach(function (row) {
+        var field = row.getAttribute('data-field');
+        var multi = row.getAttribute('data-multi');
+        var onChips = Array.prototype.slice.call(row.querySelectorAll('.wz-chip.on')).map(function (ch) { return ch.getAttribute('data-value'); });
+        patch[field] = multi ? onChips : (onChips[0] || '');
+      });
+      Object.assign(wzAnswers, patch);
+      return patch;
+    }
+
+    function wzAutoSave() {
+      fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/answers', {
+        method: 'PATCH', headers: authHeaders(), body: JSON.stringify({ answers: wzAnswers }),
+      }).catch(function () {});
+    }
+
+    function wzManualSave() {
+      wzCollectStep(wzCurrentStep);
+      wzAutoSave();
+      showToast('임시 저장됐어요.', 'success');
+    }
+
+    function wzShowStep(n) {
+      document.querySelectorAll('.wz-step[data-step]').forEach(function (el) {
+        el.classList.toggle('active', Number(el.getAttribute('data-step')) === n);
+      });
+      wzCurrentStep = n;
+      document.getElementById('wzProgressBar').style.width = (n / WZ_TOTAL_STEPS * 100) + '%';
+      document.getElementById('wzPrevBtn').style.visibility = n === 1 ? 'hidden' : 'visible';
+      document.getElementById('wzNextBtn').textContent = n === WZ_TOTAL_STEPS ? '완료' : '다음';
+      window.scrollTo(0, 0);
+    }
+
+    function wzValidateStep(stepNum) {
+      var stepEl = document.querySelector('.wz-step[data-step="' + stepNum + '"]');
+      if (!stepEl) return true;
+      var firstInvalid = null;
+      stepEl.querySelectorAll('[data-required="1"]').forEach(function (el) {
+        var ok;
+        if (el.classList.contains('wz-chip-row')) {
+          ok = !!el.querySelector('.wz-chip.on');
+        } else {
+          ok = !!(el.value && el.value.trim());
+        }
+        el.classList.toggle('wz-invalid', !ok);
+        if (!ok && !firstInvalid) firstInvalid = el;
+      });
+      if (firstInvalid) {
+        firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        showToast('필수 항목(*)을 채워주세요.', 'error');
+        return false;
+      }
+      return true;
+    }
+
+    function wzNextStep() {
+      wzCollectStep(wzCurrentStep);
+      if (!wzValidateStep(wzCurrentStep)) return;
+      wzAutoSave();
+      if (wzCurrentStep === WZ_TOTAL_STEPS) {
+        document.getElementById('wzForm').style.display = 'none';
+        document.getElementById('wzNavBar').style.display = 'none';
+        document.getElementById('wzDoneStep').style.display = 'block';
+        return;
+      }
+      wzShowStep(wzCurrentStep + 1);
+    }
+
+    async function wzStartGenerate() {
+      document.getElementById('wzDoneBoxIdle').style.display = 'none';
+      document.getElementById('wzDoneBoxLoading').style.display = 'block';
+      wzShowGenProgressPlaceholder();
+      try {
+        var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generate', {
+          method: 'POST', headers: authHeaders(),
+        });
+        var data = await res.json();
+        if (!data.success) {
+          showToast(data.message || '초안 생성에 실패했어요.', 'error');
+          document.getElementById('wzDoneBoxLoading').style.display = 'none';
+          document.getElementById('wzDoneBoxIdle').style.display = 'block';
+          return;
+        }
+        wzPollGenerationStatus(0);
+      } catch (e) {
+        showToast('네트워크 오류가 발생했어요. 잠시 후 생성 버튼을 다시 눌러주세요.', 'error');
+        document.getElementById('wzDoneBoxLoading').style.display = 'none';
+        document.getElementById('wzDoneBoxIdle').style.display = 'block';
+      }
+    }
+
+    async function wzPollGenerationStatus(pollCount) {
+      if (pollCount > 100) {
+        showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
+        document.getElementById('wzDoneBoxLoading').style.display = 'none';
+        document.getElementById('wzDoneBoxIdle').style.display = 'block';
+        return;
+      }
+      try {
+        var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
+        var data = await res.json();
+        if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
+        wzRenderGenPreview(data.sections || []);
+        wzUpdateGenProgress(data.completedCount, data.totalCategories);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
           showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
@@ -7632,6 +8229,10 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
           <p>최대 1~2분 정도 걸릴 수 있어요.</p>
+          <div class="wz-gen-progress-wrap" id="wzGenProgressWrap" style="display:none;">
+            <div class="wz-gen-progress-bar"><div class="wz-gen-progress-fill" id="wzGenProgressFill"></div></div>
+            <div class="wz-gen-progress-label" id="wzGenProgressLabel"></div>
+          </div>
           <div id="wzGenPreview" class="wz-gen-preview"></div>
         </div>
       </div>
@@ -7679,6 +8280,7 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
           document.getElementById('wzDoneStep').style.display = 'block';
           document.getElementById('wzDoneBoxIdle').style.display = 'none';
           document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          wzShowGenProgressPlaceholder();
           document.getElementById('wzProgressBar').style.width = '100%';
           wzPollGenerationStatus(0);
           return;
@@ -8144,6 +8746,7 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
+      wzShowGenProgressPlaceholder();
       try {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generate', {
           method: 'POST', headers: authHeaders(),
@@ -8176,6 +8779,7 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
         // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
         wzRenderGenPreview(data.sections || []);
+        wzUpdateGenProgress(data.completedCount, data.totalCategories);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
           showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
@@ -8569,6 +9173,10 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
           <p>텍스트와 공정 순서도 이미지를 함께 만들고 있어요. 최대 1~2분 정도 걸릴 수 있어요.</p>
+          <div class="wz-gen-progress-wrap" id="wzGenProgressWrap" style="display:none;">
+            <div class="wz-gen-progress-bar"><div class="wz-gen-progress-fill" id="wzGenProgressFill"></div></div>
+            <div class="wz-gen-progress-label" id="wzGenProgressLabel"></div>
+          </div>
           <div id="wzGenPreview" class="wz-gen-preview"></div>
         </div>
       </div>
@@ -8616,6 +9224,7 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
           document.getElementById('wzDoneStep').style.display = 'block';
           document.getElementById('wzDoneBoxIdle').style.display = 'none';
           document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          wzShowGenProgressPlaceholder();
           document.getElementById('wzProgressBar').style.width = '100%';
           wzPollGenerationStatus(0);
           return;
@@ -9015,6 +9624,7 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
+      wzShowGenProgressPlaceholder();
       try {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generate', {
           method: 'POST', headers: authHeaders(),
@@ -9047,6 +9657,7 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
         // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
         wzRenderGenPreview(data.sections || []);
+        wzUpdateGenProgress(data.completedCount, data.totalCategories);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
           showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
@@ -9097,11 +9708,27 @@ app.get('/gov-support/wizard/:id', async (c) => {
   if (wzProject?.program_id === 'hope-return') {
     return c.html(htmlShell('희망리턴패키지(재창업) 작성', gsHopeReturnWizardHtml(c, projectId), '', '희망리턴패키지(재창업) 사업계획서 작성 — EZlook 지원사업 도우미', c.env.GA4_MEASUREMENT_ID))
   }
+  // 2026-12-09: 소공인 판로개척 지원사업도 같은 이유로 전용 위저드로 분리한다.
+  if (wzProject?.program_id === 'sosigin') {
+    return c.html(htmlShell('소공인 판로개척 지원사업 작성', gsSosiginWizardHtml(c, projectId), '', '소공인 판로개척 지원사업 수행계획서 작성 — EZlook 지원사업 도우미', c.env.GA4_MEASUREMENT_ID))
+  }
 
   // 어드민이 gov_support_sections에 구조를 등록한 프로그램은 코드 배포 없이 바로 생성 가능
   // 목록에 포함되도록 DB에서 동적으로 조회(GS_GENERATION_READY_IDS 하드코딩과 합집합).
   const dbReadyRows = (await c.env.LOOKBOOK_DB.prepare(`SELECT DISTINCT program_id FROM gov_support_sections`).all()).results as any[]
-  const wzGenerationReady = Array.from(new Set([...GS_GENERATION_READY_IDS, ...(dbReadyRows || []).map((r) => r.program_id)]))
+  // 2026-12-09 — 이 목록은 레거시 gov_support_sections 테이블 기준이라, P4에서 도입한
+  // 모듈 빌더(gov_support_nodes 게시+검증통과, gsIsGenerationReady가 보는 조건)로만
+  // 생성 가능한 프로그램(standard/local-creator/youth-academy 등 전용 위저드 분기가
+  // 없는 프로그램들)은 실제로는 생성 가능한데도 여기 안 걸려 "아직 준비 중" 안내가
+  // 잘못 뜨고 있었다(실사용자 리포트로 청년창업사관학교에서 발견 — standard도 같은
+  // 결함에 노출돼 있었다). 현재 프로젝트의 program_id에 한해 gsIsGenerationReady도
+  // 함께 확인해 합집합에 추가한다.
+  const nodeTreeReady = wzProject?.program_id ? await gsIsGenerationReady(c.env.LOOKBOOK_DB, wzProject.program_id) : false
+  const wzGenerationReady = Array.from(new Set([
+    ...GS_GENERATION_READY_IDS,
+    ...(dbReadyRows || []).map((r) => r.program_id),
+    ...(nodeTreeReady && wzProject?.program_id ? [wzProject.program_id] : []),
+  ]))
   return c.html(htmlShell('지원사업 작성', `
   <div class="toast-container" id="toastContainer"></div>
 
@@ -9188,6 +9815,18 @@ app.get('/gov-support/wizard/:id', async (c) => {
             </div>
             <div class="wz-elig-warning" id="wzStageWarning" style="display:none;">예비창업패키지 지원사업은 본인 명의의 사업자등록(개인/법인)이 없어야 신청할 수 있습니다</div>
           </div>
+          ${wzProject?.program_id === 'local-creator' ? `
+          <div class="wz-field">
+            <div class="wz-field-label">사업장 소재지(시·군·구) <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">예: 전북 익산시, 경기 수원시</div>
+            <input type="text" class="wz-input" id="f_location" placeholder="예: 전북 익산시" maxlength="40" data-required="1" />
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">사업장 소재지의 장점 <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">이 지역에서 사업을 운영하면 좋은 이유(지역 자원, 접근성, 지역민 네트워크 등)를 적어주세요.</div>
+            <textarea class="wz-textarea" id="f_locationAdvantage" placeholder="예: 전통 한지 공방이 밀집해 원재료 수급과 장인 협업이 쉽고, 지역 관광객 유입으로 오프라인 판로 확보에도 유리하다" maxlength="300" data-required="1"></textarea>
+          </div>
+          ` : ''}
         </div>
 
         <div class="wz-step" data-step="2">
@@ -9443,6 +10082,10 @@ app.get('/gov-support/wizard/:id', async (c) => {
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
           <p>텍스트와 공정 순서도 이미지를 함께 만들고 있어요. 최대 1~2분 정도 걸릴 수 있어요.</p>
+          <div class="wz-gen-progress-wrap" id="wzGenProgressWrap" style="display:none;">
+            <div class="wz-gen-progress-bar"><div class="wz-gen-progress-fill" id="wzGenProgressFill"></div></div>
+            <div class="wz-gen-progress-label" id="wzGenProgressLabel"></div>
+          </div>
           <div id="wzGenPreview" class="wz-gen-preview"></div>
         </div>
       </div>
@@ -9492,6 +10135,7 @@ app.get('/gov-support/wizard/:id', async (c) => {
           document.getElementById('wzDoneStep').style.display = 'block';
           document.getElementById('wzDoneBoxIdle').style.display = 'none';
           document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          wzShowGenProgressPlaceholder();
           document.getElementById('wzProgressBar').style.width = '100%';
           wzPollGenerationStatus(0);
           return;
@@ -9800,6 +10444,8 @@ app.get('/gov-support/wizard/:id', async (c) => {
       var patch = {};
       if (stepNum === 1) {
         patch.brandName = val('f_brandName');
+        if (document.getElementById('f_location')) patch.location = val('f_location');
+        if (document.getElementById('f_locationAdvantage')) patch.locationAdvantage = val('f_locationAdvantage');
       } else if (stepNum === 2) {
         patch.product1 = val('f_product1'); patch.product2 = val('f_product2'); patch.product3 = val('f_product3');
         patch.concept = val('f_concept');
@@ -9931,6 +10577,7 @@ app.get('/gov-support/wizard/:id', async (c) => {
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
+      wzShowGenProgressPlaceholder();
       try {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generate', {
           method: 'POST', headers: authHeaders(),
@@ -9963,6 +10610,7 @@ app.get('/gov-support/wizard/:id', async (c) => {
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
         // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
         wzRenderGenPreview(data.sections || []);
+        wzUpdateGenProgress(data.completedCount, data.totalCategories);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
           showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
@@ -11017,6 +11665,40 @@ function gsIcpPartnerTable(answers: any): any {
   return { headers: ['구분', '파트너명', '보유역량', '협업방안', '협력시기'], rows: rows.length ? rows : [['협력기관1', '협력기관 추후 발굴 예정', '-', '-', '-']] }
 }
 
+// 2026-12-09: 소공인 판로개척 지원사업(sosigin) — 기업명/설립일/제품 정보 등은
+// 위저드가 이미 정확한 값을 받아두고 있으므로, AI가 다시 짐작해 지어내지 않도록
+// 수출바우처·초기창업패키지와 같은 방식(computed)으로 답변값을 그대로 표에 옮긴다.
+function gsSosiginCompanyProfileTable(answers: any): any {
+  const rows = [
+    ['기업명', answers?.companyName || '-'],
+    ['설립일', answers?.foundedDate || '-'],
+    ['국내 전담조직', answers?.orgDomestic || '-'],
+    ['국내 전담인력', answers?.staffDomestic || '-'],
+    ['국내 홈페이지', answers?.homepageDomestic || '-'],
+    ['국외 전담조직', answers?.orgForeign || '-'],
+    ['국외 전담인력', answers?.staffForeign || '-'],
+    ['국외 홈페이지', answers?.homepageForeign || '-'],
+  ]
+  return { headers: ['항목', '내용'], rows }
+}
+function gsSosiginProductInfoTable(answers: any): any {
+  const rows = [
+    ['제품명', answers?.productName || '-'],
+    ['제품가격', answers?.productPrice || '-'],
+    ['제품기본정보', answers?.productInfo || '-'],
+    ['제품구성', answers?.productComposition || '-'],
+    ['주판매처', answers?.mainSalesChannel || '-'],
+  ]
+  return { headers: ['항목', '내용'], rows }
+}
+function gsSosiginCertTable(answers: any): any {
+  const rows = [1, 2, 3]
+    .map((i) => [answers?.[`cert${i}_name`], answers?.[`cert${i}_org`], answers?.[`cert${i}_detail`], answers?.[`cert${i}_date`]])
+    .filter(([name]) => name)
+    .map(([name, org, detail, date]) => [name, org || '-', detail || '-', date || '-'])
+  return { headers: ['명칭', '발급기관', '내용', '취득일자'], rows: rows.length ? rows : [['해당사항 없음', '-', '-', '-']] }
+}
+
 function gsResolveComputedValue(bindingKey: string | null | undefined, finance: any, competitorTable: any, answers?: any): any {
   if (!bindingKey) return null
   switch (bindingKey) {
@@ -11062,6 +11744,12 @@ function gsResolveComputedValue(bindingKey: string | null | undefined, finance: 
       return gsIcpTeamTable(answers || {})
     case 'icp.partners':
       return gsIcpPartnerTable(answers || {})
+    case 'sosigin.companyProfile':
+      return gsSosiginCompanyProfileTable(answers || {})
+    case 'sosigin.productInfo':
+      return gsSosiginProductInfoTable(answers || {})
+    case 'sosigin.certTable':
+      return gsSosiginCertTable(answers || {})
     default:
       return null
   }
@@ -11380,6 +12068,21 @@ const GS_VISUAL_THEME_HINTS: Record<string, string> = {
   'hr-customer-type': '주요 고객 특성을 요약하는 패널',
   'hr-store': '현재 또는 계획되어 있는 사업장(매장) 현황을 요약하는 패널',
   'hr-sales-diff': '판매 전략 차별화 포인트를 요약하는 패널',
+  // 2026-12-09 — 청년창업사관학교(ya-*)에 사용자 지시로 4곳에 요약 이미지 추가.
+  'ya-necessity': '제품·서비스의 목적(필요성)을 요약하는 패널',
+  'ya-dev-plan': '제품·서비스 개발 방안(구현정도·추진일정)을 요약하는 패널',
+  'ya-biz-model': '비즈니스 모델(핵심고객·제공가치·차별성)을 요약하는 패널',
+  'ya-domestic-market': '내수시장 확보 방안(소비자층·판매전략)을 요약하는 패널',
+  // 2026-12-09 — 로컬기업 육성 사업(lc-*)에 사용자 지시로 4곳에 요약 이미지 추가.
+  'lc-region': '지역 이해도 및 자원 활용도를 요약하는 패널',
+  'lc-problem': '사업아이템의 개발동기·목적·필요성(문제인식)을 요약하는 패널',
+  'lc-solution': '사업화 전략 및 시장분석·경쟁력 확보방안(실현가능성)을 요약하는 패널',
+  'lc-market-entry': '시장진입 및 성과창출 전략을 요약하는 패널',
+  // 2026-12-09 — 모두의 창업 프로젝트(modu-*)에 사용자 지시로 4곳에 요약 이미지 추가.
+  'modu-problem': '문제인식(아이디어의 개발 동기·목적 및 목표 시장)을 요약하는 패널',
+  'modu-solution': '실현가능성(아이디어의 개발 방안·차별화 방안)을 요약하는 패널',
+  'modu-scaleup': '성장전략(사업화 계획·수익 구조)을 요약하는 패널',
+  'modu-development': '향후 발전방안(중장기 고도화·확장 계획)을 요약하는 패널',
 }
 
 async function gsInitGenerationProgress(
@@ -11723,14 +12426,24 @@ app.get('/api/gov-support/projects/:id/generation-status', async (c) => {
       // 보여주는 대신 — 이 로딩 화면은 블러 처리가 없어서 채움 텍스트를 그대로
       // 노출하면 보기에도 이상하다).
       let sections: any[] = []
+      let progressParsed: any = null
       if (fresh.generation_progress) {
-        try { sections = Object.values(JSON.parse(fresh.generation_progress).partial?.sectionsById || {}) } catch {}
+        try { progressParsed = JSON.parse(fresh.generation_progress); sections = Object.values(progressParsed.partial?.sectionsById || {}) } catch {}
       }
+      // 2026-12-09 — 로딩 화면의 진행률 표시용. 처음엔 "대분류 수 중 완성된 섹션 수"로
+      // 계산했는데, 텍스트 섹션은 전부 sections_from_nodes 단계 하나에서 한 번에
+      // 만들어지는 반면(완료되는 즉시 N/N=100%로 뜀) iconStats 요약 이미지(visual
+      // 단계)와 마무리(finalize) 단계가 그 뒤에 더 남아있어, "다 됐다"고 뜬 뒤에도
+      // 한참 더 걸리는 혼동이 생겼다(실사용자 리포트 — 로컬기업 육성 사업, 요약
+      // 이미지 4곳 추가 후 처음 발견). 실제 생성 단계 머신의 stepIndex/전체 단계
+      // 수를 그대로 써서, 이미지 생성까지 포함한 실제 진행 상황을 보여준다.
+      const completedCount = progressParsed ? (progressParsed.stepIndex ?? 0) : sections.length
+      const totalCategories = progressParsed?.steps?.length || null
       if (!project.unlocked_at) {
-        const preview = splitGovSupportPreview(sections as any)
+        const preview = splitGovSupportPreview(sections as any, { summaryFirst: GS_COVER_PROGRAM_IDS.includes(project.program_id) })
         sections = preview.sections.filter((s: any) => !s.__headLocked && !(s.blocks || []).some((b: any) => b.__locked))
       }
-      return c.json({ success: true, status: fresh.status, message: fresh.generation_error || null, sections })
+      return c.json({ success: true, status: fresh.status, message: fresh.generation_error || null, sections, completedCount, totalCategories })
     }
 
     return c.json({ success: true, status: project.status, message: project.generation_error || null })
@@ -12536,6 +13249,12 @@ app.get('/gov-support/result/:id', (c) => {
     .rs-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0 14px; }
     .rs-table th, .rs-table td { border: 1px solid #E5E8EB; padding: 8px 10px; text-align: left; }
     .rs-table th { background: #F8F9FA; font-weight: 700; color: #333D4B; }
+    /* 2026-12-09 — 2열 키-값 표("항목/내용" 등)는 값 칸이 비어있을 때 auto
+       레이아웃이 라벨 칸만 넓혀버려 값 칸이 거의 안 보일 만큼 좁아진다 — 두 칸을
+       50/50 고정폭으로 맞춘다(rs-ej-table/rs-table 공통, Editor.js 표/정적 표 둘 다). */
+    .rs-table-kv { table-layout: fixed; }
+    .rs-table-kv th, .rs-table-kv td { width: 50%; }
+    .rs-table-kv td { word-break: break-word; }
     /* 2026-12-08: 예비창업패키지(yebi) 전용 — 결과 페이지를 실제 공식 신청서 양식
        (예비창업패키지_사업계획서_양식.pdf)처럼 보이게 하는 틀 스타일. programId==='yebi'일
        때만 .rs-yebi-banner/.rs-yebi-*-table 클래스가 붙으므로 다른 프로그램 화면에는
@@ -12850,7 +13569,12 @@ app.get('/gov-support/result/:id', (c) => {
         var tblCols = tblHeaders.length || 1;
         var head = '<tr>' + tblHeaders.map(function(h){ return '<th>' + rsEsc(h) + '</th>'; }).join('') + '</tr>';
         var rows = (b.rows||[]).map(function(r){ return '<tr>' + rsNormalizeRow(r, tblCols).map(function(cell, ci){ return '<td>' + rsMarkArb(rsFormatMoneyCell(tblHeaders[ci], cell)) + '</td>'; }).join('') + '</tr>'; }).join('');
-        return (b.label ? '<div class="rs-subhead2">' + rsEsc(b.label) + '</div>' : '') + '<table class="rs-table">' + head + rows + '</table>';
+        // 2026-12-09 사용자 지시 — "항목/내용" 같은 2열 키-값 표는 내용 칸이 비어있을
+        // 때(결제 전 채워 넣는 커버 표 등) 브라우저 기본 auto 레이아웃이 긴 라벨이
+        // 있는 첫 칸만 넓히고 둘째 칸은 거의 안 보이게 좁혀버린다 — 2열일 때만
+        // 50/50 고정폭 클래스를 추가한다(3열 이상 표는 영향 없음).
+        var tblCls = 'rs-table' + (tblCols === 2 ? ' rs-table-kv' : '');
+        return (b.label ? '<div class="rs-subhead2">' + rsEsc(b.label) + '</div>' : '') + '<table class="' + tblCls + '">' + head + rows + '</table>';
       }
       if (b.type === 'chart') {
         // 2026-11-30: 결제 전 마스킹된 차트는 실제 finance 숫자를 그리지 않고
@@ -13127,8 +13851,13 @@ app.get('/gov-support/result/:id', (c) => {
           }).join('')
         : '<tr class="rs-ej-table-empty-row"><td colspan="' + numCols + '" class="rs-ej-bullets-empty" contenteditable="false">AI가 이 항목을 만들지 못했어요. ' +
           '<button type="button" class="rs-ej-regen-btn" data-regen-kind="table" data-regen-section="' + rsEsc(d.__sectionId || '') + '" data-regen-block="' + (d.__origIndex != null ? d.__origIndex : '') + '" onclick="rsRegenerateBlock(this)">재생성</button></td></tr>';
+      // 2026-12-09 사용자 지시 — 2열 키-값 표("항목/내용" 등)는 auto 레이아웃이
+      // 긴 라벨 칸만 넓히고 값 칸은 거의 안 보이게 좁혀버린다 — 2열일 때만 50/50
+      // 고정폭 클래스를 추가한다(3열 이상 표는 영향 없음, 아래 정적 rsRenderBlock의
+      // rs-table-kv와 동일한 클래스명/CSS 공유).
+      var tableCls = 'rs-ej-table' + (numCols === 2 ? ' rs-table-kv' : '');
       wrap.innerHTML = titleHtml +
-        '<table class="rs-ej-table"><thead>' + headRow + '</thead><tbody>' + bodyRows + '</tbody></table>' +
+        '<table class="' + tableCls + '"><thead>' + headRow + '</thead><tbody>' + bodyRows + '</tbody></table>' +
         '<div class="rs-ej-table-actions"><button type="button" class="rs-ej-table-btn" data-act="addrow">+ 행 추가</button><button type="button" class="rs-ej-table-btn" data-act="delrow">- 마지막 행 삭제</button></div>';
       var table = wrap.querySelector('.rs-ej-table');
       this._table = table;
@@ -14081,10 +14810,23 @@ app.get('/gov-support/result/:id', (c) => {
         window.RS_CAN_EDIT = !!data.unlocked && !RS_IS_EXAMPLE;
         // 2026-12-08 사용자 지시 — 예비창업패키지(yebi)는 실제 공식 신청서
         // 양식과 같은 모양으로 보여준다(파일럿, 다른 프로그램은 기존 화면 그대로).
-        // 2026-12-09 — 초기창업패키지(choi)/기타(표준형, choi와 동일 양식 사용)도
-        // 같은 "공식 양식" 틀로 확장(사용자 보유 실제 양식 PDF 기준 — 희망리턴패키지/
-        // 수출바우처는 PSST 구조 자체가 달라 이번 확장 대상에서 제외).
-        window.RS_YEBI_SKIN = ['yebi', 'choi', 'standard'].indexOf(data.programId) !== -1;
+        // 2026-12-09 — RS_YEBI_SKIN(연속 문서 편집기·Editor.js 등 "문서처럼 보이는"
+        // UI 전반)과 RS_YEBI_COVER(제목배너+일반현황표+개요(요약)표 — PSST 공식
+        // 양식에만 있는 표지 구조)를 분리했다. 희망리턴패키지/수출바우처는 이미
+        // 자체 노드 기반 생성 구조가 있고 본문을 Editor.js로 보여주면 되지만,
+        // PSST의 "일반현황/개요(요약)" 표지 개념 자체가 그 사업들 실제 양식엔
+        // 없어서(수출바우처는 가~마 섹션이 바로 본문, 희망리턴패키지는 1.사업개요가
+        // 이미 본문 섹션 중 하나) RS_YEBI_COVER에는 넣지 않는다 — 넣으면
+        // product1/teamMembers 등 안 맞는 필드를 억지로 보여주게 된다.
+        // 2026-12-09 — 로컬기업 육성 사업/청년창업사관학교도 같은 이유로
+        // RS_YEBI_SKIN(본문 Editor.js)만 켜고 RS_YEBI_COVER는 켜지 않는다 —
+        // 이 두 사업의 "일반현황/개요(요약)" 커버는 실제 공식 양식 필드 구성이
+        // yebi/choi와 전혀 달라(로컬기업: 4대유형/로컬7대분야 체크 등, 청년사관학교:
+        // 산업재산권/R&D실적 등 멀티로우 표 다수) 노드 트리 본문의 "0-0." 정적 표로
+        // 넣었다 — RS_YEBI_COVER의 고정 4토픽(PSST) 개요표/rsGeneralFieldRows를
+        // 억지로 재사용하면 라벨이 안 맞거나 teamMembers를 엉뚱하게 덮어쓴다.
+        window.RS_YEBI_SKIN = ['yebi', 'choi', 'standard', 'export-voucher', 'hope-return', 'local-creator', 'youth-academy', 'modu-startup', 'sosigin'].indexOf(data.programId) !== -1;
+        window.RS_YEBI_COVER = ['yebi', 'choi', 'standard'].indexOf(data.programId) !== -1;
         window.RS_GEN_PROGRAM_ID = data.programId;
         var hr = '<hr style="border:none;border-top:1px solid #E5E8EB;margin:28px 0;" />';
 

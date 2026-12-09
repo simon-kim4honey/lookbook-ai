@@ -57,6 +57,10 @@ export const COMPUTED_KEY_WHITELIST = [
   // 팀구성/협력기관처럼 사용자가 직접 입력한 구조화 값을 AI가 지어내지 않고
   // 그대로 표로 옮기기 위한 computed 키.
   'icp.itemName', 'icp.category', 'icp.devStatus', 'icp.targetCustomer', 'icp.team', 'icp.partners',
+  // 2026-12-09: 소공인 판로개척 지원사업(sosigin) — 기업명·설립일·제품 정보 등
+  // 단순 사실 echo와 인증·특허현황처럼 사용자가 직접 입력한 구조화 값을 AI가
+  // 지어내지 않고 그대로 표로 옮기기 위한 computed 키.
+  'sosigin.companyProfile', 'sosigin.productInfo', 'sosigin.certTable',
 ] as const
 
 // binding='answer' 및 repeat.source / condition.when이 허용하는 위저드 답변 키 —
@@ -70,7 +74,7 @@ export const COMPUTED_KEY_WHITELIST = [
 // 빌더에서 특정 칸에 답변을 직접 바인딩하려 하면 혼란스럽거나 조용히 빈 값이 나올
 // 수 있어 위저드가 실제로 쓰는 키 이름으로 전부 맞췄다.
 export const ANSWER_KEYS = [
-  'brandName', 'founderAge', 'stage',
+  'brandName', 'founderAge', 'stage', 'location', 'locationAdvantage',
   'product1', 'product2', 'product3', 'concept', 'category', 'priceRange', 'ipStatus', 'validationEfforts',
   'target', 'problemStatement',
   'competitor1_name', 'competitor1_feature', 'competitor2_name', 'competitor2_feature', 'competitorsUnknown', 'buyReason', 'buyReasonDetails',
