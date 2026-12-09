@@ -13,6 +13,13 @@ import {
 } from './gov/generationAssembly.ts'
 import { buildGovSupportDocx } from './gov/docxExport.ts'
 import { splitGovSupportPreview } from './gov/preview.ts'
+
+// 2026-12-09 — 클라이언트의 window.RS_YEBI_COVER(제목배너+일반현황표+개요(요약)표를
+// 표지로 보여주는 프로그램) 목록과 반드시 동일하게 유지한다 — splitGovSupportPreview의
+// summaryFirst 옵션은 "이 프로그램이 요약을 화면 맨 앞에 보여주는지"를 그대로
+// 반영해야 하므로, 두 목록이 어긋나면 표지가 있는데 예산만 뒤섞이거나(화면엔
+// 요약이 맨 앞인데 예산은 본문 순서로 소비) 그 반대 상황이 재현된다.
+const GS_COVER_PROGRAM_IDS = ['yebi', 'choi', 'standard']
 import { Packer } from 'docx'
 import { rewriteForCardNews, renderCardSvg } from './card-image'
 import studyApi from './study'
@@ -5736,13 +5743,13 @@ async function gsIsVisualAccessAllowed(
   db: D1Database, projectId: string, userId: string, matchBlock: (b: any) => boolean,
 ): Promise<boolean> {
   const project = await db.prepare(
-    `SELECT generated_content, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
+    `SELECT program_id, generated_content, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
   ).bind(projectId, userId).first() as any
   if (!project) return false
   if (project.unlocked_at) return true
   try {
     const parsed = JSON.parse(project.generated_content || '{}')
-    const { sections } = splitGovSupportPreview(parsed.sections || [])
+    const { sections } = splitGovSupportPreview(parsed.sections || [], { summaryFirst: GS_COVER_PROGRAM_IDS.includes(project.program_id) })
     for (const s of sections) {
       for (const b of (s.blocks || [])) {
         if (matchBlock(b) && !b.__maskedVisual) return true
@@ -5803,7 +5810,7 @@ app.get('/api/gov-support/projects/:id/result', async (c) => {
     // 2026-11-30: 결제 전에는 서버 응답 자체에 "A4 1페이지" 분량을 넘어선 실제 본문을
     // 담지 않는다 — 화면 블러는 CSS일 뿐이라 개발자도구로 우회 가능하므로, 진짜
     // 보안 경계는 여기(splitGovSupportPreview)다. src/gov/preview.ts 참고.
-    const preview = unlocked ? null : splitGovSupportPreview(parsed.sections || [])
+    const preview = unlocked ? null : splitGovSupportPreview(parsed.sections || [], { summaryFirst: GS_COVER_PROGRAM_IDS.includes(project.program_id) })
     const outSections = preview ? preview.sections : (parsed.sections || [])
     // processImageUrl은 블록이 아니라 generated_content 최상위 필드라, 해당
     // process-flow 블록이 마스킹됐으면 URL 자체를 응답에서 빼서 직접 접근도 막는다
@@ -11739,7 +11746,7 @@ app.get('/api/gov-support/projects/:id/generation-status', async (c) => {
         try { sections = Object.values(JSON.parse(fresh.generation_progress).partial?.sectionsById || {}) } catch {}
       }
       if (!project.unlocked_at) {
-        const preview = splitGovSupportPreview(sections as any)
+        const preview = splitGovSupportPreview(sections as any, { summaryFirst: GS_COVER_PROGRAM_IDS.includes(project.program_id) })
         sections = preview.sections.filter((s: any) => !s.__headLocked && !(s.blocks || []).some((b: any) => b.__locked))
       }
       return c.json({ success: true, status: fresh.status, message: fresh.generation_error || null, sections })
