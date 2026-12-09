@@ -6106,11 +6106,13 @@ app.post('/api/gov-support/projects/:id/regenerate-block', async (c) => {
     if (sIdx === -1) return c.json({ success: false, message: '섹션을 찾을 수 없습니다.' }, 400)
     const section = sections[sIdx]
     const block = (section.blocks || [])[blockIndex]
-    if (!block || (block.type !== 'bullets' && block.type !== 'bulletsSummary')) {
+    const isItemsBlock = block && (block.type === 'bullets' || block.type === 'bulletsSummary')
+    const isTableBlock = block && (block.type === 'table' || block.type === 'timeline')
+    if (!block || (!isItemsBlock && !isTableBlock)) {
       return c.json({ success: false, message: '이 블록은 재생성할 수 없습니다.' }, 400)
     }
 
-    // 블록 바로 앞의 subhead/subhead2 텍스트를 "어떤 소제목에 대한 글머리인지"의
+    // 블록 바로 앞의 subhead/subhead2 텍스트를 "어떤 소제목에 대한 내용인지"의
     // 맥락으로 쓴다(headlineBox는 건너뛰고, subhead(2)를 만나면 멈춤 — 없으면
     // 섹션 제목만으로 작성).
     let subheadText = ''
@@ -6130,24 +6132,52 @@ app.post('/api/gov-support/projects/:id/regenerate-block', async (c) => {
     // (generation_progress.partial에만 있었고 완료 시 정리됨) — 이 블록 하나만
     // 다시 쓰는 데는 꼭 필요하지 않아 생략한다.
     const sharedContext = gsBuildSharedContext(answers, finance, null, null)
-    const prompt = `${gsGenIntro(project.program_name || '정부지원사업')}
+    const contextBlock = `${gsGenIntro(project.program_name || '정부지원사업')}
 
 ${GS_WRITING_PRINCIPLES}
 
 ${sharedContext}
 
-[이미 작성된 섹션 전체 — 새로 쓸 글머리가 이 섹션의 다른 내용과 자연스럽게 이어지도록 맥락으로만 참고할 것, 그대로 베끼지 말 것]
+[이미 작성된 섹션 전체 — 새로 쓸 내용이 이 섹션의 다른 내용과 자연스럽게 이어지도록 맥락으로만 참고할 것, 그대로 베끼지 말 것]
 ${JSON.stringify(section)}
 
+[해당 소제목] ${subheadText || section.headline}`
+
+    let result: any[] | null
+    let schema: any
+    let resultKey: string
+    let prompt: string
+    if (isItemsBlock) {
+      prompt = `${contextBlock}
+
 [요청] 위 섹션 안에서 아직 비어있는 글머리(bullets) 블록 하나만 새로 채운다.
-[해당 소제목] ${subheadText || section.headline}
 개조식 어미(예: "~함", "~한다", "~이다", "~예정")로 끝나는 항목 4~5개를 작성한다 — 서술형·구어체 문장은 쓰지 않는다.
 응답은 JSON 스키마로 강제되므로 형식 걱정 없이 내용에 집중할 것.`
+      schema = gsBulletsRegenSchema()
+      resultKey = 'items'
+    } else {
+      const headers = block.headers || block.columns || []
+      prompt = `${contextBlock}
+[이 표의 열(컬럼) 구조 — 그대로 유지할 것, 새로 정하지 말 것] ${JSON.stringify(headers)}
 
-    const result = await gsCallClaudeWithSchema(apiKey, prompt, gsBulletsRegenSchema(), 2, 800, 20000, c.env, '글머리 재생성', undefined, 'items')
+[요청] 위 섹션 안에서 아직 비어있는 표(table) 블록 하나만 새로 채운다.
+각 행(row)은 반드시 위 열 구조와 같은 개수의 칸으로 구성한다. 문맥에 맞는 적절한 행 개수(보통 1~6행)로 작성한다.
+응답은 JSON 스키마로 강제되므로 형식 걱정 없이 내용에 집중할 것.`
+      schema = gsTableRegenSchema()
+      resultKey = 'rows'
+    }
+    result = await gsCallClaudeWithSchema(apiKey, prompt, schema, isItemsBlock ? 2 : 1, 800, 20000, c.env, isItemsBlock ? '글머리 재생성' : '표 재생성', undefined, resultKey)
     if (!result || !result.length) return c.json({ success: false, message: '다시 생성하지 못했어요. 잠시 후 다시 시도해주세요.' }, 502)
 
-    block.items = result.slice(0, 5)
+    const responseBody: any = { success: true }
+    if (isItemsBlock) {
+      block.items = result.slice(0, 5)
+      responseBody.items = block.items
+    } else {
+      const numCols = (block.headers || block.columns || []).length || 1
+      block.rows = result.slice(0, 8).map((r: any) => rsRegenNormalizeRow(r, numCols))
+      responseBody.rows = block.rows
+    }
     section.blocks[blockIndex] = block
     sections[sIdx] = section
     parsed.sections = sections
@@ -6155,7 +6185,7 @@ ${JSON.stringify(section)}
       `UPDATE gov_support_projects SET generated_content = ?, updated_at = datetime('now') WHERE id = ?`
     ).bind(JSON.stringify(parsed), c.req.param('id')).run()
 
-    return c.json({ success: true, items: block.items })
+    return c.json(responseBody)
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
   }
@@ -10637,6 +10667,29 @@ function gsBulletsRegenSchema() {
   }
 }
 
+// 2026-12-09 — table/timeline 블록 재생성용. headers(열 구조)는 템플릿이 정한
+// 고정값이라 AI가 새로 정하지 않고 그대로 두고, rows(행 내용)만 다시 받는다.
+function gsTableRegenSchema() {
+  return {
+    type: 'object',
+    properties: {
+      rows: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
+    },
+    required: ['rows'],
+    additionalProperties: false,
+  }
+}
+
+// 클라이언트 rsNormalizeRow(src/index.tsx 결과 페이지 스크립트)와 동일한 규칙 —
+// AI가 열 개수보다 칸을 더/덜 채운 행을 돌려줘도 항상 headers 개수에 맞춘다.
+function rsRegenNormalizeRow(row: any, numCols: number): string[] {
+  const r: string[] = Array.isArray(row) ? row.map((v) => String(v ?? '')) : []
+  if (r.length <= numCols) return r
+  const head = r.slice(0, numCols - 1)
+  const tail = r.slice(numCols - 1).join(' ')
+  return head.concat([tail])
+}
+
 function buildWizardHintPrompt(programName: string, question: string, placeholder: string, maxlength: number, answersSoFar: Record<string, any>): string {
   const answersJson = JSON.stringify(answersSoFar || {})
   return `당신은 '${programName}' 정부지원사업 사업계획서 작성을 돕는 어시스턴트다.
@@ -12427,9 +12480,13 @@ app.get('/gov-support/result/:id', (c) => {
        블록만 비어서 옴) 아무 표시 없이 조용히 비어있으면 "멈췄나?" 오해를 산다 —
        빈 <li>에 안내 문구를 얹어 "아직 안 채워진 항목"임을 명확히 보여준다. */
     .rs-bullets li:empty::before { content: "AI가 이 항목을 만들지 못했어요 — 클릭해서 직접 입력해주세요"; color: #B0B8C1; font-style: italic; }
-    /* 2026-12-09 — yebi 전용 Editor.js 편집모드에서 bullets 블록이 비어있을 때
-       보여주는 "재생성" 버튼(유료 서비스라 직접 타이핑 대신 AI에게 다시 요청). */
+    /* 2026-12-09 — bullets/table 블록이 비어있을 때 보여주는 "재생성" 버튼
+       안내(유료 서비스라 직접 타이핑 대신 AI에게 다시 요청). yebi(Editor.js)
+       <li>/<td>와 비yebi 구버전 폼 에디터의 <div>(items)/<td>(table) 양쪽에서
+       재사용한다 — margin-left:-18px/list-style:none은 <li> 전용 보정이라
+       <div>로 쓰는 비yebi items 쪽에서는 0으로 되돌린다. */
     .rs-ej-bullets-empty { color: #8A6D1D; background: #FFF8E1; border-radius: 8px; padding: 8px 10px; list-style: none; margin-left: -18px; }
+    .rs-edit-items .rs-ej-bullets-empty { margin-left: 0; }
     .rs-ej-regen-btn { font-size: 12px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 4px 10px; cursor: pointer; margin-left: 4px; }
     .rs-ej-regen-btn:disabled { opacity: .6; cursor: default; }
     .rs-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0 14px; }
@@ -12866,7 +12923,7 @@ app.get('/gov-support/result/:id', (c) => {
       var itemsHtml = (d.items || []).length
         ? d.items.map(function (i) { return '<li>' + rsMarkArb(i) + '</li>'; }).join('')
         : '<li class="rs-ej-bullets-empty" contenteditable="false">AI가 이 항목을 만들지 못했어요. ' +
-          '<button type="button" class="rs-ej-regen-btn" data-regen-section="' + rsEsc(d.__sectionId || '') + '" data-regen-block="' + (d.__origIndex != null ? d.__origIndex : '') + '" onclick="rsRegenerateBullets(this)">재생성</button></li>';
+          '<button type="button" class="rs-ej-regen-btn" data-regen-section="' + rsEsc(d.__sectionId || '') + '" data-regen-block="' + (d.__origIndex != null ? d.__origIndex : '') + '" onclick="rsRegenerateBlock(this)">재생성</button></li>';
       wrap.innerHTML = labelHtml + '<ul class="rs-bullets rs-ej-editable" contenteditable="true">' + itemsHtml + '</ul>';
       var ul = wrap.querySelector('.rs-ej-editable');
       this._ul = ul;
@@ -12909,17 +12966,22 @@ app.get('/gov-support/result/:id', (c) => {
       return Object.assign({}, this.data, { items: items });
     };
 
-    // 2026-12-09 사용자 지시 — 유료 서비스이므로 AI가 못 채운 bullets 블록은
-    // 사용자가 직접 타이핑하는 대신 "재생성" 버튼으로 다시 요청할 수 있어야
-    // 한다. 서버(POST .../regenerate-block)가 이 블록 하나만 다시 써서 바로
-    // D1에 저장까지 끝내므로, 성공하면 "임시저장"을 또 누를 필요 없이 이미
+    // 2026-12-09 사용자 지시 — 유료 서비스이므로 AI가 못 채운 bullets/table
+    // 블록은 사용자가 직접 타이핑하는 대신 "재생성" 버튼으로 다시 요청할 수
+    // 있어야 한다. 서버(POST .../regenerate-block)가 이 블록 하나만 다시 써서
+    // 바로 D1에 저장까지 끝내므로, 성공하면 "임시저장"을 또 누를 필요 없이 이미
     // 저장된 상태다 — 클라이언트는 화면(및 window.RS_SECTIONS 캐시)만 갱신한다.
-    async function rsRegenerateBullets(btn) {
-      var li = btn.closest('li');
-      if (!li) return;
+    // 이 버튼은 Editor.js(yebi) bullets/table 안내 placeholder와, 구버전 폼
+    // 에디터(비yebi 프로그램)의 items/table 안내 placeholder 양쪽에서 함께
+    // 쓴다 — placeholder가 <li> 안이면 bullets, <tr> 안이면 table로 판단한다
+    // (table은 두 에디터 모두 안내문을 tbody 안 <tr>(colspan)으로 넣어 통일했다
+    // — div로 따로 두면 outerHTML 교체 시 <table> 바깥에 <tr>이 끼어들어 깨진다).
+    async function rsRegenerateBlock(btn) {
       var sectionId = btn.dataset.regenSection;
       var blockIndex = Number(btn.dataset.regenBlock);
       if (!sectionId || !Number.isInteger(blockIndex)) return;
+      var li = btn.closest('li');
+      var tr = !li ? btn.closest('tr') : null;
       btn.disabled = true;
       btn.textContent = '생성 중...';
       var token = localStorage.getItem('lookbook_token') || '';
@@ -12931,11 +12993,30 @@ app.get('/gov-support/result/:id', (c) => {
         });
         var data = await res.json();
         if (!data.success) throw new Error(data.message || '재생성 실패');
-        var newItemsHtml = (data.items || []).map(function (i) { return '<li>' + rsMarkArb(i) + '</li>'; }).join('');
-        li.outerHTML = newItemsHtml || '<li></li>';
         var section = rsFindSection(sectionId);
-        if (section && section.blocks && section.blocks[blockIndex]) {
-          section.blocks[blockIndex] = Object.assign({}, section.blocks[blockIndex], { items: data.items });
+        if (li) {
+          var newItemsHtml = (data.items || []).map(function (i) { return '<li>' + rsMarkArb(i) + '</li>'; }).join('');
+          li.outerHTML = newItemsHtml || '<li></li>';
+          if (section && section.blocks && section.blocks[blockIndex]) {
+            section.blocks[blockIndex] = Object.assign({}, section.blocks[blockIndex], { items: data.items });
+          }
+        } else if (tr) {
+          var table = tr.closest('table');
+          var headers = Array.prototype.map.call(table.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
+          var isEjTable = table.classList.contains('rs-ej-table');
+          var newRowsHtml = (data.rows || []).map(function (r) {
+            var cellsHtml = r.map(function (c, ci) {
+              var cellHtml = rsMarkArb(rsFormatMoneyCell(headers[ci], c));
+              return isEjTable ? ('<td contenteditable="true">' + cellHtml + '</td>') : ('<td><input type="text" class="rs-edit-input rs-edit-cell" value="' + cellHtml + '"/></td>');
+            }).join('');
+            return isEjTable
+              ? ('<tr>' + cellsHtml + '</tr>')
+              : ('<tr class="rs-edit-removable-row">' + cellsHtml + '<td><button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></td></tr>');
+          }).join('');
+          tr.outerHTML = newRowsHtml;
+          if (section && section.blocks && section.blocks[blockIndex]) {
+            section.blocks[blockIndex] = Object.assign({}, section.blocks[blockIndex], { rows: data.rows });
+          }
         }
         showToast('새로 생성해서 저장했어요.', 'success');
       } catch (e) {
@@ -12955,10 +13036,18 @@ app.get('/gov-support/result/:id', (c) => {
       var titleHtml = (d.type === 'timeline' && d.title) ? '<div class="rs-subhead2">' + rsEsc(d.title) + '</div>'
         : (d.label ? '<div class="rs-subhead2">' + rsEsc(d.label) + '</div>' : '');
       var headRow = '<tr>' + headers.map(function (h) { return '<th contenteditable="true">' + rsEsc(h) + '</th>'; }).join('') + '</tr>';
-      var bodyRows = (d.rows || []).map(function (r) {
-        var cells = rsNormalizeRow(r, numCols);
-        return '<tr>' + cells.map(function (c, ci) { return '<td contenteditable="true">' + rsMarkArb(rsFormatMoneyCell(headers[ci], c)) + '</td>'; }).join('') + '</tr>';
-      }).join('');
+      // 2026-12-09 사용자 지시 — bullets와 마찬가지로 표(table/timeline)도 AI가
+      // 행을 하나도 채우지 못하고 돌려줄 때가 있다 — 빈 표 + "+행 추가" 버튼만
+      // 보이면 사용자가 직접 입력해야 하는 것처럼 보인다. tbody 안 colspan
+      // <tr>로 안내문+재생성 버튼을 넣는다(rs-ej-table-empty-row는 save()에서
+      // 제외 — 실제 행으로 저장되면 안 됨).
+      var bodyRows = (d.rows || []).length
+        ? d.rows.map(function (r) {
+            var cells = rsNormalizeRow(r, numCols);
+            return '<tr>' + cells.map(function (c, ci) { return '<td contenteditable="true">' + rsMarkArb(rsFormatMoneyCell(headers[ci], c)) + '</td>'; }).join('') + '</tr>';
+          }).join('')
+        : '<tr class="rs-ej-table-empty-row"><td colspan="' + numCols + '" class="rs-ej-bullets-empty" contenteditable="false">AI가 이 항목을 만들지 못했어요. ' +
+          '<button type="button" class="rs-ej-regen-btn" data-regen-section="' + rsEsc(d.__sectionId || '') + '" data-regen-block="' + (d.__origIndex != null ? d.__origIndex : '') + '" onclick="rsRegenerateBlock(this)">재생성</button></td></tr>';
       wrap.innerHTML = titleHtml +
         '<table class="rs-ej-table"><thead>' + headRow + '</thead><tbody>' + bodyRows + '</tbody></table>' +
         '<div class="rs-ej-table-actions"><button type="button" class="rs-ej-table-btn" data-act="addrow">+ 행 추가</button><button type="button" class="rs-ej-table-btn" data-act="delrow">- 마지막 행 삭제</button></div>';
@@ -12983,7 +13072,9 @@ app.get('/gov-support/result/:id', (c) => {
     RsTableTool.prototype.save = function () {
       var d = this.data;
       var headers = Array.prototype.map.call(this._table.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
-      var rows = Array.prototype.map.call(this._table.querySelectorAll('tbody tr'), function (tr) {
+      // rs-ej-table-empty-row(재생성 안내 행)는 실제 행으로 저장하면 안 된다 —
+      // bullets의 rs-ej-bullets-empty <li> 제외와 같은 이유.
+      var rows = Array.prototype.map.call(this._table.querySelectorAll('tbody tr:not(.rs-ej-table-empty-row)'), function (tr) {
         return Array.prototype.map.call(tr.querySelectorAll('td'), function (td) { return td.textContent; });
       });
       var out = Object.assign({}, d, { rows: rows });
@@ -13396,8 +13487,13 @@ app.get('/gov-support/result/:id', (c) => {
     var RS_EDIT_ITEMS_TYPES = ['bullets', 'bulletsSummary'];
     var RS_EDIT_TABLE_TYPES = ['table', 'timeline'];
 
-    function rsRenderBlockEditor(blockIndex, b) {
+    function rsRenderBlockEditor(sectionId, blockIndex, b) {
       var attr = ' data-block-index="' + blockIndex + '"';
+      // 2026-12-09 사용자 지시 — 유료 서비스이므로 AI가 못 채운 bullets/table
+      // 블록은 비yebi 프로그램의 이 구버전 폼 에디터에서도 "재생성" 버튼을
+      // 보여준다(Editor.js의 .rs-ej-bullets-empty/.rs-ej-table-empty-row와 같은
+      // 역할). rsRegenerateBlock이 <li>/<tr>을 기준으로 공용으로 처리한다.
+      var regenBtnHtml = '<button type="button" class="rs-ej-regen-btn" data-regen-section="' + rsEsc(sectionId) + '" data-regen-block="' + blockIndex + '" onclick="rsRegenerateBlock(this)">재생성</button>';
       if (RS_EDIT_TEXT_TYPES.indexOf(b.type) !== -1) {
         // 2026-12-08 — 결제 완료(수정 가능) 상태에서 이 폼 에디터가 [[AI]] 토큰을
         // 그대로 보여주던 버그(rsMarkArb를 안 거침) — rsEsc 대신 rsMarkArb를 써서
@@ -13409,11 +13505,14 @@ app.get('/gov-support/result/:id', (c) => {
       }
       if (RS_EDIT_ITEMS_TYPES.indexOf(b.type) !== -1) {
         var items = b.items || [];
+        var itemsHtml = items.length
+          ? items.map(function (it) {
+              return '<div class="rs-edit-removable-row"><textarea class="rs-edit-textarea rs-edit-item">' + rsMarkArb(it) + '</textarea>' +
+                '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>';
+            }).join('')
+          : '<div class="rs-ej-bullets-empty">AI가 이 항목을 만들지 못했어요. ' + regenBtnHtml + '</div>';
         return '<div class="rs-edit-block" data-edit-type="items"' + attr + '>' +
-          '<div class="rs-edit-items">' + items.map(function (it) {
-            return '<div class="rs-edit-removable-row"><textarea class="rs-edit-textarea rs-edit-item">' + rsMarkArb(it) + '</textarea>' +
-              '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>';
-          }).join('') + '</div>' +
+          '<div class="rs-edit-items">' + itemsHtml + '</div>' +
           '<button type="button" class="rs-edit-add-btn" onclick="rsEditAddItem(this)">+ 항목 추가</button>' +
           '</div>';
       }
@@ -13422,11 +13521,13 @@ app.get('/gov-support/result/:id', (c) => {
         var numCols = headers.length || 1;
         var rows = (b.rows || []).map(function (r) { return rsNormalizeRow(r, numCols); });
         var headRow = '<tr>' + headers.map(function (h) { return '<th>' + rsEsc(h) + '</th>'; }).join('') + '<th></th></tr>';
-        var bodyRows = rows.map(function (r) {
-          return '<tr class="rs-edit-removable-row">' + r.map(function (cell, ci) {
-            return '<td><input type="text" class="rs-edit-input rs-edit-cell" value="' + rsMarkArb(rsFormatMoneyCell(headers[ci], cell)) + '"/></td>';
-          }).join('') + '<td><button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></td></tr>';
-        }).join('');
+        var bodyRows = rows.length
+          ? rows.map(function (r) {
+              return '<tr class="rs-edit-removable-row">' + r.map(function (cell, ci) {
+                return '<td><input type="text" class="rs-edit-input rs-edit-cell" value="' + rsMarkArb(rsFormatMoneyCell(headers[ci], cell)) + '"/></td>';
+              }).join('') + '<td><button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></td></tr>';
+            }).join('')
+          : '<tr class="rs-ej-table-empty-row"><td colspan="' + (numCols + 1) + '" class="rs-ej-bullets-empty">AI가 이 항목을 만들지 못했어요. ' + regenBtnHtml + '</td></tr>';
         return '<div class="rs-edit-block" data-edit-type="table" data-cols="' + numCols + '"' + attr + '>' +
           '<table class="rs-edit-table"><thead>' + headRow + '</thead><tbody>' + bodyRows + '</tbody></table>' +
           '<button type="button" class="rs-edit-add-btn" onclick="rsEditAddRow(this)">+ 행 추가</button>' +
@@ -13457,7 +13558,7 @@ app.get('/gov-support/result/:id', (c) => {
       // 문자열 생성 단계에서는 홀더만 만들 수 있다).
       var blocksHtml = window.RS_YEBI_SKIN
         ? '<div class="rs-ej-holder" id="rs-ej-' + rsEsc(s.sectionId) + '"></div>'
-        : (s.blocks || []).map(function (b, i) { return rsRenderBlockEditor(i, b); }).join('');
+        : (s.blocks || []).map(function (b, i) { return rsRenderBlockEditor(s.sectionId, i, b); }).join('');
       var sectionClass = 'rs-section rs-edit-mode' + (window.RS_YEBI_SKIN ? ' rs-yebi-banner' : '');
       // 2026-12-08 사용자 지시 — yebi는 "리드 문장(선택)" 입력창을 없앤다(늘 비어
       // 있어 공식 양식처럼 보이는 데 방해만 됨). rsSaveSection의 yebi 분기도 이
@@ -13571,7 +13672,9 @@ app.get('/gov-support/result/:id', (c) => {
             clone.items = Array.prototype.map.call(blockEl.querySelectorAll('.rs-edit-item'), function (ta) { return ta.value; })
               .filter(function (v) { return v.trim() !== ''; });
           } else if (editType === 'table') {
-            clone.rows = Array.prototype.map.call(blockEl.querySelectorAll('tbody tr'), function (tr) {
+            // rs-ej-table-empty-row(재생성 안내 행)는 실제 행이 아니다 — 재생성
+            // 없이 바로 "저장"을 눌러도 빈 행으로 저장되면 안 된다.
+            clone.rows = Array.prototype.map.call(blockEl.querySelectorAll('tbody tr:not(.rs-ej-table-empty-row)'), function (tr) {
               return Array.prototype.map.call(tr.querySelectorAll('.rs-edit-cell'), function (inp) { return inp.value; });
             });
           } else if (editType === 'iconStats') {
