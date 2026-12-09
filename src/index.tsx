@@ -4841,13 +4841,17 @@ function govSupportTopNav(c: any, maxWidth: number): string {
 // AI 초안 자동생성(위저드 → 섹션별 AI 생성 → 재무 계산 → 인쇄 미리보기)은 다음 단계로 별도 구현 예정 —
 // 여기 보이는 funding/eligibility 등은 모두 예시 수치이며 연도·기관별 공고에 따라 달라진다.
 // ────────────────────────────────────────────────────
+// 2026-12-09 사용자 지시 — 목록 순서: 모두의 창업(최상단) → 초기창업패키지 → 수출바우처
+// → 희망리턴패키지 → 청년창업사관학교 → 로컬기업 육성 사업 → 소공인 판로개척 →
+// (순서 지정 없는 나머지는 기존 상대 순서 유지) 예비창업패키지 → 혁신소상공인 →
+// 스마트상점 → 온라인 판로지원 → 혁신바우처 → 표준형(맨 끝, 목록 미노출).
 const GOV_SUPPORT_PROGRAMS = [
   {
-    id: 'yebi', name: '예비창업패키지', agency: '중소벤처기업부 · 창업진흥원', formType: '사업계획서형 (PSST)',
-    funding: '최대 8,000만 원 (평균 4,000만 원 내외)',
-    target: '사업자등록 전 예비창업자',
-    eligibility: ['공고일 기준 사업자등록이 되어 있지 않은 예비창업자', '동종 업종 폐업 후 재창업은 폐업일로부터 3년 경과(부도·파산 2년)', '나이 제한 없음 (특화분야: 여성·소셜벤처·사내벤처)'],
-    criteria: [['사업성', 40], ['실행가능성', 40], ['자기효능감', 20]],
+    id: 'modu-startup', name: '모두의 창업 프로젝트', agency: '중소벤처기업부 · 창업진흥원(일반/기술트랙) · 소상공인시장진흥공단(로컬트랙)', formType: '사업계획서형 (PSST 간소화 — 문제인식/실현가능성/성장전략/향후 발전방안)',
+    funding: '1R 창업활동자금 200만원 + AI솔루션·멘토링(트랙별 상이) — 토너먼트 방식으로 단계적 선발, 최종 최대 5억 원(일반/기술트랙) · 1억 원(로컬트랙)',
+    target: '혁신적인 아이디어를 보유한 예비창업자 또는 업력 7년 이내 기창업자',
+    eligibility: ['예비창업자(사업자등록 없음) 또는 업력 7년 이내 기창업자(이종창업)', '일반/기술트랙(8,000명 선발) 또는 로컬트랙(2,000명 선발) 중 택1', '채무불이행·세금체납 등 신청 제외 대상 및 세부 요건은 공고 확인'],
+    criteria: [['문제인식', 25], ['실현가능성', 25], ['성장전략', 25], ['향후 발전방안', 25]],
   },
   {
     id: 'choi', name: '초기창업패키지', agency: '중소벤처기업부 · 창업진흥원', formType: '사업계획서형 (PSST)',
@@ -4855,6 +4859,13 @@ const GOV_SUPPORT_PROGRAMS = [
     target: '창업 3년 미만 대표자',
     eligibility: ['창업(사업자등록) 3년 미만 기업 대표', '재창업·특화분야 요건은 공고 확인'],
     criteria: [['사업성', 40], ['실행가능성', 40], ['자기효능감', 20]],
+  },
+  {
+    id: 'export-voucher', name: '수출바우처', agency: '중소벤처기업부 · 중소기업유통센터', formType: '수출역량진단 + 사업계획서형',
+    funding: '기업당 최대 3,000만 원(자기부담률 수출입실적 등에 따라 20~70%, 바우처 포인트로 사용처 선택)',
+    target: '해외 진출(수출)을 준비·확대하려는 중소기업',
+    eligibility: ['중소기업기본법상 중소기업', '수출역량진단 참여 후 통합관리기관 심의를 통과한 기업', '한국무역협회 등 사업수행기관 등록 절차 필요(세부 요건 공고 확인)'],
+    criteria: [['수출 준비도·필요성', 35], ['목표시장 전략의 구체성', 35], ['사업화 실행가능성', 30]],
   },
   {
     id: 'hope-return', name: '희망리턴패키지(재창업)', agency: '소상공인시장진흥공단', formType: '자기역량기술서 + 사업계획서',
@@ -4877,12 +4888,23 @@ const GOV_SUPPORT_PROGRAMS = [
     eligibility: ['지역의 자연환경·문화적 자산과 아이디어를 결합해 사업적 가치를 창출하는 창업가', '기창업자 중심 (예비창업자 대상 지자체별 공고 별도 존재)'],
     criteria: [['지역자원 활용방안', 40], ['사업성', 30], ['신청자 역량·실행가능성', 30]],
   },
+  // 2026-12-09 — 전용 위저드(수출바우처와 같은 이유: 기존 업체 프로필/제품 체크박스/
+  // TRACKⅡ 신청항목 등 기존 12단계 공유 위저드와 전혀 다른 질문 구성)가 아직 없어
+  // GS_WIZARD_READY(_IDS)에는 포함하지 않는다 — 목록에는 노출되지만 누르면
+  // "입력 양식을 준비 중입니다" 안내만 뜨는 안전한 자리표시자. 위저드 제작 후 추가 예정.
   {
-    id: 'export-voucher', name: '수출바우처', agency: '중소벤처기업부 · 중소기업유통센터', formType: '수출역량진단 + 사업계획서형',
-    funding: '기업당 최대 3,000만 원(자기부담률 수출입실적 등에 따라 20~70%, 바우처 포인트로 사용처 선택)',
-    target: '해외 진출(수출)을 준비·확대하려는 중소기업',
-    eligibility: ['중소기업기본법상 중소기업', '수출역량진단 참여 후 통합관리기관 심의를 통과한 기업', '한국무역협회 등 사업수행기관 등록 절차 필요(세부 요건 공고 확인)'],
-    criteria: [['수출 준비도·필요성', 35], ['목표시장 전략의 구체성', 35], ['사업화 실행가능성', 30]],
+    id: 'sosigin', name: '소공인 판로개척 지원사업', agency: '중소벤처기업부 · 소상공인시장진흥공단', formType: '수행계획서형 (개별형, TRACK Ⅱ)',
+    funding: '전시회참가·브랜드강화·오프라인 매장입점 등 선택 항목별 지원(국고보조금+자기부담금)',
+    target: '판로개척이 필요한 소공인(제조업 중심)',
+    eligibility: ['소공인(상시근로자 수 등 법적 요건 충족)', 'TRACKⅡ 개별형 — 전시회참가/브랜드강화/오프라인 매장입점 중 중복 신청 가능', '세부 요건은 공고 확인'],
+    criteria: [['판로개척 필요성·준비도', 40], ['제품 경쟁력', 30], ['수행계획의 구체성', 30]],
+  },
+  {
+    id: 'yebi', name: '예비창업패키지', agency: '중소벤처기업부 · 창업진흥원', formType: '사업계획서형 (PSST)',
+    funding: '최대 8,000만 원 (평균 4,000만 원 내외)',
+    target: '사업자등록 전 예비창업자',
+    eligibility: ['공고일 기준 사업자등록이 되어 있지 않은 예비창업자', '동종 업종 폐업 후 재창업은 폐업일로부터 3년 경과(부도·파산 2년)', '나이 제한 없음 (특화분야: 여성·소셜벤처·사내벤처)'],
+    criteria: [['사업성', 40], ['실행가능성', 40], ['자기효능감', 20]],
   },
   {
     id: 'innov-sop', name: '혁신소상공인 창업지원', agency: '중소벤처기업부 · 소상공인시장진흥공단', formType: '신청서 + 창업 아이템 계획 (오디션 발표 포함)',
@@ -5433,7 +5455,7 @@ app.get('/gov-support', async (c) => {
       document.getElementById('gsNextBtn').disabled = false;
     }
 
-    var GS_WIZARD_READY = ['yebi','choi','hope-return','youth-academy','local-creator','innov-sop','export-voucher','smart-store','online-channel','innov-voucher','standard'];
+    var GS_WIZARD_READY = ['modu-startup','yebi','choi','hope-return','youth-academy','local-creator','innov-sop','export-voucher','smart-store','online-channel','innov-voucher','standard'];
 
     async function goToGsWizard() {
       if (!gsSelected) return;
@@ -5661,7 +5683,7 @@ app.get('/gov-support', async (c) => {
 // "AI가 초안을 만들어주는 기능은 아직 준비 중"으로 안내한다(gsIsGenerationReady 참고).
 // 여기서는 입력 수집 + 중간 저장(자동 저장 + 수동 "임시저장" 버튼)까지만 다룬다.
 // ────────────────────────────────────────────────────
-const GS_WIZARD_READY_IDS = ['yebi', 'choi', 'hope-return', 'youth-academy', 'local-creator', 'innov-sop', 'export-voucher', 'smart-store', 'online-channel', 'innov-voucher', 'standard']
+const GS_WIZARD_READY_IDS = ['modu-startup', 'yebi', 'choi', 'hope-return', 'youth-academy', 'local-creator', 'innov-sop', 'export-voucher', 'smart-store', 'online-channel', 'innov-voucher', 'standard']
 
 app.post('/api/gov-support/projects', async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
@@ -14196,10 +14218,23 @@ app.get('/gov-support/result/:id', (c) => {
         window.RS_CAN_EDIT = !!data.unlocked && !RS_IS_EXAMPLE;
         // 2026-12-08 사용자 지시 — 예비창업패키지(yebi)는 실제 공식 신청서
         // 양식과 같은 모양으로 보여준다(파일럿, 다른 프로그램은 기존 화면 그대로).
-        // 2026-12-09 — 초기창업패키지(choi)/기타(표준형, choi와 동일 양식 사용)도
-        // 같은 "공식 양식" 틀로 확장(사용자 보유 실제 양식 PDF 기준 — 희망리턴패키지/
-        // 수출바우처는 PSST 구조 자체가 달라 이번 확장 대상에서 제외).
-        window.RS_YEBI_SKIN = ['yebi', 'choi', 'standard'].indexOf(data.programId) !== -1;
+        // 2026-12-09 — RS_YEBI_SKIN(연속 문서 편집기·Editor.js 등 "문서처럼 보이는"
+        // UI 전반)과 RS_YEBI_COVER(제목배너+일반현황표+개요(요약)표 — PSST 공식
+        // 양식에만 있는 표지 구조)를 분리했다. 희망리턴패키지/수출바우처는 이미
+        // 자체 노드 기반 생성 구조가 있고 본문을 Editor.js로 보여주면 되지만,
+        // PSST의 "일반현황/개요(요약)" 표지 개념 자체가 그 사업들 실제 양식엔
+        // 없어서(수출바우처는 가~마 섹션이 바로 본문, 희망리턴패키지는 1.사업개요가
+        // 이미 본문 섹션 중 하나) RS_YEBI_COVER에는 넣지 않는다 — 넣으면
+        // product1/teamMembers 등 안 맞는 필드를 억지로 보여주게 된다.
+        // 2026-12-09 — 로컬기업 육성 사업/청년창업사관학교도 같은 이유로
+        // RS_YEBI_SKIN(본문 Editor.js)만 켜고 RS_YEBI_COVER는 켜지 않는다 —
+        // 이 두 사업의 "일반현황/개요(요약)" 커버는 실제 공식 양식 필드 구성이
+        // yebi/choi와 전혀 달라(로컬기업: 4대유형/로컬7대분야 체크 등, 청년사관학교:
+        // 산업재산권/R&D실적 등 멀티로우 표 다수) 노드 트리 본문의 "0-0." 정적 표로
+        // 넣었다 — RS_YEBI_COVER의 고정 4토픽(PSST) 개요표/rsGeneralFieldRows를
+        // 억지로 재사용하면 라벨이 안 맞거나 teamMembers를 엉뚱하게 덮어쓴다.
+        window.RS_YEBI_SKIN = ['yebi', 'choi', 'standard', 'export-voucher', 'hope-return', 'local-creator', 'youth-academy', 'modu-startup'].indexOf(data.programId) !== -1;
+        window.RS_YEBI_COVER = ['yebi', 'choi', 'standard'].indexOf(data.programId) !== -1;
         window.RS_GEN_PROGRAM_ID = data.programId;
         var hr = '<hr style="border:none;border-top:1px solid #E5E8EB;margin:28px 0;" />';
 
