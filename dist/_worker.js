@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=[`yebi`,`choi`,`standard`],My=`mxg3tksz`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
+`,jy=[`yebi`,`choi`,`standard`],My=`mxg3tpnk`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -7449,6 +7449,12 @@ ${JSON.stringify(f)}
     .rs-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0 14px; }
     .rs-table th, .rs-table td { border: 1px solid #E5E8EB; padding: 8px 10px; text-align: left; }
     .rs-table th { background: #F8F9FA; font-weight: 700; color: #333D4B; }
+    /* 2026-12-09 — 2열 키-값 표("항목/내용" 등)는 값 칸이 비어있을 때 auto
+       레이아웃이 라벨 칸만 넓혀버려 값 칸이 거의 안 보일 만큼 좁아진다 — 두 칸을
+       50/50 고정폭으로 맞춘다(rs-ej-table/rs-table 공통, Editor.js 표/정적 표 둘 다). */
+    .rs-table-kv { table-layout: fixed; }
+    .rs-table-kv th, .rs-table-kv td { width: 50%; }
+    .rs-table-kv td { word-break: break-word; }
     /* 2026-12-08: 예비창업패키지(yebi) 전용 — 결과 페이지를 실제 공식 신청서 양식
        (예비창업패키지_사업계획서_양식.pdf)처럼 보이게 하는 틀 스타일. programId==='yebi'일
        때만 .rs-yebi-banner/.rs-yebi-*-table 클래스가 붙으므로 다른 프로그램 화면에는
@@ -7761,7 +7767,12 @@ ${JSON.stringify(f)}
         var tblCols = tblHeaders.length || 1;
         var head = '<tr>' + tblHeaders.map(function(h){ return '<th>' + rsEsc(h) + '</th>'; }).join('') + '</tr>';
         var rows = (b.rows||[]).map(function(r){ return '<tr>' + rsNormalizeRow(r, tblCols).map(function(cell, ci){ return '<td>' + rsMarkArb(rsFormatMoneyCell(tblHeaders[ci], cell)) + '</td>'; }).join('') + '</tr>'; }).join('');
-        return (b.label ? '<div class="rs-subhead2">' + rsEsc(b.label) + '</div>' : '') + '<table class="rs-table">' + head + rows + '</table>';
+        // 2026-12-09 사용자 지시 — "항목/내용" 같은 2열 키-값 표는 내용 칸이 비어있을
+        // 때(결제 전 채워 넣는 커버 표 등) 브라우저 기본 auto 레이아웃이 긴 라벨이
+        // 있는 첫 칸만 넓히고 둘째 칸은 거의 안 보이게 좁혀버린다 — 2열일 때만
+        // 50/50 고정폭 클래스를 추가한다(3열 이상 표는 영향 없음).
+        var tblCls = 'rs-table' + (tblCols === 2 ? ' rs-table-kv' : '');
+        return (b.label ? '<div class="rs-subhead2">' + rsEsc(b.label) + '</div>' : '') + '<table class="' + tblCls + '">' + head + rows + '</table>';
       }
       if (b.type === 'chart') {
         // 2026-11-30: 결제 전 마스킹된 차트는 실제 finance 숫자를 그리지 않고
@@ -8038,8 +8049,13 @@ ${JSON.stringify(f)}
           }).join('')
         : '<tr class="rs-ej-table-empty-row"><td colspan="' + numCols + '" class="rs-ej-bullets-empty" contenteditable="false">AI가 이 항목을 만들지 못했어요. ' +
           '<button type="button" class="rs-ej-regen-btn" data-regen-kind="table" data-regen-section="' + rsEsc(d.__sectionId || '') + '" data-regen-block="' + (d.__origIndex != null ? d.__origIndex : '') + '" onclick="rsRegenerateBlock(this)">재생성</button></td></tr>';
+      // 2026-12-09 사용자 지시 — 2열 키-값 표("항목/내용" 등)는 auto 레이아웃이
+      // 긴 라벨 칸만 넓히고 값 칸은 거의 안 보이게 좁혀버린다 — 2열일 때만 50/50
+      // 고정폭 클래스를 추가한다(3열 이상 표는 영향 없음, 아래 정적 rsRenderBlock의
+      // rs-table-kv와 동일한 클래스명/CSS 공유).
+      var tableCls = 'rs-ej-table' + (numCols === 2 ? ' rs-table-kv' : '');
       wrap.innerHTML = titleHtml +
-        '<table class="rs-ej-table"><thead>' + headRow + '</thead><tbody>' + bodyRows + '</tbody></table>' +
+        '<table class="' + tableCls + '"><thead>' + headRow + '</thead><tbody>' + bodyRows + '</tbody></table>' +
         '<div class="rs-ej-table-actions"><button type="button" class="rs-ej-table-btn" data-act="addrow">+ 행 추가</button><button type="button" class="rs-ej-table-btn" data-act="delrow">- 마지막 행 삭제</button></div>';
       var table = wrap.querySelector('.rs-ej-table');
       this._table = table;
