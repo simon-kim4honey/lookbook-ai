@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=[`yebi`,`choi`,`standard`],Ty=`mxfyzhxy`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
+`,wy=[`yebi`,`choi`,`standard`],Ty=`mxfzvapn`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3925,6 +3925,20 @@ ${JSON.stringify(f)}
       var label = document.getElementById('wzGenProgressLabel');
       if (label) label.textContent = '총 ' + totalCategories + '개 중 ' + completedCount + '개 작성 완료';
     }
+    // 2026-12-09 사용자 지시 — 진행률 막대가 서버의 첫 응답(생성 1단계가 끝날
+    // 때까지, 느리면 1분 가까이 걸릴 수 있음)이 와야 비로소 나타나 "한참 후에
+    // 시작하는" 것처럼 보였다. 로딩 화면이 뜨는 즉시(실제 완료 개수를 알기 전)
+    // 막대 자체는 먼저 보여주고, 폴링 응답이 오면 wzUpdateGenProgress가 실제
+    // 값으로 덮어쓴다.
+    function wzShowGenProgressPlaceholder() {
+      var wrap = document.getElementById('wzGenProgressWrap');
+      if (!wrap) return;
+      wrap.style.display = 'block';
+      var fill = document.getElementById('wzGenProgressFill');
+      if (fill) fill.style.width = '4%';
+      var label = document.getElementById('wzGenProgressLabel');
+      if (label) label.textContent = '초안 작성을 준비하고 있어요...';
+    }
   `}function Mx(){return`
     .wz-gen-progress-wrap { margin: 16px 0 0; }
     .wz-gen-progress-bar { height: 8px; background: #E5E8EB; border-radius: 999px; overflow: hidden; }
@@ -4208,6 +4222,7 @@ ${JSON.stringify(f)}
           document.getElementById('wzDoneStep').style.display = 'block';
           document.getElementById('wzDoneBoxIdle').style.display = 'none';
           document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          wzShowGenProgressPlaceholder();
           document.getElementById('wzProgressBar').style.width = '100%';
           wzPollGenerationStatus(0);
           return;
@@ -4376,6 +4391,7 @@ ${JSON.stringify(f)}
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
+      wzShowGenProgressPlaceholder();
       try {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generate', {
           method: 'POST', headers: authHeaders(),
@@ -4856,6 +4872,7 @@ ${JSON.stringify(f)}
           document.getElementById('wzDoneStep').style.display = 'block';
           document.getElementById('wzDoneBoxIdle').style.display = 'none';
           document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          wzShowGenProgressPlaceholder();
           document.getElementById('wzProgressBar').style.width = '100%';
           wzPollGenerationStatus(0);
           return;
@@ -5321,6 +5338,7 @@ ${JSON.stringify(f)}
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
+      wzShowGenProgressPlaceholder();
       try {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generate', {
           method: 'POST', headers: authHeaders(),
@@ -5788,6 +5806,7 @@ ${JSON.stringify(f)}
           document.getElementById('wzDoneStep').style.display = 'block';
           document.getElementById('wzDoneBoxIdle').style.display = 'none';
           document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          wzShowGenProgressPlaceholder();
           document.getElementById('wzProgressBar').style.width = '100%';
           wzPollGenerationStatus(0);
           return;
@@ -6187,6 +6206,7 @@ ${JSON.stringify(f)}
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
+      wzShowGenProgressPlaceholder();
       try {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generate', {
           method: 'POST', headers: authHeaders(),
@@ -6638,6 +6658,7 @@ ${JSON.stringify(f)}
           document.getElementById('wzDoneStep').style.display = 'block';
           document.getElementById('wzDoneBoxIdle').style.display = 'none';
           document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          wzShowGenProgressPlaceholder();
           document.getElementById('wzProgressBar').style.width = '100%';
           wzPollGenerationStatus(0);
           return;
@@ -7077,6 +7098,7 @@ ${JSON.stringify(f)}
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
+      wzShowGenProgressPlaceholder();
       try {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generate', {
           method: 'POST', headers: authHeaders(),
@@ -7318,7 +7340,7 @@ ${JSON.stringify(x)}
 [대분류 구조]
 ${t}
 
-${bS}`,null,1,4e3,6e4,s,f.node.title||`요약`);if(!n)S=pS(f,`AI 초안 생성 실패(요약) — 관리자에게 문의해주세요.`);else{let e=n[0],{blocks:t}=Fn(f,Nn(f,r,e?.blocks||[]),r,e=>yS(e,i,a,r),0);S={sectionId:f.node.id,headline:f.node.title,lead:``,blocks:t}}}else{let{blocks:e}=Fn(f,new Map,r,e=>yS(e,i,a,r),0);S={sectionId:f.node.id,headline:f.node.title,lead:``,blocks:e}}else S=pS(f,`다른 섹션 생성이 실패해 요약을 만들 수 없습니다 — 관리자에게 문의해주세요.`);return[...x,S]}var SS=95e3,CS=3;function wS(e){return`당신은 한국 정부지원사업(${e}) 심사 경험이 10년 이상인 패션 제조 전문 컨설턴트다. 실제로 선정된 사업계획서를 여러 건 써온 사람처럼, 자연스럽고 전문적인 문장으로 아래 소상공인의 답변을 바탕으로 공식 사업계획서 양식의 섹션을 작성한다.`}var TS={"vis-1-1-necessity":`창업 아이템의 배경과 필요성(왜 이 사업이 필요한가)을 요약하는 패널`,"vis-problem":`고객이 겪고 있는 문제점을 요약하는 패널`,"vis-solution":`그 문제에 대한 해결방안을 요약하는 패널`,"vis-scaleup":`창업 아이템의 사업화 추진 전략과 목표시장을 요약하는 패널`,"icp-problem":`고객이 겪고 있는 문제점을 요약하는 패널`,"icp-solution":`그 문제에 대한 해결방안을 요약하는 패널`,"icp-target-market":`목표시장 현황(타깃 특징과 기회)을 요약하는 패널`,"icp-item-status":`아이템 개발 현황을 요약하는 패널`,"icp-customer-acquisition":`고객 확보 방안을 요약하는 패널`,"icp-diff":`우리 업체의 차별점을 요약하는 실사 이미지 패널`,"icp-background":`창업 아이템의 배경과 필요성을 요약하는 실사 이미지 패널`,"hr-customer-type":`주요 고객 특성을 요약하는 패널`,"hr-store":`현재 또는 계획되어 있는 사업장(매장) 현황을 요약하는 패널`,"hr-sales-diff":`판매 전략 차별화 포인트를 요약하는 패널`,"ya-necessity":`제품·서비스의 목적(필요성)을 요약하는 패널`,"ya-dev-plan":`제품·서비스 개발 방안(구현정도·추진일정)을 요약하는 패널`,"ya-biz-model":`비즈니스 모델(핵심고객·제공가치·차별성)을 요약하는 패널`,"ya-domestic-market":`내수시장 확보 방안(소비자층·판매전략)을 요약하는 패널`};async function ES(e,t){let n=t.answers,r=Vx(n),i=Wx(n),a=await Jx(n.selfMallUrl),o=[{kind:`process_image`}],s,l=[],u={},d=await fS(e.LOOKBOOK_DB,t.program_id).catch(()=>null);if(d)o.push({kind:`sections_from_nodes`,categories:d}),o.push({kind:`compute_visual_targets`});else{let n=await Xx(e.LOOKBOOK_DB,t.program_id).catch(()=>null);if(l=n?.sections?.length?n.sections:t.program_id===`yebi`?zx:[],u=n?.structureText&&Object.keys(n.structureText).length?n.structureText:t.program_id===`yebi`?Bx:{},!l.length)s=Yx([{id:`notice`,title:`안내`,targetChars:0}],`이 사업은 아직 AI 초안 생성 구조가 설정되지 않았습니다 — 관리자에게 문의해주세요.`),o.push({kind:`finalize`});else{let e=l.find(e=>e.id===`summary`),t=l.filter(e=>e.id!==`summary`);for(let e of Zx(t,2))o.push({kind:`sections_group`,groupIds:e.map(e=>e.id)});e&&o.push({kind:`sections_summary`}),o.push({kind:`compute_visual_targets`})}}return{steps:o,stepIndex:0,lockedAt:null,anyGroupFailed:!1,attempts:{},partial:{finance:r,competitorTable:i,selfMallExcerpt:a,sectionsMeta:l,structureText:u,sectionsById:{},sections:s,visualImagesMap:{},captionVisualImagesMap:{}}}}async function DS(e,t,n){await e.prepare(`UPDATE gov_support_projects SET generation_progress = ?, updated_at = datetime('now') WHERE id = ?`).bind(JSON.stringify(n),t).run()}async function OS(e,t){let n=e.env.LOOKBOOK_DB,r=await n.prepare(`SELECT generation_progress FROM gov_support_projects WHERE id = ?`).bind(t.id).first(),i=r?.generation_progress?JSON.parse(r.generation_progress):null;if(i||=await ES(e.env,t),i.lockedAt&&Date.now()-new Date(i.lockedAt).getTime()<SS||i.stepIndex>=i.steps.length)return;i.lockedAt=new Date().toISOString(),await DS(n,t.id,i);let a=i.steps[i.stepIndex],o=!0;try{if(a.kind===`process_image`){let n=t.answers,r=await Gx(e.env.ATLAS_API_KEY,n.processSteps,n.processNote,n.category,n.differentiationTypes,[n.diffReason,n.diffStubborn].filter(Boolean).join(` / `));i.partial.processImageResult=r,r.error&&n.processSteps?.length&&await Iy(e.env,{source:`server`,message:`공정 순서도 이미지 생성 실패: ${r.error}`,route:`/api/gov-support/projects/:id/generate (processImage)`,extra:{programId:t.program_id,projectId:t.id}})}else if(a.kind===`sections_group`){let{sectionsMeta:n,structureText:r,finance:s,competitorTable:l,selfMallExcerpt:u}=i.partial,d=Qx(t.answers,s,l,u),f=wS(t.program_name),p=n.filter(e=>a.groupIds.includes(e.id)).map(e=>e.title).join(`·`),m=dS(a.groupIds,d,f,n,r),h=await uS(e.env.ANTHROPIC_API_KEY,m,a.groupIds,16e3,8e4,e.env,p);if(h)for(let e of h)i.partial.sectionsById[e.sectionId]=e;else if((i.attempts[i.stepIndex]=(i.attempts[i.stepIndex]||0)+1)<CS)o=!1;else{i.anyGroupFailed=!0;for(let e of a.groupIds)i.partial.sectionsById[e]=Yx(n,`AI 초안 생성 실패(${p}) — 관리자에게 문의해주세요.`,[e])[0]}}else if(a.kind===`sections_summary`){let{sectionsMeta:n,structureText:r,finance:a,competitorTable:s,selfMallExcerpt:l,sectionsById:u}=i.partial,d=n.find(e=>e.id===`summary`);if(i.anyGroupFailed)i.partial.sectionsById.summary=Yx(n,`다른 섹션 생성이 실패해 요약을 만들 수 없습니다 — 관리자에게 문의해주세요.`,[`summary`])[0];else{let f=n.filter(e=>e.id!==`summary`).map(e=>u[e.id]).filter(Boolean),p=Qx(t.answers,a,s,l),m=`${wS(t.program_name)}
+${bS}`,null,1,4e3,6e4,s,f.node.title||`요약`);if(!n)S=pS(f,`AI 초안 생성 실패(요약) — 관리자에게 문의해주세요.`);else{let e=n[0],{blocks:t}=Fn(f,Nn(f,r,e?.blocks||[]),r,e=>yS(e,i,a,r),0);S={sectionId:f.node.id,headline:f.node.title,lead:``,blocks:t}}}else{let{blocks:e}=Fn(f,new Map,r,e=>yS(e,i,a,r),0);S={sectionId:f.node.id,headline:f.node.title,lead:``,blocks:e}}else S=pS(f,`다른 섹션 생성이 실패해 요약을 만들 수 없습니다 — 관리자에게 문의해주세요.`);return[...x,S]}var SS=95e3,CS=3;function wS(e){return`당신은 한국 정부지원사업(${e}) 심사 경험이 10년 이상인 패션 제조 전문 컨설턴트다. 실제로 선정된 사업계획서를 여러 건 써온 사람처럼, 자연스럽고 전문적인 문장으로 아래 소상공인의 답변을 바탕으로 공식 사업계획서 양식의 섹션을 작성한다.`}var TS={"vis-1-1-necessity":`창업 아이템의 배경과 필요성(왜 이 사업이 필요한가)을 요약하는 패널`,"vis-problem":`고객이 겪고 있는 문제점을 요약하는 패널`,"vis-solution":`그 문제에 대한 해결방안을 요약하는 패널`,"vis-scaleup":`창업 아이템의 사업화 추진 전략과 목표시장을 요약하는 패널`,"icp-problem":`고객이 겪고 있는 문제점을 요약하는 패널`,"icp-solution":`그 문제에 대한 해결방안을 요약하는 패널`,"icp-target-market":`목표시장 현황(타깃 특징과 기회)을 요약하는 패널`,"icp-item-status":`아이템 개발 현황을 요약하는 패널`,"icp-customer-acquisition":`고객 확보 방안을 요약하는 패널`,"icp-diff":`우리 업체의 차별점을 요약하는 실사 이미지 패널`,"icp-background":`창업 아이템의 배경과 필요성을 요약하는 실사 이미지 패널`,"hr-customer-type":`주요 고객 특성을 요약하는 패널`,"hr-store":`현재 또는 계획되어 있는 사업장(매장) 현황을 요약하는 패널`,"hr-sales-diff":`판매 전략 차별화 포인트를 요약하는 패널`,"ya-necessity":`제품·서비스의 목적(필요성)을 요약하는 패널`,"ya-dev-plan":`제품·서비스 개발 방안(구현정도·추진일정)을 요약하는 패널`,"ya-biz-model":`비즈니스 모델(핵심고객·제공가치·차별성)을 요약하는 패널`,"ya-domestic-market":`내수시장 확보 방안(소비자층·판매전략)을 요약하는 패널`,"lc-region":`지역 이해도 및 자원 활용도를 요약하는 패널`,"lc-problem":`사업아이템의 개발동기·목적·필요성(문제인식)을 요약하는 패널`,"lc-solution":`사업화 전략 및 시장분석·경쟁력 확보방안(실현가능성)을 요약하는 패널`,"lc-market-entry":`시장진입 및 성과창출 전략을 요약하는 패널`};async function ES(e,t){let n=t.answers,r=Vx(n),i=Wx(n),a=await Jx(n.selfMallUrl),o=[{kind:`process_image`}],s,l=[],u={},d=await fS(e.LOOKBOOK_DB,t.program_id).catch(()=>null);if(d)o.push({kind:`sections_from_nodes`,categories:d}),o.push({kind:`compute_visual_targets`});else{let n=await Xx(e.LOOKBOOK_DB,t.program_id).catch(()=>null);if(l=n?.sections?.length?n.sections:t.program_id===`yebi`?zx:[],u=n?.structureText&&Object.keys(n.structureText).length?n.structureText:t.program_id===`yebi`?Bx:{},!l.length)s=Yx([{id:`notice`,title:`안내`,targetChars:0}],`이 사업은 아직 AI 초안 생성 구조가 설정되지 않았습니다 — 관리자에게 문의해주세요.`),o.push({kind:`finalize`});else{let e=l.find(e=>e.id===`summary`),t=l.filter(e=>e.id!==`summary`);for(let e of Zx(t,2))o.push({kind:`sections_group`,groupIds:e.map(e=>e.id)});e&&o.push({kind:`sections_summary`}),o.push({kind:`compute_visual_targets`})}}return{steps:o,stepIndex:0,lockedAt:null,anyGroupFailed:!1,attempts:{},partial:{finance:r,competitorTable:i,selfMallExcerpt:a,sectionsMeta:l,structureText:u,sectionsById:{},sections:s,visualImagesMap:{},captionVisualImagesMap:{}}}}async function DS(e,t,n){await e.prepare(`UPDATE gov_support_projects SET generation_progress = ?, updated_at = datetime('now') WHERE id = ?`).bind(JSON.stringify(n),t).run()}async function OS(e,t){let n=e.env.LOOKBOOK_DB,r=await n.prepare(`SELECT generation_progress FROM gov_support_projects WHERE id = ?`).bind(t.id).first(),i=r?.generation_progress?JSON.parse(r.generation_progress):null;if(i||=await ES(e.env,t),i.lockedAt&&Date.now()-new Date(i.lockedAt).getTime()<SS||i.stepIndex>=i.steps.length)return;i.lockedAt=new Date().toISOString(),await DS(n,t.id,i);let a=i.steps[i.stepIndex],o=!0;try{if(a.kind===`process_image`){let n=t.answers,r=await Gx(e.env.ATLAS_API_KEY,n.processSteps,n.processNote,n.category,n.differentiationTypes,[n.diffReason,n.diffStubborn].filter(Boolean).join(` / `));i.partial.processImageResult=r,r.error&&n.processSteps?.length&&await Iy(e.env,{source:`server`,message:`공정 순서도 이미지 생성 실패: ${r.error}`,route:`/api/gov-support/projects/:id/generate (processImage)`,extra:{programId:t.program_id,projectId:t.id}})}else if(a.kind===`sections_group`){let{sectionsMeta:n,structureText:r,finance:s,competitorTable:l,selfMallExcerpt:u}=i.partial,d=Qx(t.answers,s,l,u),f=wS(t.program_name),p=n.filter(e=>a.groupIds.includes(e.id)).map(e=>e.title).join(`·`),m=dS(a.groupIds,d,f,n,r),h=await uS(e.env.ANTHROPIC_API_KEY,m,a.groupIds,16e3,8e4,e.env,p);if(h)for(let e of h)i.partial.sectionsById[e.sectionId]=e;else if((i.attempts[i.stepIndex]=(i.attempts[i.stepIndex]||0)+1)<CS)o=!1;else{i.anyGroupFailed=!0;for(let e of a.groupIds)i.partial.sectionsById[e]=Yx(n,`AI 초안 생성 실패(${p}) — 관리자에게 문의해주세요.`,[e])[0]}}else if(a.kind===`sections_summary`){let{sectionsMeta:n,structureText:r,finance:a,competitorTable:s,selfMallExcerpt:l,sectionsById:u}=i.partial,d=n.find(e=>e.id===`summary`);if(i.anyGroupFailed)i.partial.sectionsById.summary=Yx(n,`다른 섹션 생성이 실패해 요약을 만들 수 없습니다 — 관리자에게 문의해주세요.`,[`summary`])[0];else{let f=n.filter(e=>e.id!==`summary`).map(e=>u[e.id]).filter(Boolean),p=Qx(t.answers,a,s,l),m=`${wS(t.program_name)}
 
 ${$x}
 

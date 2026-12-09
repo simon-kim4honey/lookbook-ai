@@ -6745,6 +6745,20 @@ function gsGenPreviewScript(): string {
       var label = document.getElementById('wzGenProgressLabel');
       if (label) label.textContent = '총 ' + totalCategories + '개 중 ' + completedCount + '개 작성 완료';
     }
+    // 2026-12-09 사용자 지시 — 진행률 막대가 서버의 첫 응답(생성 1단계가 끝날
+    // 때까지, 느리면 1분 가까이 걸릴 수 있음)이 와야 비로소 나타나 "한참 후에
+    // 시작하는" 것처럼 보였다. 로딩 화면이 뜨는 즉시(실제 완료 개수를 알기 전)
+    // 막대 자체는 먼저 보여주고, 폴링 응답이 오면 wzUpdateGenProgress가 실제
+    // 값으로 덮어쓴다.
+    function wzShowGenProgressPlaceholder() {
+      var wrap = document.getElementById('wzGenProgressWrap');
+      if (!wrap) return;
+      wrap.style.display = 'block';
+      var fill = document.getElementById('wzGenProgressFill');
+      if (fill) fill.style.width = '4%';
+      var label = document.getElementById('wzGenProgressLabel');
+      if (label) label.textContent = '초안 작성을 준비하고 있어요...';
+    }
   `
 }
 
@@ -7053,6 +7067,7 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
           document.getElementById('wzDoneStep').style.display = 'block';
           document.getElementById('wzDoneBoxIdle').style.display = 'none';
           document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          wzShowGenProgressPlaceholder();
           document.getElementById('wzProgressBar').style.width = '100%';
           wzPollGenerationStatus(0);
           return;
@@ -7221,6 +7236,7 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
+      wzShowGenProgressPlaceholder();
       try {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generate', {
           method: 'POST', headers: authHeaders(),
@@ -7722,6 +7738,7 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
           document.getElementById('wzDoneStep').style.display = 'block';
           document.getElementById('wzDoneBoxIdle').style.display = 'none';
           document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          wzShowGenProgressPlaceholder();
           document.getElementById('wzProgressBar').style.width = '100%';
           wzPollGenerationStatus(0);
           return;
@@ -8187,6 +8204,7 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
+      wzShowGenProgressPlaceholder();
       try {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generate', {
           method: 'POST', headers: authHeaders(),
@@ -8664,6 +8682,7 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
           document.getElementById('wzDoneStep').style.display = 'block';
           document.getElementById('wzDoneBoxIdle').style.display = 'none';
           document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          wzShowGenProgressPlaceholder();
           document.getElementById('wzProgressBar').style.width = '100%';
           wzPollGenerationStatus(0);
           return;
@@ -9063,6 +9082,7 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
+      wzShowGenProgressPlaceholder();
       try {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generate', {
           method: 'POST', headers: authHeaders(),
@@ -9557,6 +9577,7 @@ app.get('/gov-support/wizard/:id', async (c) => {
           document.getElementById('wzDoneStep').style.display = 'block';
           document.getElementById('wzDoneBoxIdle').style.display = 'none';
           document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          wzShowGenProgressPlaceholder();
           document.getElementById('wzProgressBar').style.width = '100%';
           wzPollGenerationStatus(0);
           return;
@@ -9996,6 +10017,7 @@ app.get('/gov-support/wizard/:id', async (c) => {
     async function wzStartGenerate() {
       document.getElementById('wzDoneBoxIdle').style.display = 'none';
       document.getElementById('wzDoneBoxLoading').style.display = 'block';
+      wzShowGenProgressPlaceholder();
       try {
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generate', {
           method: 'POST', headers: authHeaders(),
@@ -11451,6 +11473,11 @@ const GS_VISUAL_THEME_HINTS: Record<string, string> = {
   'ya-dev-plan': '제품·서비스 개발 방안(구현정도·추진일정)을 요약하는 패널',
   'ya-biz-model': '비즈니스 모델(핵심고객·제공가치·차별성)을 요약하는 패널',
   'ya-domestic-market': '내수시장 확보 방안(소비자층·판매전략)을 요약하는 패널',
+  // 2026-12-09 — 로컬기업 육성 사업(lc-*)에 사용자 지시로 4곳에 요약 이미지 추가.
+  'lc-region': '지역 이해도 및 자원 활용도를 요약하는 패널',
+  'lc-problem': '사업아이템의 개발동기·목적·필요성(문제인식)을 요약하는 패널',
+  'lc-solution': '사업화 전략 및 시장분석·경쟁력 확보방안(실현가능성)을 요약하는 패널',
+  'lc-market-entry': '시장진입 및 성과창출 전략을 요약하는 패널',
 }
 
 async function gsInitGenerationProgress(
