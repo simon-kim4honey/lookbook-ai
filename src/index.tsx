@@ -9821,6 +9821,11 @@ app.get('/gov-support/wizard/:id', async (c) => {
             </div>
             <div class="wz-elig-warning" id="wzStageWarning" style="display:none;">예비창업패키지 지원사업은 본인 명의의 사업자등록(개인/법인)이 없어야 신청할 수 있습니다</div>
           </div>
+          <div class="wz-field">
+            <div class="wz-field-label">사업장 소재지(시·군·구) (선택)</div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">예: 전북 익산시, 경기 수원시 — 지역 특화 사업(로컬기업 육성 사업 등) 신청 시 활용됩니다.</div>
+            <input type="text" class="wz-input" id="f_location" placeholder="예: 전북 익산시" maxlength="40" />
+          </div>
         </div>
 
         <div class="wz-step" data-step="2">
