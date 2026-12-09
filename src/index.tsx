@@ -6722,11 +6722,32 @@ function gsGenPreviewScript(): string {
       if (!el) return;
       el.innerHTML = (sections || []).map(wzGpRenderSection).join('');
     }
+    // 2026-12-09 — "초안을 작성하고 있어요" 대기화면의 체감 대기시간을 줄이기 위한
+    // 실제 진행률 표시. 타이머 기반 가짜 진행바는 실제 완료 시점과 안 맞으면(다
+    // 됐는데 멈춰있거나, 거의 다 찼는데 안 끝나거나) 오히려 신뢰를 깎아먹으므로,
+    // 서버가 /generation-status에서 매번 내려주는 실제 완료 섹션 수(completedCount)
+    // /전체 대분류 수(totalCategories)만 그대로 반영한다 — 값이 없으면(구버전 응답
+    // 등) 조용히 숨긴다.
+    function wzUpdateGenProgress(completedCount, totalCategories) {
+      var wrap = document.getElementById('wzGenProgressWrap');
+      if (!wrap) return;
+      if (!totalCategories) { wrap.style.display = 'none'; return; }
+      wrap.style.display = 'block';
+      var pct = Math.max(4, Math.min(100, Math.round((completedCount / totalCategories) * 100)));
+      var fill = document.getElementById('wzGenProgressFill');
+      if (fill) fill.style.width = pct + '%';
+      var label = document.getElementById('wzGenProgressLabel');
+      if (label) label.textContent = '총 ' + totalCategories + '개 중 ' + completedCount + '개 작성 완료';
+    }
   `
 }
 
 function gsGenPreviewStyle(): string {
   return `
+    .wz-gen-progress-wrap { margin: 16px 0 0; }
+    .wz-gen-progress-bar { height: 8px; background: #E5E8EB; border-radius: 999px; overflow: hidden; }
+    .wz-gen-progress-fill { height: 100%; background: #3182F6; border-radius: 999px; width: 4%; transition: width .4s ease; }
+    .wz-gen-progress-label { margin-top: 8px; font-size: 12.5px; color: #8B95A1; }
     .wz-gen-preview { margin-top: 20px; text-align: left; display: flex; flex-direction: column; gap: 16px; }
     .wz-gp-section { background: #F8F9FA; border-radius: 14px; padding: 16px; }
     .wz-gp-section-headline { font-size: 15px; font-weight: 800; color: #191F28; margin-bottom: 4px; }
@@ -6976,6 +6997,10 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
           <p>최대 1~2분 정도 걸릴 수 있어요.</p>
+          <div class="wz-gen-progress-wrap" id="wzGenProgressWrap" style="display:none;">
+            <div class="wz-gen-progress-bar"><div class="wz-gen-progress-fill" id="wzGenProgressFill"></div></div>
+            <div class="wz-gen-progress-label" id="wzGenProgressLabel"></div>
+          </div>
           <div id="wzGenPreview" class="wz-gen-preview"></div>
         </div>
       </div>
@@ -7222,6 +7247,7 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
         // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
         wzRenderGenPreview(data.sections || []);
+        wzUpdateGenProgress(data.completedCount, data.totalCategories);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
           showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
@@ -7639,6 +7665,10 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
           <p>최대 1~2분 정도 걸릴 수 있어요.</p>
+          <div class="wz-gen-progress-wrap" id="wzGenProgressWrap" style="display:none;">
+            <div class="wz-gen-progress-bar"><div class="wz-gen-progress-fill" id="wzGenProgressFill"></div></div>
+            <div class="wz-gen-progress-label" id="wzGenProgressLabel"></div>
+          </div>
           <div id="wzGenPreview" class="wz-gen-preview"></div>
         </div>
       </div>
@@ -8183,6 +8213,7 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
         // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
         wzRenderGenPreview(data.sections || []);
+        wzUpdateGenProgress(data.completedCount, data.totalCategories);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
           showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
@@ -8576,6 +8607,10 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
           <p>텍스트와 공정 순서도 이미지를 함께 만들고 있어요. 최대 1~2분 정도 걸릴 수 있어요.</p>
+          <div class="wz-gen-progress-wrap" id="wzGenProgressWrap" style="display:none;">
+            <div class="wz-gen-progress-bar"><div class="wz-gen-progress-fill" id="wzGenProgressFill"></div></div>
+            <div class="wz-gen-progress-label" id="wzGenProgressLabel"></div>
+          </div>
           <div id="wzGenPreview" class="wz-gen-preview"></div>
         </div>
       </div>
@@ -9054,6 +9089,7 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
         // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
         wzRenderGenPreview(data.sections || []);
+        wzUpdateGenProgress(data.completedCount, data.totalCategories);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
           showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
@@ -9462,6 +9498,10 @@ app.get('/gov-support/wizard/:id', async (c) => {
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
           <p>텍스트와 공정 순서도 이미지를 함께 만들고 있어요. 최대 1~2분 정도 걸릴 수 있어요.</p>
+          <div class="wz-gen-progress-wrap" id="wzGenProgressWrap" style="display:none;">
+            <div class="wz-gen-progress-bar"><div class="wz-gen-progress-fill" id="wzGenProgressFill"></div></div>
+            <div class="wz-gen-progress-label" id="wzGenProgressLabel"></div>
+          </div>
           <div id="wzGenPreview" class="wz-gen-preview"></div>
         </div>
       </div>
@@ -9982,6 +10022,7 @@ app.get('/gov-support/wizard/:id', async (c) => {
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
         // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
         wzRenderGenPreview(data.sections || []);
+        wzUpdateGenProgress(data.completedCount, data.totalCategories);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
           showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
@@ -11745,11 +11786,18 @@ app.get('/api/gov-support/projects/:id/generation-status', async (c) => {
       if (fresh.generation_progress) {
         try { sections = Object.values(JSON.parse(fresh.generation_progress).partial?.sectionsById || {}) } catch {}
       }
+      // 2026-12-09 — 로딩 화면의 "N개 중 M개 작성 완료" 진행률 표시용. 결제 전
+      // 미리보기 예산 필터링(splitGovSupportPreview)과는 별개 개념이라, 필터링 전
+      // 원본 개수를 먼저 구해둔다 — 안 그러면 미리보기 예산이 일찍 바닥난 프로그램은
+      // 실제로 다 끝났는데도 진행률이 중간에 멈춰 보이는 혼동이 생긴다.
+      const completedCount = sections.length
+      const { nodes: programNodes } = await loadProgramNodes(db, project.program_id)
+      const totalCategories = programNodes.filter((n: any) => n.level === 1).length || GS_YEBI_SECTIONS.length
       if (!project.unlocked_at) {
         const preview = splitGovSupportPreview(sections as any, { summaryFirst: GS_COVER_PROGRAM_IDS.includes(project.program_id) })
         sections = preview.sections.filter((s: any) => !s.__headLocked && !(s.blocks || []).some((b: any) => b.__locked))
       }
-      return c.json({ success: true, status: fresh.status, message: fresh.generation_error || null, sections })
+      return c.json({ success: true, status: fresh.status, message: fresh.generation_error || null, sections, completedCount, totalCategories })
     }
 
     return c.json({ success: true, status: project.status, message: project.generation_error || null })
