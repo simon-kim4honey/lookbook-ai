@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=`mxfiyj6a`;function My(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ny=e=>e?`
+`,jy=`mxg3swcz`;function My(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ny=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -6216,7 +6216,7 @@ ${JSON.stringify(f)}
     ${Lx()}
   <\/script>
   <style>${Ix()}${Rx()}</style>
-  `}Q.get(`/gov-support/wizard/:id`,async e=>{let t=e.req.param(`id`);e.header(`Cache-Control`,`no-store`);let n=await e.env.LOOKBOOK_DB.prepare(`SELECT program_id FROM gov_support_projects WHERE id = ?`).bind(t).first();if(n?.program_id===`export-voucher`)return e.html(CC(`수출바우처 작성`,zx(e,t),``,`수출바우처 사업계획서 작성 — EZlook 지원사업 도우미`,e.env.GA4_MEASUREMENT_ID));if(n?.program_id===`choi`)return e.html(CC(`초기창업패키지 작성`,Bx(e,t),``,`초기창업패키지 사업계획서 작성 — EZlook 지원사업 도우미`,e.env.GA4_MEASUREMENT_ID));if(n?.program_id===`hope-return`)return e.html(CC(`희망리턴패키지(재창업) 작성`,Vx(e,t),``,`희망리턴패키지(재창업) 사업계획서 작성 — EZlook 지원사업 도우미`,e.env.GA4_MEASUREMENT_ID));let r=(await e.env.LOOKBOOK_DB.prepare(`SELECT DISTINCT program_id FROM gov_support_sections`).all()).results,i=Array.from(new Set([...Hx,...(r||[]).map(e=>e.program_id)]));return e.html(CC(`지원사업 작성`,`
+  `}Q.get(`/gov-support/wizard/:id`,async e=>{let t=e.req.param(`id`);e.header(`Cache-Control`,`no-store`);let n=await e.env.LOOKBOOK_DB.prepare(`SELECT program_id FROM gov_support_projects WHERE id = ?`).bind(t).first();if(n?.program_id===`export-voucher`)return e.html(CC(`수출바우처 작성`,zx(e,t),``,`수출바우처 사업계획서 작성 — EZlook 지원사업 도우미`,e.env.GA4_MEASUREMENT_ID));if(n?.program_id===`choi`)return e.html(CC(`초기창업패키지 작성`,Bx(e,t),``,`초기창업패키지 사업계획서 작성 — EZlook 지원사업 도우미`,e.env.GA4_MEASUREMENT_ID));if(n?.program_id===`hope-return`)return e.html(CC(`희망리턴패키지(재창업) 작성`,Vx(e,t),``,`희망리턴패키지(재창업) 사업계획서 작성 — EZlook 지원사업 도우미`,e.env.GA4_MEASUREMENT_ID));let r=(await e.env.LOOKBOOK_DB.prepare(`SELECT DISTINCT program_id FROM gov_support_sections`).all()).results,i=n?.program_id?await Ux(e.env.LOOKBOOK_DB,n.program_id):!1,a=Array.from(new Set([...Hx,...(r||[]).map(e=>e.program_id),...i&&n?.program_id?[n.program_id]:[]]));return e.html(CC(`지원사업 작성`,`
   <div class="toast-container" id="toastContainer"></div>
 
   <style>
@@ -6570,7 +6570,7 @@ ${JSON.stringify(f)}
 
   <script>
     var WZ_PROJECT_ID = ${JSON.stringify(t)};
-    var WZ_GENERATION_READY = ${JSON.stringify(i)};
+    var WZ_GENERATION_READY = ${JSON.stringify(a)};
     var WZ_TOTAL_STEPS = 12;
     var wzCurrentStep = 1;
     var wzAnswers = {};
