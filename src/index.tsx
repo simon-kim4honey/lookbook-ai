@@ -6070,6 +6070,96 @@ app.patch('/api/gov-support/projects/:id/content', async (c) => {
   }
 })
 
+// 2026-12-09 사용자 지시 — 유료 서비스인데 AI가 특정 bullets 블록을 빈 채로
+// 돌려줬을 때 사용자가 직접 타이핑하게 두는 건 부적절하다 — "재생성" 버튼으로
+// AI에게 이 블록 하나만 다시 요청한다(섹션 전체 재생성이 아님 — 비용/시간이
+// 작고, 같은 섹션의 다른 블록에 사용자가 이미 해둔 수정을 건드리지 않는다:
+// 클라이언트가 보낸 섹션 스냅샷이 아니라 서버에 저장된 섹션에서 이 블록
+// 하나만 교체해서 저장한다).
+app.post('/api/gov-support/projects/:id/regenerate-block', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    const sess = await db.prepare(
+      `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+
+    const project = await db.prepare(
+      `SELECT program_name, answers, finance, generated_content, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
+    ).bind(c.req.param('id'), sess.user_id).first() as any
+    if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
+    if (!project.unlocked_at) return c.json({ success: false, message: '결제 후 재생성할 수 있습니다.', code: 'PAYMENT_REQUIRED' }, 402)
+    if (!project.generated_content) return c.json({ success: false, message: '아직 생성된 초안이 없습니다.' }, 400)
+
+    const body = await c.req.json()
+    const sectionId = String(body.sectionId || '')
+    const blockIndex = Number(body.blockIndex)
+    if (!sectionId || !Number.isInteger(blockIndex) || blockIndex < 0) {
+      return c.json({ success: false, message: '블록 정보가 없습니다.' }, 400)
+    }
+
+    const parsed = JSON.parse(project.generated_content)
+    const sections = parsed.sections || []
+    const sIdx = sections.findIndex((s: any) => s.sectionId === sectionId)
+    if (sIdx === -1) return c.json({ success: false, message: '섹션을 찾을 수 없습니다.' }, 400)
+    const section = sections[sIdx]
+    const block = (section.blocks || [])[blockIndex]
+    if (!block || (block.type !== 'bullets' && block.type !== 'bulletsSummary')) {
+      return c.json({ success: false, message: '이 블록은 재생성할 수 없습니다.' }, 400)
+    }
+
+    // 블록 바로 앞의 subhead/subhead2 텍스트를 "어떤 소제목에 대한 글머리인지"의
+    // 맥락으로 쓴다(headlineBox는 건너뛰고, subhead(2)를 만나면 멈춤 — 없으면
+    // 섹션 제목만으로 작성).
+    let subheadText = ''
+    for (let i = blockIndex - 1; i >= 0; i--) {
+      const prev = section.blocks[i]
+      if (!prev) continue
+      if (prev.type === 'subhead' || prev.type === 'subhead2') { subheadText = prev.text || ''; break }
+      if (prev.type !== 'headlineBox') break
+    }
+
+    const apiKey = c.env.ANTHROPIC_API_KEY
+    if (!apiKey) return c.json({ success: false, message: '서버 설정 오류: ANTHROPIC_API_KEY 미설정' }, 500)
+
+    const answers = JSON.parse(project.answers || '{}')
+    const finance = project.finance ? JSON.parse(project.finance) : null
+    // competitorTable/selfMallExcerpt는 생성 완료 후에는 더 이상 보관돼 있지 않다
+    // (generation_progress.partial에만 있었고 완료 시 정리됨) — 이 블록 하나만
+    // 다시 쓰는 데는 꼭 필요하지 않아 생략한다.
+    const sharedContext = gsBuildSharedContext(answers, finance, null, null)
+    const prompt = `${gsGenIntro(project.program_name || '정부지원사업')}
+
+${GS_WRITING_PRINCIPLES}
+
+${sharedContext}
+
+[이미 작성된 섹션 전체 — 새로 쓸 글머리가 이 섹션의 다른 내용과 자연스럽게 이어지도록 맥락으로만 참고할 것, 그대로 베끼지 말 것]
+${JSON.stringify(section)}
+
+[요청] 위 섹션 안에서 아직 비어있는 글머리(bullets) 블록 하나만 새로 채운다.
+[해당 소제목] ${subheadText || section.headline}
+개조식 어미(예: "~함", "~한다", "~이다", "~예정")로 끝나는 항목 4~5개를 작성한다 — 서술형·구어체 문장은 쓰지 않는다.
+응답은 JSON 스키마로 강제되므로 형식 걱정 없이 내용에 집중할 것.`
+
+    const result = await gsCallClaudeWithSchema(apiKey, prompt, gsBulletsRegenSchema(), 2, 800, 20000, c.env, '글머리 재생성', undefined, 'items')
+    if (!result || !result.length) return c.json({ success: false, message: '다시 생성하지 못했어요. 잠시 후 다시 시도해주세요.' }, 502)
+
+    block.items = result.slice(0, 5)
+    section.blocks[blockIndex] = block
+    sections[sIdx] = section
+    parsed.sections = sections
+    await db.prepare(
+      `UPDATE gov_support_projects SET generated_content = ?, updated_at = datetime('now') WHERE id = ?`
+    ).bind(JSON.stringify(parsed), c.req.param('id')).run()
+
+    return c.json({ success: true, items: block.items })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
 // POST /api/gov-support/projects/:id/unlock/prepare — 사업계획서 전체보기/다운로드
 // 잠금해제 결제 준비. 기존 크레딧 결제(/api/payments/prepare)와 같은 PG(토스/나이스페이)
 // 결제창을 그대로 재사용하되, 크레딧 패키지가 아니라 이 프로젝트 1건을 가리키는
@@ -6443,7 +6533,7 @@ function gsWizardHintClientScript(): string {
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'wz-hint-btn';
-        btn.textContent = '✨ 뭘 써야 할지 모르겠어요 (AI 힌트)';
+        btn.textContent = '✨ AI로 답변 예시 보기';
         btn.onclick = function () { wzRequestHint(ta, question, btn, panel); };
         // wzEnsureCharCounter()가 이후(wzShowStep 시점)에 textarea 바로 뒤에 글자수
         // 카운터를 끼워 넣을 수 있어 afterend 기준 상대 위치가 바뀔 수 있다 —
@@ -10434,7 +10524,7 @@ const GS_WRITING_PRINCIPLES = `[작성 원칙]
 2. 구체성 우선: "품질이 좋다" 금지. 소재명, 원가율, 리드타임, 수수료 등 숫자로 쓴다.
 3. 추정치 허용(공란 금지, evidenceGap 사용 금지): 사용자가 답변을 비워둔 항목은 사용자 본인 사업의 사실(매출 실적, 보유 인증, 실제 계약·거래처 등)이라도 빈 칸으로 남기지 말고, 브랜드 컨셉·업종·규모에 맞게 그럴듯한 내용을 직접 채워 쓰되 문장이나 표 셀 끝에 반드시 "[[AI]]" 토큰을 그대로(한글로 풀어쓰지 말고 이 기호 그대로) 덧붙인다 — 화면에는 이 토큰이 보이지 않고 그 앞 내용이 자동으로 주황색으로 표시된다. 시장 규모·업계 평균·소비자 통계처럼 외부에서 일반적으로 통용되는 참고 수치도 마찬가지로 비워두지 말고, 합리적인 추정치를 직접 제시하되 "[[AI]]" 대신 그 수치의 실제 출처가 될 만한 공개 통계/보고서 URL을 알고 있다면 "[[AI:https://실제URL]]"을, 구체적인 출처 URL을 모르면 "[[AI]]"를 덧붙인다(URL을 지어내지 말 것 — 모르면 그냥 [[AI]]). 어떤 경우에도 evidenceGap 블록 타입은 사용하지 않는다.
 4. 재무 숫자는 [재무 계산 결과]에 제공된 값(budgetStages.stage1Split/stage2Split 포함)만 그대로 인용한다 — 재계산·변형 절대 금지.
-5. 문체: 정부지원사업 컨설턴트가 직접 쓴 것처럼 자연스럽고 전문적인 문장. 개조식("~한다/~이다")과 서술형을 섞어 쓰고 같은 유형을 3개 이상 연속하지 않는다. 1인칭 "본 브랜드" 사용.
+5. 문체: 정부지원사업 컨설턴트가 직접 쓴 것처럼 자연스럽고 전문적인 문장. bullets(개조식) 블록은 모든 항목을 개조식 어미(예: "~함", "~한다", "~이다", "~예정")로만 끝내고 "~했습니다", "~하고 있다", "~하는 과정에서" 같은 서술형·구어체 문장은 절대 쓰지 않는다 — 항목 하나에 핵심 한 가지만 압축해서 쓴다. paragraph·headlineBox 같은 문단형 텍스트에서만 개조식("~한다/~이다")과 서술형을 섞어 쓰되 같은 유형을 3개 이상 연속하지 않는다. 1인칭 "본 브랜드" 사용.
 6. 구조(반드시 지킬 것): 아래 [섹션별 필수 구조]에 지정된 항목·순서·블록 타입을 절대 바꾸지 않는다 — 항목을 생략하거나 추가하거나 순서를 바꾸지 말 것("위 항목과 작성방법 변경금지").
 7. blocks의 type: "headlineBox"(text) | "subhead"(text) | "subhead2"(text) | "paragraph"(text) | "bullets"(items:string[]) | "table"(headers:string[],rows:string[][]) | "visual"(visualId,caption) | "iconStats"(items:[{icon:string(이모지 1개),value:string,label:string}], 2~4개). evidenceGap은 사용하지 않는다. table의 모든 rows는 각 행의 칸(배열 길이) 수가 반드시 headers 배열 길이와 정확히 같아야 한다(더 많거나 적게 만들지 말 것) — 한 칸에 담을 내용이 여러 문장이면 별도 칸으로 쪼개지 말고 한 칸 안에서 문장을 이어 쓴다.
 8. 경쟁사·브랜드명이 들어가는 모든 표/문장(경쟁사 비교표 등)은 실제로 존재하는 브랜드명을 쓴다 — "대형 SPA 브랜드", "A사", "경쟁사 1" 같은 일반 명사·익명 표기는 쓰지 않는다. [경쟁사 비교표] 참고자료가 제공되면(이미 서버가 실제 검증된 브랜드로 채워둔 데이터다) 그 브랜드명을 그대로 인용한다 — competitorsUnknown이 true여서 사용자가 직접 입력한 경쟁사가 없어도 마찬가지다(참고자료 자체가 이미 그 경우를 대비해 검증된 실제 브랜드로 채워져 있다). 참고자료에 없는 새 브랜드명이 필요한 경우(예: 별도 표 노드에서 직접 생성할 때)에는, 업종을 막론하고 누구나 떠올리는 초대형·범용 브랜드(예: 유니클로, 무신사 스탠다드, SHEIN, 올드네이비 같은 대형 SPA·플랫폼)를 기본값처럼 반복해서 쓰지 말 것 — answers에 적힌 이 업체의 구체적 특성(mainProduct/category/targetCategory 등 제품·카테고리, priceRange/가격대, targetCountries/수출국, 판매채널 등)에 실제로 맞아떨어지는, 같은 세그먼트 안에서 실제로 경쟁하는 국내외 버티컬·중소 브랜드를 우선 찾아 쓴다(여전히 지어낸 가상 브랜드는 금지 — 반드시 실제 존재하는 브랜드여야 한다). 초대형 브랜드는 그 세그먼트의 대표 사례로 꼭 필요할 때만 최대 1곳 보조적으로 포함할 수 있다. 문장/셀 끝에 "[[AI]]"를 덧붙인다.
@@ -10530,6 +10620,18 @@ function gsWizardHintSchema() {
       examples: { type: 'array', items: { type: 'string' } },
     },
     required: ['examples'],
+    additionalProperties: false,
+  }
+}
+
+// 2026-12-09 — "AI가 이 항목을 만들지 못했어요" 재생성 버튼용 스키마.
+function gsBulletsRegenSchema() {
+  return {
+    type: 'object',
+    properties: {
+      items: { type: 'array', items: { type: 'string' } },
+    },
+    required: ['items'],
     additionalProperties: false,
   }
 }
@@ -12251,7 +12353,7 @@ app.get('/gov-support/result/:id', (c) => {
        맞춘다. */
     .rs-header { position: sticky; top: 0; z-index: 10; background: #E8EAED; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; max-width: 794px; margin: 0 auto; box-sizing: border-box; }
     .rs-back { width: 36px; height: 36px; border: none; background: #FFFFFF; border-radius: 50%; color: #333D4B; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 2px 8px rgba(15,23,42,0.06); }
-    .rs-print-btn { font-size: 13px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 9px 16px; cursor: pointer; }
+    .rs-print-btn { font-size: 13px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 9px 16px; cursor: pointer; min-width: 126px; box-sizing: border-box; text-align: center; }
     .rs-notice { max-width: 794px; margin: 10px auto 20px; background: #FFF8E1; border: 1px solid #F5D98A; border-radius: 12px; padding: 12px 14px; font-size: 12px; color: #8A6D1D; line-height: 1.6; }
     .rs-doc { max-width: 794px; margin: 0 auto; background: #FFFFFF; border-radius: 4px; box-shadow: 0 2px 16px rgba(15,23,42,0.1); padding: 56px 64px; }
     @media (max-width: 860px) { .rs-doc { padding: 24px 22px; border-radius: 16px; } }
@@ -12320,6 +12422,15 @@ app.get('/gov-support/result/:id', (c) => {
     .rs-icon-stat.tone-positive .rs-icon-stat-bar-fill { background: #1DB955; }
     .rs-paragraph { font-size: 14px; color: #333D4B; line-height: 1.7; margin: 0 0 10px; }
     .rs-bullets { margin: 0 0 10px; padding-left: 18px; font-size: 14px; color: #333D4B; line-height: 1.8; }
+    /* 2026-12-08 — AI가 bullets 블록을 빈 배열로 돌려줄 때(생성은 정상 완료, 그
+       블록만 비어서 옴) 아무 표시 없이 조용히 비어있으면 "멈췄나?" 오해를 산다 —
+       빈 <li>에 안내 문구를 얹어 "아직 안 채워진 항목"임을 명확히 보여준다. */
+    .rs-bullets li:empty::before { content: "AI가 이 항목을 만들지 못했어요 — 클릭해서 직접 입력해주세요"; color: #B0B8C1; font-style: italic; }
+    /* 2026-12-09 — yebi 전용 Editor.js 편집모드에서 bullets 블록이 비어있을 때
+       보여주는 "재생성" 버튼(유료 서비스라 직접 타이핑 대신 AI에게 다시 요청). */
+    .rs-ej-bullets-empty { color: #8A6D1D; background: #FFF8E1; border-radius: 8px; padding: 8px 10px; list-style: none; margin-left: -18px; }
+    .rs-ej-regen-btn { font-size: 12px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 4px 10px; cursor: pointer; margin-left: 4px; }
+    .rs-ej-regen-btn:disabled { opacity: .6; cursor: default; }
     .rs-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0 14px; }
     .rs-table th, .rs-table td { border: 1px solid #E5E8EB; padding: 8px 10px; text-align: left; }
     .rs-table th { background: #F8F9FA; font-weight: 700; color: #333D4B; }
@@ -12553,8 +12664,12 @@ app.get('/gov-support/result/:id', (c) => {
       if (b.type === 'subhead') return (b.number || b.text) ? '<div class="rs-subhead">' + (b.number ? rsEsc(b.number) + ' ' : '') + rsMarkArb(b.text) + '</div>' : '';
       if (b.type === 'subhead2') return (b.number || b.text) ? '<div class="rs-subhead2">' + (b.number ? rsEsc(b.number) + ' ' : '') + rsMarkArb(b.text) + '</div>' : '';
       if (b.type === 'bulletsSummary') {
+        // 2026-12-08 — AI가 이 bullets 블록 자체를 빈 배열로 돌려줄 때가 있다(생성은
+        // 정상 완료됐고 "아직 생성 중"이 아님 — 그냥 그 블록만 비어서 온 것). <li>를
+        // 아예 안 그리면 아무 표시도 없어 "멈췄나?" 오해를 사니, 빈 <li>는 그대로
+        // 두고 CSS :empty::before(아래)로 안내 문구를 보여준다.
         return (b.label ? '<div class="rs-subhead2">' + rsEsc(b.label) + '</div>' : '') +
-          '<ul class="rs-bullets">' + (b.items||[]).map(function(i){ return '<li>' + rsMarkArb(i) + '</li>'; }).join('') + '</ul>';
+          '<ul class="rs-bullets">' + ((b.items||[]).map(function(i){ return '<li>' + rsMarkArb(i) + '</li>'; }).join('') || '<li></li>') + '</ul>';
       }
       if (b.type === 'compareTable') {
         var subjects = b.subjects || [];
@@ -12622,7 +12737,7 @@ app.get('/gov-support/result/:id', (c) => {
         if (b.inlineLabel && b.label) return '<p class="rs-paragraph"><span class="rs-inline-label">' + rsEsc(b.label) + ':</span> ' + rsMarkArb(b.text) + '</p>';
         return (b.label ? '<div class="rs-subhead2">' + rsEsc(b.label) + '</div>' : '') + '<p class="rs-paragraph">' + rsMarkArb(b.text) + '</p>';
       }
-      if (b.type === 'bullets') return (b.label ? '<div class="rs-subhead2">' + rsEsc(b.label) + '</div>' : '') + '<ul class="rs-bullets">' + (b.items||[]).map(function(i){ return '<li>' + rsMarkArb(i) + '</li>'; }).join('') + '</ul>';
+      if (b.type === 'bullets') return (b.label ? '<div class="rs-subhead2">' + rsEsc(b.label) + '</div>' : '') + '<ul class="rs-bullets">' + ((b.items||[]).map(function(i){ return '<li>' + rsMarkArb(i) + '</li>'; }).join('') || '<li></li>') + '</ul>';
       if (b.type === 'table') {
         var tblHeaders = b.headers || [];
         var tblCols = tblHeaders.length || 1;
@@ -12742,7 +12857,15 @@ app.get('/gov-support/result/:id', (c) => {
       var d = this.data;
       var wrap = document.createElement('div');
       var labelHtml = d.label ? '<div class="rs-subhead2">' + rsEsc(d.label) + '</div>' : '';
-      var itemsHtml = (d.items || []).map(function (i) { return '<li>' + rsMarkArb(i) + '</li>'; }).join('') || '<li></li>';
+      // 2026-12-09 사용자 지시 — 유료 서비스에서 AI가 이 블록을 빈 채로 돌려준
+      // 경우, 사용자가 직접 타이핑하게 두지 않고 "재생성" 버튼으로 AI에게 다시
+      // 요청할 수 있게 한다. 이 <li>는 contenteditable="false"로 편집 영역(ul)
+      // 안의 "비편집 구역"으로 떠 있다 — 버튼은 평소처럼 클릭되고, 사용자가
+      // 실수로 이 문구를 지우거나 수정할 수는 없다.
+      var itemsHtml = (d.items || []).length
+        ? d.items.map(function (i) { return '<li>' + rsMarkArb(i) + '</li>'; }).join('')
+        : '<li class="rs-ej-bullets-empty" contenteditable="false">AI가 이 항목을 만들지 못했어요. ' +
+          '<button type="button" class="rs-ej-regen-btn" data-regen-section="' + rsEsc(d.__sectionId || '') + '" data-regen-block="' + (d.__origIndex != null ? d.__origIndex : '') + '" onclick="rsRegenerateBullets(this)">재생성</button></li>';
       wrap.innerHTML = labelHtml + '<ul class="rs-bullets rs-ej-editable" contenteditable="true">' + itemsHtml + '</ul>';
       var ul = wrap.querySelector('.rs-ej-editable');
       this._ul = ul;
@@ -12777,10 +12900,49 @@ app.get('/gov-support/result/:id', (c) => {
       return wrap;
     };
     RsListTool.prototype.save = function () {
-      var items = Array.prototype.map.call(this._ul.querySelectorAll('li'), function (li) { return li.textContent.trim(); })
+      // rs-ej-bullets-empty(재생성 안내 <li>)는 텍스트에 버튼 라벨까지 섞여 있어
+      // 절대 실제 항목으로 저장하면 안 된다 — 재생성 전이든 후(완전히 다른 <li>로
+      // 교체됨)든 이 클래스를 가진 <li>는 그대로 건너뛴다.
+      var items = Array.prototype.map.call(this._ul.querySelectorAll('li:not(.rs-ej-bullets-empty)'), function (li) { return li.textContent.trim(); })
         .filter(function (v) { return v !== ''; });
       return Object.assign({}, this.data, { items: items });
     };
+
+    // 2026-12-09 사용자 지시 — 유료 서비스이므로 AI가 못 채운 bullets 블록은
+    // 사용자가 직접 타이핑하는 대신 "재생성" 버튼으로 다시 요청할 수 있어야
+    // 한다. 서버(POST .../regenerate-block)가 이 블록 하나만 다시 써서 바로
+    // D1에 저장까지 끝내므로, 성공하면 "임시저장"을 또 누를 필요 없이 이미
+    // 저장된 상태다 — 클라이언트는 화면(및 window.RS_SECTIONS 캐시)만 갱신한다.
+    async function rsRegenerateBullets(btn) {
+      var li = btn.closest('li');
+      if (!li) return;
+      var sectionId = btn.dataset.regenSection;
+      var blockIndex = Number(btn.dataset.regenBlock);
+      if (!sectionId || !Number.isInteger(blockIndex)) return;
+      btn.disabled = true;
+      btn.textContent = '생성 중...';
+      var token = localStorage.getItem('lookbook_token') || '';
+      try {
+        var res = await fetch('/api/gov-support/projects/' + RS_PROJECT_ID + '/regenerate-block', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
+          body: JSON.stringify({ sectionId: sectionId, blockIndex: blockIndex }),
+        });
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '재생성 실패');
+        var newItemsHtml = (data.items || []).map(function (i) { return '<li>' + rsMarkArb(i) + '</li>'; }).join('');
+        li.outerHTML = newItemsHtml || '<li></li>';
+        var section = rsFindSection(sectionId);
+        if (section && section.blocks && section.blocks[blockIndex]) {
+          section.blocks[blockIndex] = Object.assign({}, section.blocks[blockIndex], { items: data.items });
+        }
+        showToast('새로 생성해서 저장했어요.', 'success');
+      } catch (e) {
+        showToast('재생성하지 못했어요: ' + ((e && e.message) || ''), 'error');
+        btn.disabled = false;
+        btn.textContent = '재생성';
+      }
+    }
 
     function RsTableTool(opts) { this.data = (opts && opts.data) || { type: 'table', headers: [], rows: [] }; }
     RsTableTool.toolbox = { title: '표', icon: '▦' };
@@ -12889,8 +13051,12 @@ app.get('/gov-support/result/:id', (c) => {
     function rsInitYebiEditor(sectionId, section) {
       var holderId = 'rs-ej-' + sectionId;
       if (!document.getElementById(holderId)) return;
-      var blocks = (section.blocks || []).map(function (b) {
-        return { type: RS_EDITORJS_TOOLS[b.type] || 'rsReadonly', data: b };
+      // __origIndex/__sectionId: "재생성" 버튼이 서버에 어느 섹션·어느 블록인지
+      // 알려주는 용도로만 쓴다(section.blocks[] 안에서의 위치 — 블록 추가/이동/
+      // 삭제 UI를 아예 없앴으니 저장해도 순서가 안 바뀌어 안전하다). 저장 시
+      // rsSaveSection이 결과에서 지운다(서버로 안 보냄).
+      var blocks = (section.blocks || []).map(function (b, i) {
+        return { type: RS_EDITORJS_TOOLS[b.type] || 'rsReadonly', data: Object.assign({}, b, { __origIndex: i, __sectionId: sectionId }) };
       });
       var editor = new EditorJS({
         holder: holderId,
@@ -13384,7 +13550,9 @@ app.get('/gov-support/result/:id', (c) => {
         }
         try {
           var out = await inst.save();
-          blocks = out.blocks.map(function (b) { return b.data; });
+          // __origIndex는 "재생성" 버튼이 서버에 어느 블록인지 알려주는 용도일 뿐
+          // 저장할 데이터가 아니다 — 여기 한 곳에서 지운다(rsInitYebiEditor 참고).
+          blocks = out.blocks.map(function (b) { var d = Object.assign({}, b.data); delete d.__origIndex; delete d.__sectionId; return d; });
         } catch (e) {
           if (silent) throw e;
           showToast('저장 내용을 읽지 못했어요: ' + ((e && e.message) || ''), 'error');
