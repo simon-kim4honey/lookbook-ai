@@ -74,7 +74,7 @@ export const COMPUTED_KEY_WHITELIST = [
 // 빌더에서 특정 칸에 답변을 직접 바인딩하려 하면 혼란스럽거나 조용히 빈 값이 나올
 // 수 있어 위저드가 실제로 쓰는 키 이름으로 전부 맞췄다.
 export const ANSWER_KEYS = [
-  'brandName', 'founderAge', 'stage',
+  'brandName', 'founderAge', 'stage', 'location',
   'product1', 'product2', 'product3', 'concept', 'category', 'priceRange', 'ipStatus', 'validationEfforts',
   'target', 'problemStatement',
   'competitor1_name', 'competitor1_feature', 'competitor2_name', 'competitor2_feature', 'competitorsUnknown', 'buyReason', 'buyReasonDetails',
