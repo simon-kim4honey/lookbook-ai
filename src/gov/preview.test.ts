@@ -58,3 +58,19 @@ test('splitGovSupportPreview — 잠긴 table/bullets/compareTable/visual/chart 
   assert.ok(visual.__maskedVisual)
   assert.ok(chart.__maskedChart)
 })
+
+test('splitGovSupportPreview — "요약" 섹션이 배열 끝에 있어도(node 기반 생성 파이프라인의 실제 저장 순서) 예산을 먼저 받아 마스킹되지 않고, 반환 순서는 입력 그대로 유지한다', () => {
+  const longText = '가'.repeat(GS_PREVIEW_CHAR_BUDGET)
+  const sections = [
+    { sectionId: 's1', headline: '1. 문제인식', lead: '', blocks: [{ type: 'paragraph', text: longText }] },
+    { sectionId: 's2', headline: '2. 실현가능성', lead: '', blocks: [{ type: 'paragraph', text: longText }] },
+    { sectionId: 's-summary', headline: '창업 아이템 개요(요약)', lead: '', blocks: [{ type: 'bullets', items: ['짧은 요약 항목'] }] },
+  ]
+  const result = splitGovSupportPreview(sections)
+  // 본문 두 섹션만으로 이미 예산이 바닥나지만, 요약 섹션은 먼저 처리돼 안 잠긴다.
+  const summarySection = result.sections.find((s) => s.sectionId === 's-summary')!
+  assert.equal(summarySection.__headLocked, false)
+  assert.deepEqual(summarySection.blocks[0].items, ['짧은 요약 항목'])
+  // 반환 배열의 순서 자체는 입력 그대로(요약이 맨 앞으로 옮겨지지 않음).
+  assert.deepEqual(result.sections.map((s) => s.sectionId), ['s1', 's2', 's-summary'])
+})
