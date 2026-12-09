@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=[`yebi`,`choi`,`standard`],Ty=`mxg1on0a`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
+`,wy=[`yebi`,`choi`,`standard`],Ty=`mxg1xxua`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3869,9 +3869,16 @@ ${JSON.stringify(f)}
     .wz-hint-apply-btn { font-size: 12px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 6px 12px; cursor: pointer; }
     .wz-hint-more-btn { align-self: flex-start; font-size: 12px; font-weight: 600; color: #8B95A1; background: none; border: none; cursor: pointer; padding: 2px 0; }
   `}function jx(){return`
+    // 2026-12-09 사용자 리포트 — 생성 중 로딩 화면의 실시간 미리보기(완성된 섹션부터
+    // 바로 보여주는 기능)가 "[[AI]]" 토큰(GS_WRITING_PRINCIPLES 원칙 3 — AI가 임의로
+    // 채운 내용 끝에 붙는 표시, 결과 페이지의 rsMarkArb는 이미 조용히 제거하지만 이
+    // 미리보기는 별도 스크립트라 빠져있었음)을 그대로 노출했다. 결과 페이지와
+    // 동일하게 조용히 제거한다.
     function wzGpEsc(s) {
       var d = document.createElement('div');
-      d.textContent = s == null ? '' : String(s);
+      var str = String(s == null ? '' : s);
+      var re = /\\[\\[AI(?::([^\\]]*))?\\]\\]/g;
+      d.textContent = str.replace(re, '');
       return d.innerHTML;
     }
     function wzGpRenderBlock(b) {
