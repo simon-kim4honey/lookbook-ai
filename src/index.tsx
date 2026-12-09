@@ -13260,8 +13260,12 @@ app.get('/gov-support/result/:id', (c) => {
     // AI 생성 콘텐츠가 아니라 위저드 원본 답변(answers)에서 직접 구성한다.
     // teamMembers/partners가 이미 공식 양식 표 컬럼과 1:1로 같은 모양이라(생성
     // 프롬프트가 애초에 이 양식을 겨냥해 만들어짐) 그대로 옮기기만 하면 된다.
-    function rsRenderYebiTitleBanner(programName) {
-      return '<div class="rs-yebi-title-banner">' + rsEsc(programName || '예비창업패키지') + ' 사업계획서</div>';
+    // 2026-12-09 — programId별 실제 공식 양식 제목(사용자 제공 PDF 기준). choi는
+    // "초기창업패키지 창업기업 사업계획서"가 정확한 표지 제목 — "창업기업"이 빠지면
+    // 공식 양식과 달라 보인다. 그 외(목록에 없는 programId)는 기존처럼 일반화.
+    function rsRenderYebiTitleBanner(programName, programId) {
+      var title = (programId === 'choi') ? '초기창업패키지 창업기업 사업계획서' : (rsEsc(programName || '예비창업패키지') + ' 사업계획서');
+      return '<div class="rs-yebi-title-banner">' + title + '</div>';
     }
 
     function rsRenderYebiTeamRows(teamMembers) {
@@ -13312,17 +13316,45 @@ app.get('/gov-support/result/:id', (c) => {
     function rsYebiAddTeamRow() { rsYebiSyncTeamRowsFromDom(); window.RS_YEBI_TEAM_ROWS.push({}); rsYebiRenderTeamRows(); }
     function rsYebiRemoveTeamRow(i) { rsYebiSyncTeamRowsFromDom(); window.RS_YEBI_TEAM_ROWS.splice(i, 1); rsYebiRenderTeamRows(); }
 
+    // 2026-12-09 — 일반현황 표의 "팀 구성 현황" 위쪽 필드 구성을 programId별로
+    // 둔다(사용자가 제공한 각 사업 실제 공식 양식 PDF 기준). 각 행은 한 칸짜리
+    // {key,label,sub,colSpan}나 두 칸짜리 {pair:[{key,label,sub}, {key,label,sub}]}.
+    // product1/productOutput/founderJob/brandName/teamMembers(yebi 기존 필드)
+    // 외의 새 필드(choi의 사업자등록번호 등)는 위저드가 아직 안 받는 값이라 처음엔
+    // 빈 칸으로 시작 — 결제 후 표를 직접 눌러 채우는 기존 패턴을 그대로 따른다.
+    var RS_GENERAL_FIELD_ROWS = {
+      yebi: [
+        { key: 'product1', label: '창업아이템명', colSpan: 3 },
+        { key: 'productOutput', label: '산출물', sub: '(협약기간 내 목표)', colSpan: 3 },
+        { pair: [{ key: 'founderJob', label: '직업' }, { key: 'brandName', label: '기업(예정)명' }] },
+      ],
+      choi: [
+        { pair: [{ key: 'bizName', label: '기업명' }, { key: 'bizOpenDate', label: '개업연월일' }] },
+        { pair: [{ key: 'bizType', label: '사업자 구분', sub: '(개인/법인)' }, { key: 'repType', label: '대표자 유형', sub: '(단독/공동/각자)' }] },
+        { pair: [{ key: 'bizRegNo', label: '사업자등록번호', sub: '(법인등록번호)' }, { key: 'bizAddress', label: '사업자 소재지' }] },
+        { key: 'product1', label: '창업아이템명', colSpan: 3 },
+        { key: 'productOutput', label: '산출물', sub: '(협약기간 내 목표)', colSpan: 3 },
+        { key: 'supportField', label: '지원 분야', sub: '(제조 / 지식서비스 중 택1)', colSpan: 3 },
+        { key: 'techField', label: '전문기술분야', colSpan: 3 },
+        { key: 'budgetPlan', label: '총 사업비 구성계획', sub: '(정부지원사업비 / 자기부담사업비)', colSpan: 3 },
+        { key: 'regionType', label: '지방우대 지역 해당여부', colSpan: 3 },
+      ],
+    };
+    RS_GENERAL_FIELD_ROWS.standard = RS_GENERAL_FIELD_ROWS.choi;
+
+    function rsGeneralFieldRows(programId) {
+      return RS_GENERAL_FIELD_ROWS[programId] || RS_GENERAL_FIELD_ROWS.yebi;
+    }
+
     // silent 인자 설명은 rsSaveSection 참고 — rsSaveAllYebi가 전체 저장을 한
     // 번의 토스트로만 알리기 위해 쓴다.
     async function rsSaveYebiGeneral(silent) {
       rsYebiSyncTeamRowsFromDom();
-      var patch = {
-        product1: document.getElementById('rsYebiGenItem').value,
-        productOutput: document.getElementById('rsYebiGenOutput').value,
-        founderJob: document.getElementById('rsYebiGenJob').value,
-        brandName: document.getElementById('rsYebiGenBrand').value,
-        teamMembers: window.RS_YEBI_TEAM_ROWS.filter(function (r) { return r.position || r.task || r.capability; }),
-      };
+      var patch = {};
+      Array.prototype.forEach.call(document.querySelectorAll('#rsYebiGeneralFields [data-gen-key]'), function (inp) {
+        patch[inp.dataset.genKey] = inp.value;
+      });
+      patch.teamMembers = window.RS_YEBI_TEAM_ROWS.filter(function (r) { return r.position || r.task || r.capability; });
       var token = localStorage.getItem('lookbook_token') || '';
       try {
         var res = await fetch('/api/gov-support/projects/' + RS_PROJECT_ID + '/answers', {
@@ -13339,27 +13371,44 @@ app.get('/gov-support/result/:id', (c) => {
       }
     }
 
-    function rsRenderYebiGeneralTable(answers) {
-      // 2026-12-08 — "창업아이템명"은 concept(포지셔닝 한 줄 — 예: "30대 직장인을
-      // 위한 출퇴근 캡슐 워드로브")이 아니라 product1(실제 아이템명 — 예: "오버핏
-      // 셔츠")이어야 한다. 아래 개요(요약) 표의 "명칭" 행과 기준을 맞춘다.
-      var itemName = answers.product1 || answers.brandName || '';
+    function rsRenderYebiGeneralTable(answers, programId) {
+      var rows = rsGeneralFieldRows(programId);
+      var labelHtml = function (f) { return rsEsc(f.label) + (f.sub ? '<br/><span class="rs-yebi-th-sub">' + rsEsc(f.sub) + '</span>' : ''); };
+      // 2026-12-08 — "창업아이템명"(product1)은 아직 위저드에서 못 받았으면 기업명류
+      // 필드로라도 대체해 빈 칸보다는 뭐라도 보여준다(아래 개요(요약) 표의 "명칭"
+      // 행과도 기준을 맞춤 — rsRenderYebiOverviewTable 참고).
+      var fieldValue = function (key) {
+        if (key === 'product1') return answers.product1 || answers.brandName || answers.bizName || '';
+        return answers[key] || '';
+      };
+      var rowsHtml;
+      if (!window.RS_CAN_EDIT) {
+        rowsHtml = rows.map(function (r) {
+          if (r.pair) {
+            return '<tr>' + r.pair.map(function (f) { return '<th>' + labelHtml(f) + '</th><td>' + rsEsc(fieldValue(f.key)) + '</td>'; }).join('') + '</tr>';
+          }
+          return '<tr><th>' + labelHtml(r) + '</th><td colspan="' + (r.colSpan || 1) + '">' + rsEsc(fieldValue(r.key)) + '</td></tr>';
+        }).join('');
+      } else {
+        rowsHtml = rows.map(function (r) {
+          if (r.pair) {
+            return '<tr>' + r.pair.map(function (f) { return '<th>' + labelHtml(f) + '</th><td><input type="text" class="rs-edit-input" data-gen-key="' + f.key + '" value="' + rsEsc(fieldValue(f.key)) + '"/></td>'; }).join('') + '</tr>';
+          }
+          return '<tr><th>' + labelHtml(r) + '</th><td colspan="' + (r.colSpan || 1) + '"><input type="text" class="rs-edit-input" data-gen-key="' + r.key + '" value="' + rsEsc(fieldValue(r.key)) + '"/></td></tr>';
+        }).join('');
+      }
       if (!window.RS_CAN_EDIT) {
         return '<table class="rs-yebi-general-table">' +
-          '<tr><th>창업아이템명</th><td colspan="3">' + rsEsc(itemName) + '</td></tr>' +
-          '<tr><th>산출물<br/><span class="rs-yebi-th-sub">(협약기간 내 목표)</span></th><td colspan="3">' + rsEsc(answers.productOutput || '') + '</td></tr>' +
-          '<tr><th>직업</th><td>' + rsEsc(answers.founderJob || '—') + '</td><th>기업(예정)명</th><td>' + rsEsc(answers.brandName || '') + '</td></tr>' +
+          rowsHtml +
           '<tr><th colspan="4" class="rs-yebi-subheader">팀 구성 현황 (대표자 본인 제외)</th></tr>' +
           '<tr class="rs-yebi-table-head"><th>순번</th><th>직위</th><th>담당 업무</th><th>보유 역량(경력 및 학력 등)</th><th>구성 상태</th></tr>' +
           rsRenderYebiTeamRows(answers.teamMembers) +
           '</table>';
       }
       window.RS_YEBI_TEAM_ROWS = (answers.teamMembers && answers.teamMembers.length) ? answers.teamMembers.slice() : [{}];
-      return '<div class="rs-yebi-general-edit">' +
+      return '<div class="rs-yebi-general-edit" id="rsYebiGeneralFields">' +
         '<table class="rs-yebi-general-table">' +
-          '<tr><th>창업아이템명</th><td colspan="3"><input type="text" class="rs-edit-input" id="rsYebiGenItem" value="' + rsEsc(itemName) + '"/></td></tr>' +
-          '<tr><th>산출물<br/><span class="rs-yebi-th-sub">(협약기간 내 목표)</span></th><td colspan="3"><input type="text" class="rs-edit-input" id="rsYebiGenOutput" value="' + rsEsc(answers.productOutput || '') + '"/></td></tr>' +
-          '<tr><th>직업</th><td><input type="text" class="rs-edit-input" id="rsYebiGenJob" value="' + rsEsc(answers.founderJob || '') + '"/></td><th>기업(예정)명</th><td><input type="text" class="rs-edit-input" id="rsYebiGenBrand" value="' + rsEsc(answers.brandName || '') + '"/></td></tr>' +
+          rowsHtml +
         '</table>' +
         '<div class="rs-yebi-subheader rs-yebi-team-edit-title">팀 구성 현황 (대표자 본인 제외)</div>' +
         '<div id="rsYebiTeamRows"></div>' +
@@ -14019,7 +14068,11 @@ app.get('/gov-support/result/:id', (c) => {
         window.RS_CAN_EDIT = !!data.unlocked && !RS_IS_EXAMPLE;
         // 2026-12-08 사용자 지시 — 예비창업패키지(yebi)는 실제 공식 신청서
         // 양식과 같은 모양으로 보여준다(파일럿, 다른 프로그램은 기존 화면 그대로).
-        window.RS_YEBI_SKIN = data.programId === 'yebi';
+        // 2026-12-09 — 초기창업패키지(choi)/기타(표준형, choi와 동일 양식 사용)도
+        // 같은 "공식 양식" 틀로 확장(사용자 보유 실제 양식 PDF 기준 — 희망리턴패키지/
+        // 수출바우처는 PSST 구조 자체가 달라 이번 확장 대상에서 제외).
+        window.RS_YEBI_SKIN = ['yebi', 'choi', 'standard'].indexOf(data.programId) !== -1;
+        window.RS_GEN_PROGRAM_ID = data.programId;
         var hr = '<hr style="border:none;border-top:1px solid #E5E8EB;margin:28px 0;" />';
 
         // 2026-12-08 사용자 지시 — "창업 아이템 개요(요약)" 섹션은 애초에 맨 앞
@@ -14043,8 +14096,8 @@ app.get('/gov-support/result/:id', (c) => {
 
         var html = '';
         if (window.RS_YEBI_SKIN) {
-          html += rsRenderYebiTitleBanner(data.programName);
-          html += rsRenderYebiGeneralTable(data.answers || {});
+          html += rsRenderYebiTitleBanner(data.programName, data.programId);
+          html += rsRenderYebiGeneralTable(data.answers || {}, data.programId);
           html += rsRenderYebiOverviewTable(data.answers || {}, sections);
         } else {
           html += '<h1 style="font-size:20px;font-weight:800;color:#191F28;margin:0 0 4px;">' + rsEsc(data.programName) + ' 사업계획서 초안</h1>';
