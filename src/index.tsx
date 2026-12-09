@@ -6760,19 +6760,22 @@ function gsGenPreviewScript(): string {
     // 2026-12-09 — "초안을 작성하고 있어요" 대기화면의 체감 대기시간을 줄이기 위한
     // 실제 진행률 표시. 타이머 기반 가짜 진행바는 실제 완료 시점과 안 맞으면(다
     // 됐는데 멈춰있거나, 거의 다 찼는데 안 끝나거나) 오히려 신뢰를 깎아먹으므로,
-    // 서버가 /generation-status에서 매번 내려주는 실제 완료 섹션 수(completedCount)
-    // /전체 대분류 수(totalCategories)만 그대로 반영한다 — 값이 없으면(구버전 응답
-    // 등) 조용히 숨긴다.
-    function wzUpdateGenProgress(completedCount, totalCategories) {
+    // 서버가 /generation-status에서 내려주는 실제 생성 단계 머신 진행도
+    // (completedSteps/totalSteps — 텍스트 섹션뿐 아니라 iconStats 요약 이미지
+    // 생성·마무리 단계까지 포함)를 그대로 반영한다. 처음엔 "대분류 수 중 완성된
+    // 섹션 수"로 계산했다가, 텍스트가 끝나는 즉시 100%로 떠버려 그 뒤 이미지
+    // 생성이 한참 더 걸리는데도 "다 됐다"고 오인시킨 사고가 있었다(실사용자
+    // 리포트) — 값이 없으면(구버전 응답 등) 조용히 숨긴다.
+    function wzUpdateGenProgress(completedSteps, totalSteps) {
       var wrap = document.getElementById('wzGenProgressWrap');
       if (!wrap) return;
-      if (!totalCategories) { wrap.style.display = 'none'; return; }
+      if (!totalSteps) { wrap.style.display = 'none'; return; }
       wrap.style.display = 'block';
-      var pct = Math.max(4, Math.min(100, Math.round((completedCount / totalCategories) * 100)));
+      var pct = Math.max(4, Math.min(100, Math.round((completedSteps / totalSteps) * 100)));
       var fill = document.getElementById('wzGenProgressFill');
       if (fill) fill.style.width = pct + '%';
       var label = document.getElementById('wzGenProgressLabel');
-      if (label) label.textContent = '총 ' + totalCategories + '개 중 ' + completedCount + '개 작성 완료';
+      if (label) label.textContent = '전체 ' + totalSteps + '단계 중 ' + completedSteps + '단계 진행';
     }
     // 2026-12-09 사용자 지시 — 진행률 막대가 서버의 첫 응답(생성 1단계가 끝날
     // 때까지, 느리면 1분 가까이 걸릴 수 있음)이 와야 비로소 나타나 "한참 후에
@@ -12415,16 +12418,19 @@ app.get('/api/gov-support/projects/:id/generation-status', async (c) => {
       // 보여주는 대신 — 이 로딩 화면은 블러 처리가 없어서 채움 텍스트를 그대로
       // 노출하면 보기에도 이상하다).
       let sections: any[] = []
+      let progressParsed: any = null
       if (fresh.generation_progress) {
-        try { sections = Object.values(JSON.parse(fresh.generation_progress).partial?.sectionsById || {}) } catch {}
+        try { progressParsed = JSON.parse(fresh.generation_progress); sections = Object.values(progressParsed.partial?.sectionsById || {}) } catch {}
       }
-      // 2026-12-09 — 로딩 화면의 "N개 중 M개 작성 완료" 진행률 표시용. 결제 전
-      // 미리보기 예산 필터링(splitGovSupportPreview)과는 별개 개념이라, 필터링 전
-      // 원본 개수를 먼저 구해둔다 — 안 그러면 미리보기 예산이 일찍 바닥난 프로그램은
-      // 실제로 다 끝났는데도 진행률이 중간에 멈춰 보이는 혼동이 생긴다.
-      const completedCount = sections.length
-      const { nodes: programNodes } = await loadProgramNodes(db, project.program_id)
-      const totalCategories = programNodes.filter((n: any) => n.level === 1).length || GS_YEBI_SECTIONS.length
+      // 2026-12-09 — 로딩 화면의 진행률 표시용. 처음엔 "대분류 수 중 완성된 섹션 수"로
+      // 계산했는데, 텍스트 섹션은 전부 sections_from_nodes 단계 하나에서 한 번에
+      // 만들어지는 반면(완료되는 즉시 N/N=100%로 뜀) iconStats 요약 이미지(visual
+      // 단계)와 마무리(finalize) 단계가 그 뒤에 더 남아있어, "다 됐다"고 뜬 뒤에도
+      // 한참 더 걸리는 혼동이 생겼다(실사용자 리포트 — 로컬기업 육성 사업, 요약
+      // 이미지 4곳 추가 후 처음 발견). 실제 생성 단계 머신의 stepIndex/전체 단계
+      // 수를 그대로 써서, 이미지 생성까지 포함한 실제 진행 상황을 보여준다.
+      const completedCount = progressParsed ? (progressParsed.stepIndex ?? 0) : sections.length
+      const totalCategories = progressParsed?.steps?.length || null
       if (!project.unlocked_at) {
         const preview = splitGovSupportPreview(sections as any, { summaryFirst: GS_COVER_PROGRAM_IDS.includes(project.program_id) })
         sections = preview.sections.filter((s: any) => !s.__headLocked && !(s.blocks || []).some((b: any) => b.__locked))
