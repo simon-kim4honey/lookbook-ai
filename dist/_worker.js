@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=`mxfit978`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
+`,wy=`mxfjfcfa`;function Ty(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Ey=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -8449,10 +8449,15 @@ ${JSON.stringify(f)}
       var attempted = 0;
       var fail = 0;
       try {
-        attempted++;
-        try { await rsSaveYebiGeneral(true); } catch (e) { fail++; }
-        attempted++;
-        try { await rsSaveYebiSummary(true); } catch (e) { fail++; }
+        // 2026-12-09 — 일반현황/개요(요약) 표지 자체가 없는 프로그램(희망리턴/
+        // 수출바우처)은 이 두 저장 호출이 불필요 — 안 쓰는 teamMembers 등을
+        // 빈 값으로 덮어쓰는 부작용만 생긴다. RS_YEBI_COVER가 있는 프로그램만.
+        if (window.RS_YEBI_COVER) {
+          attempted++;
+          try { await rsSaveYebiGeneral(true); } catch (e) { fail++; }
+          attempted++;
+          try { await rsSaveYebiSummary(true); } catch (e) { fail++; }
+        }
         var sectionIds = Object.keys(window.RS_EDITORJS_INSTANCES || {});
         for (var i = 0; i < sectionIds.length; i++) {
           attempted++;
@@ -8943,19 +8948,27 @@ ${JSON.stringify(f)}
         window.RS_CAN_EDIT = !!data.unlocked && !RS_IS_EXAMPLE;
         // 2026-12-08 사용자 지시 — 예비창업패키지(yebi)는 실제 공식 신청서
         // 양식과 같은 모양으로 보여준다(파일럿, 다른 프로그램은 기존 화면 그대로).
-        // 2026-12-09 — 초기창업패키지(choi)/기타(표준형, choi와 동일 양식 사용)도
-        // 같은 "공식 양식" 틀로 확장(사용자 보유 실제 양식 PDF 기준 — 희망리턴패키지/
-        // 수출바우처는 PSST 구조 자체가 달라 이번 확장 대상에서 제외).
-        window.RS_YEBI_SKIN = ['yebi', 'choi', 'standard'].indexOf(data.programId) !== -1;
+        // 2026-12-09 — RS_YEBI_SKIN(연속 문서 편집기·Editor.js 등 "문서처럼 보이는"
+        // UI 전반)과 RS_YEBI_COVER(제목배너+일반현황표+개요(요약)표 — PSST 공식
+        // 양식에만 있는 표지 구조)를 분리했다. 희망리턴패키지/수출바우처는 이미
+        // 자체 노드 기반 생성 구조가 있고 본문을 Editor.js로 보여주면 되지만,
+        // PSST의 "일반현황/개요(요약)" 표지 개념 자체가 그 사업들 실제 양식엔
+        // 없어서(수출바우처는 가~마 섹션이 바로 본문, 희망리턴패키지는 1.사업개요가
+        // 이미 본문 섹션 중 하나) RS_YEBI_COVER에는 넣지 않는다 — 넣으면
+        // product1/teamMembers 등 안 맞는 필드를 억지로 보여주게 된다.
+        window.RS_YEBI_SKIN = ['yebi', 'choi', 'standard', 'export-voucher', 'hope-return'].indexOf(data.programId) !== -1;
+        window.RS_YEBI_COVER = ['yebi', 'choi', 'standard'].indexOf(data.programId) !== -1;
         window.RS_GEN_PROGRAM_ID = data.programId;
         var hr = '<hr style="border:none;border-top:1px solid #E5E8EB;margin:28px 0;" />';
 
         // 2026-12-08 사용자 지시 — "창업 아이템 개요(요약)" 섹션은 애초에 맨 앞
         // 개요(요약) 표에 넣으라고 AI가 따로 만든 것이지, 본문에 또 하나의 독립
-        // 섹션으로 중복 노출하라는 게 아니다 — yebi는 본문 렌더 목록에서 제외한다
-        // (표 채우기용으로는 rsRenderYebiOverviewTable에 원본 sections를 그대로
-        // 넘겨 그 안에서 직접 찾아 쓴다).
-        var bodySections = (window.RS_YEBI_SKIN)
+        // 섹션으로 중복 노출하라는 게 아니다 — 표지(RS_YEBI_COVER)가 있는
+        // 프로그램만 본문 렌더 목록에서 제외한다(표 채우기용으로는
+        // rsRenderYebiOverviewTable에 원본 sections를 그대로 넘겨 그 안에서
+        // 직접 찾아 쓴다). 희망리턴패키지/수출바우처는 "요약"이라는 별도
+        // 섹션 자체가 없어 이 필터가 적용될 일도 없다.
+        var bodySections = (window.RS_YEBI_COVER)
           ? sections.filter(function (s) { return (s.headline || '').indexOf('요약') === -1; })
           : sections;
 
@@ -8970,7 +8983,7 @@ ${JSON.stringify(f)}
         var zoneSections = bodySections.slice(zoneStartIdx);
 
         var html = '';
-        if (window.RS_YEBI_SKIN) {
+        if (window.RS_YEBI_COVER) {
           html += rsRenderYebiTitleBanner(data.programName, data.programId);
           html += rsRenderYebiGeneralTable(data.answers || {}, data.programId);
           html += rsRenderYebiOverviewTable(data.answers || {}, sections);
@@ -8997,7 +9010,7 @@ ${JSON.stringify(f)}
         // 홀더만 만들어뒀다 — rsRenderSectionEditor 참고).
         if (window.RS_YEBI_SKIN && window.RS_CAN_EDIT) {
           visibleSections.forEach(function (s) { rsInitYebiEditor(s.sectionId, s); });
-          rsYebiRenderTeamRows();
+          if (window.RS_YEBI_COVER) rsYebiRenderTeamRows();
           var saveAllBtn = document.getElementById('rsYebiSaveAllBtn');
           if (saveAllBtn) saveAllBtn.style.display = 'inline-block';
         }
