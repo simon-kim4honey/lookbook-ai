@@ -131,16 +131,26 @@ export interface GsPreviewResult {
 // visualUrl이 빠진 것을 보고 그 이미지 자체를 내려주지 않는 방식으로 가린다.
 //
 // 2026-12-09 — "창업 아이템 개요(요약)" 섹션은 생성 파이프라인상 항상 배열 맨
-// 끝에 저장되지만(본문 1~4번을 요약하는 거라 가장 나중에 만들어짐), 결과
-// 페이지에서는 표지(일반현황 바로 다음 개요 요약 표)로 맨 앞에 보여준다. 배열
-// 순서 그대로 예산을 소비하면 본문 섹션 몇 개만으로 예산이 바닥나, 결제 전에는
-// 정작 표지 요약 표가 통째로 마스킹돼 비어 보이는 문제가 있었다(실사용자 리포트
-// — "요약내용이 없다"). 예산 소비 순서만 "화면에 보이는 순서"(요약 먼저)로
+// 끝에 저장되지만(본문 1~4번을 요약하는 거라 가장 나중에 만들어짐), yebi/choi/
+// standard처럼 표지(RS_YEBI_COVER)가 있는 프로그램은 결과 페이지에서 이 섹션을
+// 표지(일반현황 바로 다음 개요 요약 표)로 맨 앞에 보여준다. 배열 순서 그대로
+// 예산을 소비하면 본문 섹션 몇 개만으로 예산이 바닥나, 결제 전에는 정작 표지
+// 요약 표가 통째로 마스킹돼 비어 보이는 문제가 있었다(실사용자 리포트 —
+// "요약내용이 없다"). 예산 소비 순서만 "화면에 보이는 순서"(요약 먼저)로
 // 바꾸고, 반환 배열 자체의 순서는 입력 그대로 유지한다(다른 호출부가 순서에
 // 의존하지 않게 하기 위함).
-export function splitGovSupportPreview(sections: GsPreviewSection[]): GsPreviewResult {
+//
+// 2026-12-09 — 표지가 없는 프로그램(hope-return/export-voucher처럼 "요약"
+// 섹션 자체가 없는 경우는 원래부터 영향 없었지만, local-creator/youth-academy처럼
+// "요약" 섹션은 있으나 화면엔 본문 맨 뒤에 일반 섹션으로 보여주는 경우)에 같은
+// 재정렬을 적용하면 거꾸로 문제가 된다 — 화면엔 맨 뒤에 나오는 섹션이 예산을
+// 먼저 다 써버려서, 정작 화면 맨 앞(0번 카테고리 커버 표 등)이 거의 안 보이고
+// 2줄 만에 블러 처리되는 사고가 났다(실사용자 리포트 — 청년창업사관학교). 그래서
+// 이 재정렬은 호출자가 summaryFirst=true로 명시한 경우(실제로 요약을 표지로
+// 맨 앞에 보여주는 프로그램)에만 적용한다 — 기본값은 false(입력 순서 그대로).
+export function splitGovSupportPreview(sections: GsPreviewSection[], opts?: { summaryFirst?: boolean }): GsPreviewResult {
   const input = sections || []
-  const summaryIdx = input.findIndex((s) => /요약/.test(s.headline || ''))
+  const summaryIdx = opts?.summaryFirst ? input.findIndex((s) => /요약/.test(s.headline || '')) : -1
   const order = summaryIdx > 0
     ? [summaryIdx, ...input.map((_, i) => i).filter((i) => i !== summaryIdx)]
     : input.map((_, i) => i)
