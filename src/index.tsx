@@ -12054,6 +12054,11 @@ const GS_VISUAL_THEME_HINTS: Record<string, string> = {
   'lc-problem': '사업아이템의 개발동기·목적·필요성(문제인식)을 요약하는 패널',
   'lc-solution': '사업화 전략 및 시장분석·경쟁력 확보방안(실현가능성)을 요약하는 패널',
   'lc-market-entry': '시장진입 및 성과창출 전략을 요약하는 패널',
+  // 2026-12-09 — 모두의 창업 프로젝트(modu-*)에 사용자 지시로 4곳에 요약 이미지 추가.
+  'modu-problem': '문제인식(아이디어의 개발 동기·목적 및 목표 시장)을 요약하는 패널',
+  'modu-solution': '실현가능성(아이디어의 개발 방안·차별화 방안)을 요약하는 패널',
+  'modu-scaleup': '성장전략(사업화 계획·수익 구조)을 요약하는 패널',
+  'modu-development': '향후 발전방안(중장기 고도화·확장 계획)을 요약하는 패널',
 }
 
 async function gsInitGenerationProgress(
