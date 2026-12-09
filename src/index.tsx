@@ -14095,7 +14095,14 @@ app.get('/gov-support/result/:id', (c) => {
         // 없어서(수출바우처는 가~마 섹션이 바로 본문, 희망리턴패키지는 1.사업개요가
         // 이미 본문 섹션 중 하나) RS_YEBI_COVER에는 넣지 않는다 — 넣으면
         // product1/teamMembers 등 안 맞는 필드를 억지로 보여주게 된다.
-        window.RS_YEBI_SKIN = ['yebi', 'choi', 'standard', 'export-voucher', 'hope-return'].indexOf(data.programId) !== -1;
+        // 2026-12-09 — 로컬기업 육성 사업/청년창업사관학교도 같은 이유로
+        // RS_YEBI_SKIN(본문 Editor.js)만 켜고 RS_YEBI_COVER는 켜지 않는다 —
+        // 이 두 사업의 "일반현황/개요(요약)" 커버는 실제 공식 양식 필드 구성이
+        // yebi/choi와 전혀 달라(로컬기업: 4대유형/로컬7대분야 체크 등, 청년사관학교:
+        // 산업재산권/R&D실적 등 멀티로우 표 다수) 노드 트리 본문의 "0-0." 정적 표로
+        // 넣었다 — RS_YEBI_COVER의 고정 4토픽(PSST) 개요표/rsGeneralFieldRows를
+        // 억지로 재사용하면 라벨이 안 맞거나 teamMembers를 엉뚱하게 덮어쓴다.
+        window.RS_YEBI_SKIN = ['yebi', 'choi', 'standard', 'export-voucher', 'hope-return', 'local-creator', 'youth-academy'].indexOf(data.programId) !== -1;
         window.RS_YEBI_COVER = ['yebi', 'choi', 'standard'].indexOf(data.programId) !== -1;
         window.RS_GEN_PROGRAM_ID = data.programId;
         var hr = '<hr style="border:none;border-top:1px solid #E5E8EB;margin:28px 0;" />';
