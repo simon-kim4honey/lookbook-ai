@@ -9815,11 +9815,18 @@ app.get('/gov-support/wizard/:id', async (c) => {
             </div>
             <div class="wz-elig-warning" id="wzStageWarning" style="display:none;">예비창업패키지 지원사업은 본인 명의의 사업자등록(개인/법인)이 없어야 신청할 수 있습니다</div>
           </div>
+          ${wzProject?.program_id === 'local-creator' ? `
           <div class="wz-field">
-            <div class="wz-field-label">사업장 소재지(시·군·구) (선택)</div>
-            <div class="wz-field-hint" style="margin:0 0 8px;">예: 전북 익산시, 경기 수원시 — 지역 특화 사업(로컬기업 육성 사업 등) 신청 시 활용됩니다.</div>
-            <input type="text" class="wz-input" id="f_location" placeholder="예: 전북 익산시" maxlength="40" />
+            <div class="wz-field-label">사업장 소재지(시·군·구) <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">예: 전북 익산시, 경기 수원시</div>
+            <input type="text" class="wz-input" id="f_location" placeholder="예: 전북 익산시" maxlength="40" data-required="1" />
           </div>
+          <div class="wz-field">
+            <div class="wz-field-label">사업장 소재지의 장점 <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">이 지역에서 사업을 운영하면 좋은 이유(지역 자원, 접근성, 지역민 네트워크 등)를 적어주세요.</div>
+            <textarea class="wz-textarea" id="f_locationAdvantage" placeholder="예: 전통 한지 공방이 밀집해 원재료 수급과 장인 협업이 쉽고, 지역 관광객 유입으로 오프라인 판로 확보에도 유리하다" maxlength="300" data-required="1"></textarea>
+          </div>
+          ` : ''}
         </div>
 
         <div class="wz-step" data-step="2">
@@ -10437,6 +10444,8 @@ app.get('/gov-support/wizard/:id', async (c) => {
       var patch = {};
       if (stepNum === 1) {
         patch.brandName = val('f_brandName');
+        if (document.getElementById('f_location')) patch.location = val('f_location');
+        if (document.getElementById('f_locationAdvantage')) patch.locationAdvantage = val('f_locationAdvantage');
       } else if (stepNum === 2) {
         patch.product1 = val('f_product1'); patch.product2 = val('f_product2'); patch.product3 = val('f_product3');
         patch.concept = val('f_concept');
