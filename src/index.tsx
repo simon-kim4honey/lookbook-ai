@@ -6107,7 +6107,8 @@ app.post('/api/gov-support/projects/:id/regenerate-block', async (c) => {
     const block = (section.blocks || [])[blockIndex]
     const isItemsBlock = block && (block.type === 'bullets' || block.type === 'bulletsSummary')
     const isTableBlock = block && (block.type === 'table' || block.type === 'timeline')
-    if (!block || (!isItemsBlock && !isTableBlock)) {
+    const isIconStatsBlock = block && block.type === 'iconStats'
+    if (!block || (!isItemsBlock && !isTableBlock && !isIconStatsBlock)) {
       return c.json({ success: false, message: '이 블록은 재생성할 수 없습니다.' }, 400)
     }
 
@@ -6146,6 +6147,8 @@ ${JSON.stringify(section)}
     let schema: any
     let resultKey: string
     let prompt: string
+    let label: string
+    let expectCount: number
     if (isItemsBlock) {
       prompt = `${contextBlock}
 
@@ -6154,7 +6157,9 @@ ${JSON.stringify(section)}
 응답은 JSON 스키마로 강제되므로 형식 걱정 없이 내용에 집중할 것.`
       schema = gsBulletsRegenSchema()
       resultKey = 'items'
-    } else {
+      label = '글머리 재생성'
+      expectCount = 2
+    } else if (isTableBlock) {
       const headers = block.headers || block.columns || []
       prompt = `${contextBlock}
 [이 표의 열(컬럼) 구조 — 그대로 유지할 것, 새로 정하지 말 것] ${JSON.stringify(headers)}
@@ -6164,18 +6169,34 @@ ${JSON.stringify(section)}
 응답은 JSON 스키마로 강제되므로 형식 걱정 없이 내용에 집중할 것.`
       schema = gsTableRegenSchema()
       resultKey = 'rows'
+      label = '표 재생성'
+      expectCount = 1
+    } else {
+      prompt = `${contextBlock}
+
+[요청] 위 섹션 안에서 아직 비어있는 아이콘 통계(iconStats) 블록 하나만 새로 채운다.
+핵심 수치를 압축한 타일 2~4개를 작성한다. 각 타일은 icon(이모지 1개), value(숫자·비율 등 임팩트 있는 값), label(짧은 설명)로 구성한다.
+응답은 JSON 스키마로 강제되므로 형식 걱정 없이 내용에 집중할 것.`
+      schema = gsIconStatsRegenSchema()
+      resultKey = 'tiles'
+      label = '아이콘 통계 재생성'
+      expectCount = 2
     }
-    result = await gsCallClaudeWithSchema(apiKey, prompt, schema, isItemsBlock ? 2 : 1, 800, 20000, c.env, isItemsBlock ? '글머리 재생성' : '표 재생성', undefined, resultKey)
+    result = await gsCallClaudeWithSchema(apiKey, prompt, schema, expectCount, 800, 20000, c.env, label, undefined, resultKey)
     if (!result || !result.length) return c.json({ success: false, message: '다시 생성하지 못했어요. 잠시 후 다시 시도해주세요.' }, 502)
 
     const responseBody: any = { success: true }
     if (isItemsBlock) {
       block.items = result.slice(0, 5)
       responseBody.items = block.items
-    } else {
+    } else if (isTableBlock) {
       const numCols = (block.headers || block.columns || []).length || 1
       block.rows = result.slice(0, 8).map((r: any) => rsRegenNormalizeRow(r, numCols))
       responseBody.rows = block.rows
+    } else {
+      const tilesKey = block.tiles ? 'tiles' : 'items'
+      block[tilesKey] = result.slice(0, 4)
+      responseBody.tiles = block[tilesKey]
     }
     section.blocks[blockIndex] = block
     sections[sIdx] = section
@@ -10679,6 +10700,30 @@ function gsTableRegenSchema() {
   }
 }
 
+// 2026-12-09 — iconStats(아이콘 통계 타일) 블록 재생성용.
+function gsIconStatsRegenSchema() {
+  return {
+    type: 'object',
+    properties: {
+      tiles: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            icon: { type: 'string' },
+            value: { type: 'string' },
+            label: { type: 'string' },
+          },
+          required: ['icon', 'value', 'label'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['tiles'],
+    additionalProperties: false,
+  }
+}
+
 // 클라이언트 rsNormalizeRow(src/index.tsx 결과 페이지 스크립트)와 동일한 규칙 —
 // AI가 열 개수보다 칸을 더/덜 채운 행을 돌려줘도 항상 headers 개수에 맞춘다.
 function rsRegenNormalizeRow(row: any, numCols: number): string[] {
@@ -12479,13 +12524,13 @@ app.get('/gov-support/result/:id', (c) => {
        블록만 비어서 옴) 아무 표시 없이 조용히 비어있으면 "멈췄나?" 오해를 산다 —
        빈 <li>에 안내 문구를 얹어 "아직 안 채워진 항목"임을 명확히 보여준다. */
     .rs-bullets li:empty::before { content: "AI가 이 항목을 만들지 못했어요 — 클릭해서 직접 입력해주세요"; color: #B0B8C1; font-style: italic; }
-    /* 2026-12-09 — bullets/table 블록이 비어있을 때 보여주는 "재생성" 버튼
-       안내(유료 서비스라 직접 타이핑 대신 AI에게 다시 요청). yebi(Editor.js)
-       <li>/<td>와 비yebi 구버전 폼 에디터의 <div>(items)/<td>(table) 양쪽에서
-       재사용한다 — margin-left:-18px/list-style:none은 <li> 전용 보정이라
-       <div>로 쓰는 비yebi items 쪽에서는 0으로 되돌린다. */
-    .rs-ej-bullets-empty { color: #8A6D1D; background: #FFF8E1; border-radius: 8px; padding: 8px 10px; list-style: none; margin-left: -18px; }
-    .rs-edit-items .rs-ej-bullets-empty { margin-left: 0; }
+    /* 2026-12-09 — bullets/table/iconStats 블록이 비어있을 때 보여주는 "재생성"
+       버튼 안내(유료 서비스라 직접 타이핑 대신 AI에게 다시 요청). <li>(bullets),
+       <td>(table), <div>(items 구버전 에디터/iconStats 양쪽) 어디든 재사용한다 —
+       margin-left:-18px/list-style:none은 <li> 전용 보정이라 기본값은 0으로
+       두고 li 태그일 때만 별도로 적용한다. */
+    .rs-ej-bullets-empty { color: #8A6D1D; background: #FFF8E1; border-radius: 8px; padding: 8px 10px; list-style: none; }
+    li.rs-ej-bullets-empty { margin-left: -18px; }
     .rs-ej-regen-btn { font-size: 12px; font-weight: 700; color: #fff; background: #3182F6; border: none; border-radius: 999px; padding: 4px 10px; cursor: pointer; margin-left: 4px; }
     .rs-ej-regen-btn:disabled { opacity: .6; cursor: default; }
     .rs-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0 14px; }
@@ -12496,12 +12541,17 @@ app.get('/gov-support/result/:id', (c) => {
        때만 .rs-yebi-banner/.rs-yebi-*-table 클래스가 붙으므로 다른 프로그램 화면에는
        영향 없음. */
     .rs-yebi-title-banner { background: #F2F4F6; border: 1px solid #333D4B; border-radius: 4px; padding: 14px 18px; font-size: 16px; font-weight: 800; color: #191F28; text-align: center; margin: 0 0 18px; }
-    .rs-yebi-general-table, .rs-yebi-overview-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 0 0 20px; table-layout: fixed; }
+    .rs-yebi-general-table, .rs-yebi-overview-table, .rs-yebi-team-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 0 0 20px; table-layout: fixed; }
     .rs-yebi-general-table th, .rs-yebi-general-table td,
-    .rs-yebi-overview-table th, .rs-yebi-overview-table td { border: 1px solid #333D4B; padding: 8px 10px; text-align: left; vertical-align: top; word-break: break-word; }
+    .rs-yebi-overview-table th, .rs-yebi-overview-table td,
+    .rs-yebi-team-table th, .rs-yebi-team-table td { border: 1px solid #333D4B; padding: 8px 10px; text-align: left; vertical-align: top; word-break: break-word; }
     .rs-yebi-general-table th, .rs-yebi-overview-table th { background: #E8EAED; font-weight: 700; color: #191F28; width: 130px; }
     .rs-yebi-general-table .rs-yebi-subheader { background: #D8DCE1; text-align: center; font-weight: 700; color: #191F28; }
-    .rs-yebi-general-table .rs-yebi-table-head th { background: #EDEFF2; font-weight: 700; color: #333D4B; text-align: center; width: auto; }
+    /* 2026-12-09 — 일반현황(4칸)과 팀 구성(5칸)은 열 개수가 달라 한 <table>에
+       섞으면 table-layout:fixed가 열 너비를 어긋나게 잡는다(찌그러짐 리포트) —
+       팀 구성은 별도 .rs-yebi-team-table로 분리하고(rsRenderYebiGeneralTable
+       참고), 머리글 행은 th에 width를 안 줘 5칸이 고르게 나뉘게 둔다. */
+    .rs-yebi-team-table .rs-yebi-table-head th { background: #EDEFF2; font-weight: 700; color: #333D4B; text-align: center; }
     .rs-yebi-th-sub { font-size: 11px; color: #4E5968; font-weight: 400; }
     .rs-yebi-overview-bullets { margin: 6px 0 0; padding-left: 16px; font-size: 12.5px; color: #4E5968; line-height: 1.6; }
     .rs-yebi-topic-textarea { min-height: 110px; width: 100%; box-sizing: border-box; }
@@ -12922,7 +12972,7 @@ app.get('/gov-support/result/:id', (c) => {
       var itemsHtml = (d.items || []).length
         ? d.items.map(function (i) { return '<li>' + rsMarkArb(i) + '</li>'; }).join('')
         : '<li class="rs-ej-bullets-empty" contenteditable="false">AI가 이 항목을 만들지 못했어요. ' +
-          '<button type="button" class="rs-ej-regen-btn" data-regen-section="' + rsEsc(d.__sectionId || '') + '" data-regen-block="' + (d.__origIndex != null ? d.__origIndex : '') + '" onclick="rsRegenerateBlock(this)">재생성</button></li>';
+          '<button type="button" class="rs-ej-regen-btn" data-regen-kind="items" data-regen-section="' + rsEsc(d.__sectionId || '') + '" data-regen-block="' + (d.__origIndex != null ? d.__origIndex : '') + '" onclick="rsRegenerateBlock(this)">재생성</button></li>';
       wrap.innerHTML = labelHtml + '<ul class="rs-bullets rs-ej-editable" contenteditable="true">' + itemsHtml + '</ul>';
       var ul = wrap.querySelector('.rs-ej-editable');
       this._ul = ul;
@@ -12965,22 +13015,23 @@ app.get('/gov-support/result/:id', (c) => {
       return Object.assign({}, this.data, { items: items });
     };
 
-    // 2026-12-09 사용자 지시 — 유료 서비스이므로 AI가 못 채운 bullets/table
-    // 블록은 사용자가 직접 타이핑하는 대신 "재생성" 버튼으로 다시 요청할 수
-    // 있어야 한다. 서버(POST .../regenerate-block)가 이 블록 하나만 다시 써서
-    // 바로 D1에 저장까지 끝내므로, 성공하면 "임시저장"을 또 누를 필요 없이 이미
-    // 저장된 상태다 — 클라이언트는 화면(및 window.RS_SECTIONS 캐시)만 갱신한다.
-    // 이 버튼은 Editor.js(yebi) bullets/table 안내 placeholder와, 구버전 폼
-    // 에디터(비yebi 프로그램)의 items/table 안내 placeholder 양쪽에서 함께
-    // 쓴다 — placeholder가 <li> 안이면 bullets, <tr> 안이면 table로 판단한다
-    // (table은 두 에디터 모두 안내문을 tbody 안 <tr>(colspan)으로 넣어 통일했다
-    // — div로 따로 두면 outerHTML 교체 시 <table> 바깥에 <tr>이 끼어들어 깨진다).
+    // 2026-12-09 사용자 지시 — 유료 서비스이므로 AI가 못 채운 bullets/table/
+    // iconStats 블록은 사용자가 직접 타이핑하는 대신 "재생성" 버튼으로 다시
+    // 요청할 수 있어야 한다. 서버(POST .../regenerate-block)가 이 블록 하나만
+    // 다시 써서 바로 D1에 저장까지 끝내므로, 성공하면 "임시저장"을 또 누를
+    // 필요 없이 이미 저장된 상태다 — 클라이언트는 화면(및 window.RS_SECTIONS
+    // 캐시)만 갱신한다.
+    // 이 버튼은 Editor.js(yebi)와 구버전 폼 에디터(비yebi 프로그램) 양쪽의
+    // 안내 placeholder에서 함께 쓴다 — 버튼 렌더 시 심어둔 data-regen-kind
+    // ('items'|'table'|'iconStats')로 분기한다(placeholder가 <li>/<div>(items),
+    // <tr>(table), <div>(iconStats)로 모양이 제각각이라 태그만으로는 구분 못함).
     async function rsRegenerateBlock(btn) {
       var sectionId = btn.dataset.regenSection;
       var blockIndex = Number(btn.dataset.regenBlock);
-      if (!sectionId || !Number.isInteger(blockIndex)) return;
-      var li = btn.closest('li');
-      var tr = !li ? btn.closest('tr') : null;
+      var kind = btn.dataset.regenKind;
+      if (!sectionId || !Number.isInteger(blockIndex) || !kind) return;
+      var placeholder = btn.closest('.rs-ej-bullets-empty');
+      if (!placeholder) return;
       btn.disabled = true;
       btn.textContent = '생성 중...';
       var token = localStorage.getItem('lookbook_token') || '';
@@ -12993,13 +13044,24 @@ app.get('/gov-support/result/:id', (c) => {
         var data = await res.json();
         if (!data.success) throw new Error(data.message || '재생성 실패');
         var section = rsFindSection(sectionId);
-        if (li) {
-          var newItemsHtml = (data.items || []).map(function (i) { return '<li>' + rsMarkArb(i) + '</li>'; }).join('');
-          li.outerHTML = newItemsHtml || '<li></li>';
+        if (kind === 'items') {
+          var isLi = placeholder.tagName === 'LI';
+          var newItemsHtml = (data.items || []).map(function (i) {
+            return isLi
+              ? ('<li>' + rsMarkArb(i) + '</li>')
+              : ('<div class="rs-edit-removable-row"><textarea class="rs-edit-textarea rs-edit-item">' + rsMarkArb(i) + '</textarea>' +
+                 '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>');
+          }).join('');
+          placeholder.outerHTML = newItemsHtml || (isLi ? '<li></li>' : '');
           if (section && section.blocks && section.blocks[blockIndex]) {
             section.blocks[blockIndex] = Object.assign({}, section.blocks[blockIndex], { items: data.items });
           }
-        } else if (tr) {
+        } else if (kind === 'table') {
+          // placeholder는 .rs-ej-bullets-empty가 붙은 <td>다(안내 행 전체가
+          // 아니라 셀 하나) — outerHTML 교체 대상은 그 부모 <tr>이어야 한다.
+          // <td> 기준으로 교체하면 <tr> 컨텍스트에서 새 <tr> 태그가 유효하지
+          // 않아 브라우저가 벗겨내면서 여러 행이 한 행으로 뭉개진다.
+          var tr = placeholder.closest('tr');
           var table = tr.closest('table');
           var headers = Array.prototype.map.call(table.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
           var isEjTable = table.classList.contains('rs-ej-table');
@@ -13015,6 +13077,24 @@ app.get('/gov-support/result/:id', (c) => {
           tr.outerHTML = newRowsHtml;
           if (section && section.blocks && section.blocks[blockIndex]) {
             section.blocks[blockIndex] = Object.assign({}, section.blocks[blockIndex], { rows: data.rows });
+          }
+        } else if (kind === 'iconStats') {
+          // 두 에디터 모두 타일 마크업이 동일(RsIconStatsTool이 구버전 폼
+          // 에디터의 타일 UI를 그대로 재사용) — 분기 없이 하나로 처리한다.
+          var tilesKeyEl = placeholder.closest('[data-tiles-key]');
+          var tilesKey = tilesKeyEl ? tilesKeyEl.dataset.tilesKey : 'tiles';
+          var newTilesHtml = (data.tiles || []).map(function (t) {
+            return '<div class="rs-edit-removable-row rs-edit-tile-row">' +
+              '<input type="text" class="rs-edit-input rs-edit-tile-icon" value="' + rsEsc(t.icon || '') + '" placeholder="아이콘"/>' +
+              '<input type="text" class="rs-edit-input rs-edit-tile-value" value="' + rsEsc(t.value || '') + '" placeholder="값"/>' +
+              '<input type="text" class="rs-edit-input rs-edit-tile-label" value="' + rsEsc(t.label || '') + '" placeholder="라벨"/>' +
+              '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>';
+          }).join('');
+          placeholder.outerHTML = newTilesHtml;
+          if (section && section.blocks && section.blocks[blockIndex]) {
+            var updated = Object.assign({}, section.blocks[blockIndex]);
+            updated[tilesKey] = data.tiles;
+            section.blocks[blockIndex] = updated;
           }
         }
         showToast('새로 생성해서 저장했어요.', 'success');
@@ -13046,7 +13126,7 @@ app.get('/gov-support/result/:id', (c) => {
             return '<tr>' + cells.map(function (c, ci) { return '<td contenteditable="true">' + rsMarkArb(rsFormatMoneyCell(headers[ci], c)) + '</td>'; }).join('') + '</tr>';
           }).join('')
         : '<tr class="rs-ej-table-empty-row"><td colspan="' + numCols + '" class="rs-ej-bullets-empty" contenteditable="false">AI가 이 항목을 만들지 못했어요. ' +
-          '<button type="button" class="rs-ej-regen-btn" data-regen-section="' + rsEsc(d.__sectionId || '') + '" data-regen-block="' + (d.__origIndex != null ? d.__origIndex : '') + '" onclick="rsRegenerateBlock(this)">재생성</button></td></tr>';
+          '<button type="button" class="rs-ej-regen-btn" data-regen-kind="table" data-regen-section="' + rsEsc(d.__sectionId || '') + '" data-regen-block="' + (d.__origIndex != null ? d.__origIndex : '') + '" onclick="rsRegenerateBlock(this)">재생성</button></td></tr>';
       wrap.innerHTML = titleHtml +
         '<table class="rs-ej-table"><thead>' + headRow + '</thead><tbody>' + bodyRows + '</tbody></table>' +
         '<div class="rs-ej-table-actions"><button type="button" class="rs-ej-table-btn" data-act="addrow">+ 행 추가</button><button type="button" class="rs-ej-table-btn" data-act="delrow">- 마지막 행 삭제</button></div>';
@@ -13094,14 +13174,21 @@ app.get('/gov-support/result/:id', (c) => {
       var wrap = document.createElement('div');
       wrap.className = 'rs-edit-block';
       wrap.dataset.tilesKey = tilesKey;
+      // 2026-12-09 사용자 지시 — iconStats도 bullets/table과 같은 이유로 비어있을
+      // 때 "재생성" 버튼을 보여준다. rs-ej-bullets-empty(일반 div)는 .rs-edit-tile-row
+      // 클래스가 없어 save()의 추출 대상에서 자동으로 제외된다.
+      var tilesHtml = tiles.length
+        ? tiles.map(function (t) {
+            return '<div class="rs-edit-removable-row rs-edit-tile-row">' +
+              '<input type="text" class="rs-edit-input rs-edit-tile-icon" value="' + rsEsc(t.icon || '') + '" placeholder="아이콘"/>' +
+              '<input type="text" class="rs-edit-input rs-edit-tile-value" value="' + rsEsc(t.value || '') + '" placeholder="값"/>' +
+              '<input type="text" class="rs-edit-input rs-edit-tile-label" value="' + rsEsc(t.label || '') + '" placeholder="라벨"/>' +
+              '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>';
+          }).join('')
+        : '<div class="rs-ej-bullets-empty">AI가 이 항목을 만들지 못했어요. ' +
+          '<button type="button" class="rs-ej-regen-btn" data-regen-kind="iconStats" data-regen-section="' + rsEsc(d.__sectionId || '') + '" data-regen-block="' + (d.__origIndex != null ? d.__origIndex : '') + '" onclick="rsRegenerateBlock(this)">재생성</button></div>';
       wrap.innerHTML = (d.caption ? '<div class="rs-subhead2">' + rsEsc(d.caption) + '</div>' : '') +
-        tiles.map(function (t) {
-          return '<div class="rs-edit-removable-row rs-edit-tile-row">' +
-            '<input type="text" class="rs-edit-input rs-edit-tile-icon" value="' + rsEsc(t.icon || '') + '" placeholder="아이콘"/>' +
-            '<input type="text" class="rs-edit-input rs-edit-tile-value" value="' + rsEsc(t.value || '') + '" placeholder="값"/>' +
-            '<input type="text" class="rs-edit-input rs-edit-tile-label" value="' + rsEsc(t.label || '') + '" placeholder="라벨"/>' +
-            '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>';
-        }).join('') +
+        tilesHtml +
         '<button type="button" class="rs-edit-add-btn" onclick="rsEditAddTile(this)">+ 항목 추가</button>';
       this._wrap = wrap;
       return wrap;
@@ -13177,8 +13264,12 @@ app.get('/gov-support/result/:id', (c) => {
     // AI 생성 콘텐츠가 아니라 위저드 원본 답변(answers)에서 직접 구성한다.
     // teamMembers/partners가 이미 공식 양식 표 컬럼과 1:1로 같은 모양이라(생성
     // 프롬프트가 애초에 이 양식을 겨냥해 만들어짐) 그대로 옮기기만 하면 된다.
-    function rsRenderYebiTitleBanner(programName) {
-      return '<div class="rs-yebi-title-banner">' + rsEsc(programName || '예비창업패키지') + ' 사업계획서</div>';
+    // 2026-12-09 — programId별 실제 공식 양식 제목(사용자 제공 PDF 기준). choi는
+    // "초기창업패키지 창업기업 사업계획서"가 정확한 표지 제목 — "창업기업"이 빠지면
+    // 공식 양식과 달라 보인다. 그 외(목록에 없는 programId)는 기존처럼 일반화.
+    function rsRenderYebiTitleBanner(programName, programId) {
+      var title = (programId === 'choi') ? '초기창업패키지 창업기업 사업계획서' : (rsEsc(programName || '예비창업패키지') + ' 사업계획서');
+      return '<div class="rs-yebi-title-banner">' + title + '</div>';
     }
 
     function rsRenderYebiTeamRows(teamMembers) {
@@ -13229,17 +13320,45 @@ app.get('/gov-support/result/:id', (c) => {
     function rsYebiAddTeamRow() { rsYebiSyncTeamRowsFromDom(); window.RS_YEBI_TEAM_ROWS.push({}); rsYebiRenderTeamRows(); }
     function rsYebiRemoveTeamRow(i) { rsYebiSyncTeamRowsFromDom(); window.RS_YEBI_TEAM_ROWS.splice(i, 1); rsYebiRenderTeamRows(); }
 
+    // 2026-12-09 — 일반현황 표의 "팀 구성 현황" 위쪽 필드 구성을 programId별로
+    // 둔다(사용자가 제공한 각 사업 실제 공식 양식 PDF 기준). 각 행은 한 칸짜리
+    // {key,label,sub,colSpan}나 두 칸짜리 {pair:[{key,label,sub}, {key,label,sub}]}.
+    // product1/productOutput/founderJob/brandName/teamMembers(yebi 기존 필드)
+    // 외의 새 필드(choi의 사업자등록번호 등)는 위저드가 아직 안 받는 값이라 처음엔
+    // 빈 칸으로 시작 — 결제 후 표를 직접 눌러 채우는 기존 패턴을 그대로 따른다.
+    var RS_GENERAL_FIELD_ROWS = {
+      yebi: [
+        { key: 'product1', label: '창업아이템명', colSpan: 3 },
+        { key: 'productOutput', label: '산출물', sub: '(협약기간 내 목표)', colSpan: 3 },
+        { pair: [{ key: 'founderJob', label: '직업' }, { key: 'brandName', label: '기업(예정)명' }] },
+      ],
+      choi: [
+        { pair: [{ key: 'bizName', label: '기업명' }, { key: 'bizOpenDate', label: '개업연월일' }] },
+        { pair: [{ key: 'bizType', label: '사업자 구분', sub: '(개인/법인)' }, { key: 'repType', label: '대표자 유형', sub: '(단독/공동/각자)' }] },
+        { pair: [{ key: 'bizRegNo', label: '사업자등록번호', sub: '(법인등록번호)' }, { key: 'bizAddress', label: '사업자 소재지' }] },
+        { key: 'product1', label: '창업아이템명', colSpan: 3 },
+        { key: 'productOutput', label: '산출물', sub: '(협약기간 내 목표)', colSpan: 3 },
+        { key: 'supportField', label: '지원 분야', sub: '(제조 / 지식서비스 중 택1)', colSpan: 3 },
+        { key: 'techField', label: '전문기술분야', colSpan: 3 },
+        { key: 'budgetPlan', label: '총 사업비 구성계획', sub: '(정부지원사업비 / 자기부담사업비)', colSpan: 3 },
+        { key: 'regionType', label: '지방우대 지역 해당여부', colSpan: 3 },
+      ],
+    };
+    RS_GENERAL_FIELD_ROWS.standard = RS_GENERAL_FIELD_ROWS.choi;
+
+    function rsGeneralFieldRows(programId) {
+      return RS_GENERAL_FIELD_ROWS[programId] || RS_GENERAL_FIELD_ROWS.yebi;
+    }
+
     // silent 인자 설명은 rsSaveSection 참고 — rsSaveAllYebi가 전체 저장을 한
     // 번의 토스트로만 알리기 위해 쓴다.
     async function rsSaveYebiGeneral(silent) {
       rsYebiSyncTeamRowsFromDom();
-      var patch = {
-        product1: document.getElementById('rsYebiGenItem').value,
-        productOutput: document.getElementById('rsYebiGenOutput').value,
-        founderJob: document.getElementById('rsYebiGenJob').value,
-        brandName: document.getElementById('rsYebiGenBrand').value,
-        teamMembers: window.RS_YEBI_TEAM_ROWS.filter(function (r) { return r.position || r.task || r.capability; }),
-      };
+      var patch = {};
+      Array.prototype.forEach.call(document.querySelectorAll('#rsYebiGeneralFields [data-gen-key]'), function (inp) {
+        patch[inp.dataset.genKey] = inp.value;
+      });
+      patch.teamMembers = window.RS_YEBI_TEAM_ROWS.filter(function (r) { return r.position || r.task || r.capability; });
       var token = localStorage.getItem('lookbook_token') || '';
       try {
         var res = await fetch('/api/gov-support/projects/' + RS_PROJECT_ID + '/answers', {
@@ -13256,27 +13375,53 @@ app.get('/gov-support/result/:id', (c) => {
       }
     }
 
-    function rsRenderYebiGeneralTable(answers) {
-      // 2026-12-08 — "창업아이템명"은 concept(포지셔닝 한 줄 — 예: "30대 직장인을
-      // 위한 출퇴근 캡슐 워드로브")이 아니라 product1(실제 아이템명 — 예: "오버핏
-      // 셔츠")이어야 한다. 아래 개요(요약) 표의 "명칭" 행과 기준을 맞춘다.
-      var itemName = answers.product1 || answers.brandName || '';
+    function rsRenderYebiGeneralTable(answers, programId) {
+      var rows = rsGeneralFieldRows(programId);
+      var labelHtml = function (f) { return rsEsc(f.label) + (f.sub ? '<br/><span class="rs-yebi-th-sub">' + rsEsc(f.sub) + '</span>' : ''); };
+      // 2026-12-08 — "창업아이템명"(product1)은 아직 위저드에서 못 받았으면 기업명류
+      // 필드로라도 대체해 빈 칸보다는 뭐라도 보여준다(아래 개요(요약) 표의 "명칭"
+      // 행과도 기준을 맞춤 — rsRenderYebiOverviewTable 참고).
+      // 2026-12-09 — choi의 "기업명"(bizName)은 공식 양식엔 새로 생긴 칸이지만,
+      // 실제로는 위저드가 이미 받는 brandName(상호/브랜드명)과 같은 개념이다 —
+      // bizName을 아직 따로 입력·저장한 적 없으면 brandName으로 대체해 보여준다
+      // (사용자가 직접 고치면 이후엔 bizName 쪽에 저장되어 그 값이 우선됨).
+      var fieldValue = function (key) {
+        if (key === 'product1') return answers.product1 || answers.brandName || answers.bizName || '';
+        if (key === 'bizName') return answers.bizName || answers.brandName || '';
+        return answers[key] || '';
+      };
+      var rowsHtml;
       if (!window.RS_CAN_EDIT) {
-        return '<table class="rs-yebi-general-table">' +
-          '<tr><th>창업아이템명</th><td colspan="3">' + rsEsc(itemName) + '</td></tr>' +
-          '<tr><th>산출물<br/><span class="rs-yebi-th-sub">(협약기간 내 목표)</span></th><td colspan="3">' + rsEsc(answers.productOutput || '') + '</td></tr>' +
-          '<tr><th>직업</th><td>' + rsEsc(answers.founderJob || '—') + '</td><th>기업(예정)명</th><td>' + rsEsc(answers.brandName || '') + '</td></tr>' +
-          '<tr><th colspan="4" class="rs-yebi-subheader">팀 구성 현황 (대표자 본인 제외)</th></tr>' +
-          '<tr class="rs-yebi-table-head"><th>순번</th><th>직위</th><th>담당 업무</th><th>보유 역량(경력 및 학력 등)</th><th>구성 상태</th></tr>' +
-          rsRenderYebiTeamRows(answers.teamMembers) +
+        rowsHtml = rows.map(function (r) {
+          if (r.pair) {
+            return '<tr>' + r.pair.map(function (f) { return '<th>' + labelHtml(f) + '</th><td>' + rsEsc(fieldValue(f.key)) + '</td>'; }).join('') + '</tr>';
+          }
+          return '<tr><th>' + labelHtml(r) + '</th><td colspan="' + (r.colSpan || 1) + '">' + rsEsc(fieldValue(r.key)) + '</td></tr>';
+        }).join('');
+      } else {
+        rowsHtml = rows.map(function (r) {
+          if (r.pair) {
+            return '<tr>' + r.pair.map(function (f) { return '<th>' + labelHtml(f) + '</th><td><input type="text" class="rs-edit-input" data-gen-key="' + f.key + '" value="' + rsEsc(fieldValue(f.key)) + '"/></td>'; }).join('') + '</tr>';
+          }
+          return '<tr><th>' + labelHtml(r) + '</th><td colspan="' + (r.colSpan || 1) + '"><input type="text" class="rs-edit-input" data-gen-key="' + r.key + '" value="' + rsEsc(fieldValue(r.key)) + '"/></td></tr>';
+        }).join('');
+      }
+      if (!window.RS_CAN_EDIT) {
+        // 2026-12-09 — 일반현황 표(4칸 구조)와 팀 구성 표(5칸 구조)를 같은 <table>
+        // 안에 colspan으로 섞어 넣으면 table-layout:fixed가 열 너비를 어긋나게
+        // 잡아 "찌그러져 보인다"는 리포트(choi처럼 일반현황 행이 많을수록 더
+        // 눈에 띔) — 열 개수가 다른 두 표는 별도 <table>로 완전히 분리한다.
+        return '<table class="rs-yebi-general-table">' + rowsHtml + '</table>' +
+          '<div class="rs-yebi-team-edit-title">팀 구성 현황 (대표자 본인 제외)</div>' +
+          '<table class="rs-yebi-team-table">' +
+            '<tr class="rs-yebi-table-head"><th>순번</th><th>직위</th><th>담당 업무</th><th>보유 역량(경력 및 학력 등)</th><th>구성 상태</th></tr>' +
+            rsRenderYebiTeamRows(answers.teamMembers) +
           '</table>';
       }
       window.RS_YEBI_TEAM_ROWS = (answers.teamMembers && answers.teamMembers.length) ? answers.teamMembers.slice() : [{}];
-      return '<div class="rs-yebi-general-edit">' +
+      return '<div class="rs-yebi-general-edit" id="rsYebiGeneralFields">' +
         '<table class="rs-yebi-general-table">' +
-          '<tr><th>창업아이템명</th><td colspan="3"><input type="text" class="rs-edit-input" id="rsYebiGenItem" value="' + rsEsc(itemName) + '"/></td></tr>' +
-          '<tr><th>산출물<br/><span class="rs-yebi-th-sub">(협약기간 내 목표)</span></th><td colspan="3"><input type="text" class="rs-edit-input" id="rsYebiGenOutput" value="' + rsEsc(answers.productOutput || '') + '"/></td></tr>' +
-          '<tr><th>직업</th><td><input type="text" class="rs-edit-input" id="rsYebiGenJob" value="' + rsEsc(answers.founderJob || '') + '"/></td><th>기업(예정)명</th><td><input type="text" class="rs-edit-input" id="rsYebiGenBrand" value="' + rsEsc(answers.brandName || '') + '"/></td></tr>' +
+          rowsHtml +
         '</table>' +
         '<div class="rs-yebi-subheader rs-yebi-team-edit-title">팀 구성 현황 (대표자 본인 제외)</div>' +
         '<div id="rsYebiTeamRows"></div>' +
@@ -13488,11 +13633,13 @@ app.get('/gov-support/result/:id', (c) => {
 
     function rsRenderBlockEditor(sectionId, blockIndex, b) {
       var attr = ' data-block-index="' + blockIndex + '"';
-      // 2026-12-09 사용자 지시 — 유료 서비스이므로 AI가 못 채운 bullets/table
-      // 블록은 비yebi 프로그램의 이 구버전 폼 에디터에서도 "재생성" 버튼을
-      // 보여준다(Editor.js의 .rs-ej-bullets-empty/.rs-ej-table-empty-row와 같은
-      // 역할). rsRegenerateBlock이 <li>/<tr>을 기준으로 공용으로 처리한다.
-      var regenBtnHtml = '<button type="button" class="rs-ej-regen-btn" data-regen-section="' + rsEsc(sectionId) + '" data-regen-block="' + blockIndex + '" onclick="rsRegenerateBlock(this)">재생성</button>';
+      // 2026-12-09 사용자 지시 — 유료 서비스이므로 AI가 못 채운 bullets/table/
+      // iconStats 블록은 비yebi 프로그램의 이 구버전 폼 에디터에서도 "재생성"
+      // 버튼을 보여준다(Editor.js의 .rs-ej-bullets-empty/.rs-ej-table-empty-row와
+      // 같은 역할). rsRegenerateBlock이 data-regen-kind로 공용으로 처리한다.
+      function regenBtnHtml(kind) {
+        return '<button type="button" class="rs-ej-regen-btn" data-regen-kind="' + kind + '" data-regen-section="' + rsEsc(sectionId) + '" data-regen-block="' + blockIndex + '" onclick="rsRegenerateBlock(this)">재생성</button>';
+      }
       if (RS_EDIT_TEXT_TYPES.indexOf(b.type) !== -1) {
         // 2026-12-08 — 결제 완료(수정 가능) 상태에서 이 폼 에디터가 [[AI]] 토큰을
         // 그대로 보여주던 버그(rsMarkArb를 안 거침) — rsEsc 대신 rsMarkArb를 써서
@@ -13509,7 +13656,7 @@ app.get('/gov-support/result/:id', (c) => {
               return '<div class="rs-edit-removable-row"><textarea class="rs-edit-textarea rs-edit-item">' + rsMarkArb(it) + '</textarea>' +
                 '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>';
             }).join('')
-          : '<div class="rs-ej-bullets-empty">AI가 이 항목을 만들지 못했어요. ' + regenBtnHtml + '</div>';
+          : '<div class="rs-ej-bullets-empty">AI가 이 항목을 만들지 못했어요. ' + regenBtnHtml('items') + '</div>';
         return '<div class="rs-edit-block" data-edit-type="items"' + attr + '>' +
           '<div class="rs-edit-items">' + itemsHtml + '</div>' +
           '<button type="button" class="rs-edit-add-btn" onclick="rsEditAddItem(this)">+ 항목 추가</button>' +
@@ -13526,7 +13673,7 @@ app.get('/gov-support/result/:id', (c) => {
                 return '<td><input type="text" class="rs-edit-input rs-edit-cell" value="' + rsMarkArb(rsFormatMoneyCell(headers[ci], cell)) + '"/></td>';
               }).join('') + '<td><button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></td></tr>';
             }).join('')
-          : '<tr class="rs-ej-table-empty-row"><td colspan="' + (numCols + 1) + '" class="rs-ej-bullets-empty">AI가 이 항목을 만들지 못했어요. ' + regenBtnHtml + '</td></tr>';
+          : '<tr class="rs-ej-table-empty-row"><td colspan="' + (numCols + 1) + '" class="rs-ej-bullets-empty">AI가 이 항목을 만들지 못했어요. ' + regenBtnHtml('table') + '</td></tr>';
         return '<div class="rs-edit-block" data-edit-type="table" data-cols="' + numCols + '"' + attr + '>' +
           '<table class="rs-edit-table"><thead>' + headRow + '</thead><tbody>' + bodyRows + '</tbody></table>' +
           '<button type="button" class="rs-edit-add-btn" onclick="rsEditAddRow(this)">+ 행 추가</button>' +
@@ -13534,14 +13681,17 @@ app.get('/gov-support/result/:id', (c) => {
       }
       if (b.type === 'iconStats') {
         var tiles = b.tiles || b.items || [];
+        var tilesHtml = tiles.length
+          ? tiles.map(function (t) {
+              return '<div class="rs-edit-removable-row rs-edit-tile-row">' +
+                '<input type="text" class="rs-edit-input rs-edit-tile-icon" value="' + rsEsc(t.icon || '') + '" placeholder="아이콘"/>' +
+                '<input type="text" class="rs-edit-input rs-edit-tile-value" value="' + rsEsc(t.value || '') + '" placeholder="값"/>' +
+                '<input type="text" class="rs-edit-input rs-edit-tile-label" value="' + rsEsc(t.label || '') + '" placeholder="라벨"/>' +
+                '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>';
+            }).join('')
+          : '<div class="rs-ej-bullets-empty">AI가 이 항목을 만들지 못했어요. ' + regenBtnHtml('iconStats') + '</div>';
         return '<div class="rs-edit-block" data-edit-type="iconStats" data-tiles-key="' + (b.tiles ? 'tiles' : 'items') + '"' + attr + '>' +
-          tiles.map(function (t) {
-            return '<div class="rs-edit-removable-row rs-edit-tile-row">' +
-              '<input type="text" class="rs-edit-input rs-edit-tile-icon" value="' + rsEsc(t.icon || '') + '" placeholder="아이콘"/>' +
-              '<input type="text" class="rs-edit-input rs-edit-tile-value" value="' + rsEsc(t.value || '') + '" placeholder="값"/>' +
-              '<input type="text" class="rs-edit-input rs-edit-tile-label" value="' + rsEsc(t.label || '') + '" placeholder="라벨"/>' +
-              '<button type="button" class="rs-edit-remove-btn" onclick="rsEditRemoveRow(this)">삭제</button></div>';
-          }).join('') +
+          tilesHtml +
           '<button type="button" class="rs-edit-add-btn" onclick="rsEditAddTile(this)">+ 항목 추가</button>' +
           '</div>';
       }
@@ -13931,7 +14081,11 @@ app.get('/gov-support/result/:id', (c) => {
         window.RS_CAN_EDIT = !!data.unlocked && !RS_IS_EXAMPLE;
         // 2026-12-08 사용자 지시 — 예비창업패키지(yebi)는 실제 공식 신청서
         // 양식과 같은 모양으로 보여준다(파일럿, 다른 프로그램은 기존 화면 그대로).
-        window.RS_YEBI_SKIN = data.programId === 'yebi';
+        // 2026-12-09 — 초기창업패키지(choi)/기타(표준형, choi와 동일 양식 사용)도
+        // 같은 "공식 양식" 틀로 확장(사용자 보유 실제 양식 PDF 기준 — 희망리턴패키지/
+        // 수출바우처는 PSST 구조 자체가 달라 이번 확장 대상에서 제외).
+        window.RS_YEBI_SKIN = ['yebi', 'choi', 'standard'].indexOf(data.programId) !== -1;
+        window.RS_GEN_PROGRAM_ID = data.programId;
         var hr = '<hr style="border:none;border-top:1px solid #E5E8EB;margin:28px 0;" />';
 
         // 2026-12-08 사용자 지시 — "창업 아이템 개요(요약)" 섹션은 애초에 맨 앞
@@ -13955,8 +14109,8 @@ app.get('/gov-support/result/:id', (c) => {
 
         var html = '';
         if (window.RS_YEBI_SKIN) {
-          html += rsRenderYebiTitleBanner(data.programName);
-          html += rsRenderYebiGeneralTable(data.answers || {});
+          html += rsRenderYebiTitleBanner(data.programName, data.programId);
+          html += rsRenderYebiGeneralTable(data.answers || {}, data.programId);
           html += rsRenderYebiOverviewTable(data.answers || {}, sections);
         } else {
           html += '<h1 style="font-size:20px;font-weight:800;color:#191F28;margin:0 0 4px;">' + rsEsc(data.programName) + ' 사업계획서 초안</h1>';
