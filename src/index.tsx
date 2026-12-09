@@ -9107,7 +9107,19 @@ app.get('/gov-support/wizard/:id', async (c) => {
   // 어드민이 gov_support_sections에 구조를 등록한 프로그램은 코드 배포 없이 바로 생성 가능
   // 목록에 포함되도록 DB에서 동적으로 조회(GS_GENERATION_READY_IDS 하드코딩과 합집합).
   const dbReadyRows = (await c.env.LOOKBOOK_DB.prepare(`SELECT DISTINCT program_id FROM gov_support_sections`).all()).results as any[]
-  const wzGenerationReady = Array.from(new Set([...GS_GENERATION_READY_IDS, ...(dbReadyRows || []).map((r) => r.program_id)]))
+  // 2026-12-09 — 이 목록은 레거시 gov_support_sections 테이블 기준이라, P4에서 도입한
+  // 모듈 빌더(gov_support_nodes 게시+검증통과, gsIsGenerationReady가 보는 조건)로만
+  // 생성 가능한 프로그램(standard/local-creator/youth-academy 등 전용 위저드 분기가
+  // 없는 프로그램들)은 실제로는 생성 가능한데도 여기 안 걸려 "아직 준비 중" 안내가
+  // 잘못 뜨고 있었다(실사용자 리포트로 청년창업사관학교에서 발견 — standard도 같은
+  // 결함에 노출돼 있었다). 현재 프로젝트의 program_id에 한해 gsIsGenerationReady도
+  // 함께 확인해 합집합에 추가한다.
+  const nodeTreeReady = wzProject?.program_id ? await gsIsGenerationReady(c.env.LOOKBOOK_DB, wzProject.program_id) : false
+  const wzGenerationReady = Array.from(new Set([
+    ...GS_GENERATION_READY_IDS,
+    ...(dbReadyRows || []).map((r) => r.program_id),
+    ...(nodeTreeReady && wzProject?.program_id ? [wzProject.program_id] : []),
+  ]))
   return c.html(htmlShell('지원사업 작성', `
   <div class="toast-container" id="toastContainer"></div>
 
