@@ -12541,12 +12541,17 @@ app.get('/gov-support/result/:id', (c) => {
        때만 .rs-yebi-banner/.rs-yebi-*-table 클래스가 붙으므로 다른 프로그램 화면에는
        영향 없음. */
     .rs-yebi-title-banner { background: #F2F4F6; border: 1px solid #333D4B; border-radius: 4px; padding: 14px 18px; font-size: 16px; font-weight: 800; color: #191F28; text-align: center; margin: 0 0 18px; }
-    .rs-yebi-general-table, .rs-yebi-overview-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 0 0 20px; table-layout: fixed; }
+    .rs-yebi-general-table, .rs-yebi-overview-table, .rs-yebi-team-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 0 0 20px; table-layout: fixed; }
     .rs-yebi-general-table th, .rs-yebi-general-table td,
-    .rs-yebi-overview-table th, .rs-yebi-overview-table td { border: 1px solid #333D4B; padding: 8px 10px; text-align: left; vertical-align: top; word-break: break-word; }
+    .rs-yebi-overview-table th, .rs-yebi-overview-table td,
+    .rs-yebi-team-table th, .rs-yebi-team-table td { border: 1px solid #333D4B; padding: 8px 10px; text-align: left; vertical-align: top; word-break: break-word; }
     .rs-yebi-general-table th, .rs-yebi-overview-table th { background: #E8EAED; font-weight: 700; color: #191F28; width: 130px; }
     .rs-yebi-general-table .rs-yebi-subheader { background: #D8DCE1; text-align: center; font-weight: 700; color: #191F28; }
-    .rs-yebi-general-table .rs-yebi-table-head th { background: #EDEFF2; font-weight: 700; color: #333D4B; text-align: center; width: auto; }
+    /* 2026-12-09 — 일반현황(4칸)과 팀 구성(5칸)은 열 개수가 달라 한 <table>에
+       섞으면 table-layout:fixed가 열 너비를 어긋나게 잡는다(찌그러짐 리포트) —
+       팀 구성은 별도 .rs-yebi-team-table로 분리하고(rsRenderYebiGeneralTable
+       참고), 머리글 행은 th에 width를 안 줘 5칸이 고르게 나뉘게 둔다. */
+    .rs-yebi-team-table .rs-yebi-table-head th { background: #EDEFF2; font-weight: 700; color: #333D4B; text-align: center; }
     .rs-yebi-th-sub { font-size: 11px; color: #4E5968; font-weight: 400; }
     .rs-yebi-overview-bullets { margin: 6px 0 0; padding-left: 16px; font-size: 12.5px; color: #4E5968; line-height: 1.6; }
     .rs-yebi-topic-textarea { min-height: 110px; width: 100%; box-sizing: border-box; }
@@ -13376,8 +13381,13 @@ app.get('/gov-support/result/:id', (c) => {
       // 2026-12-08 — "창업아이템명"(product1)은 아직 위저드에서 못 받았으면 기업명류
       // 필드로라도 대체해 빈 칸보다는 뭐라도 보여준다(아래 개요(요약) 표의 "명칭"
       // 행과도 기준을 맞춤 — rsRenderYebiOverviewTable 참고).
+      // 2026-12-09 — choi의 "기업명"(bizName)은 공식 양식엔 새로 생긴 칸이지만,
+      // 실제로는 위저드가 이미 받는 brandName(상호/브랜드명)과 같은 개념이다 —
+      // bizName을 아직 따로 입력·저장한 적 없으면 brandName으로 대체해 보여준다
+      // (사용자가 직접 고치면 이후엔 bizName 쪽에 저장되어 그 값이 우선됨).
       var fieldValue = function (key) {
         if (key === 'product1') return answers.product1 || answers.brandName || answers.bizName || '';
+        if (key === 'bizName') return answers.bizName || answers.brandName || '';
         return answers[key] || '';
       };
       var rowsHtml;
@@ -13397,11 +13407,15 @@ app.get('/gov-support/result/:id', (c) => {
         }).join('');
       }
       if (!window.RS_CAN_EDIT) {
-        return '<table class="rs-yebi-general-table">' +
-          rowsHtml +
-          '<tr><th colspan="4" class="rs-yebi-subheader">팀 구성 현황 (대표자 본인 제외)</th></tr>' +
-          '<tr class="rs-yebi-table-head"><th>순번</th><th>직위</th><th>담당 업무</th><th>보유 역량(경력 및 학력 등)</th><th>구성 상태</th></tr>' +
-          rsRenderYebiTeamRows(answers.teamMembers) +
+        // 2026-12-09 — 일반현황 표(4칸 구조)와 팀 구성 표(5칸 구조)를 같은 <table>
+        // 안에 colspan으로 섞어 넣으면 table-layout:fixed가 열 너비를 어긋나게
+        // 잡아 "찌그러져 보인다"는 리포트(choi처럼 일반현황 행이 많을수록 더
+        // 눈에 띔) — 열 개수가 다른 두 표는 별도 <table>로 완전히 분리한다.
+        return '<table class="rs-yebi-general-table">' + rowsHtml + '</table>' +
+          '<div class="rs-yebi-team-edit-title">팀 구성 현황 (대표자 본인 제외)</div>' +
+          '<table class="rs-yebi-team-table">' +
+            '<tr class="rs-yebi-table-head"><th>순번</th><th>직위</th><th>담당 업무</th><th>보유 역량(경력 및 학력 등)</th><th>구성 상태</th></tr>' +
+            rsRenderYebiTeamRows(answers.teamMembers) +
           '</table>';
       }
       window.RS_YEBI_TEAM_ROWS = (answers.teamMembers && answers.teamMembers.length) ? answers.teamMembers.slice() : [{}];
