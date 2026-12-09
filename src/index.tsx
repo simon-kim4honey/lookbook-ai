@@ -5455,7 +5455,7 @@ app.get('/gov-support', async (c) => {
       document.getElementById('gsNextBtn').disabled = false;
     }
 
-    var GS_WIZARD_READY = ['modu-startup','yebi','choi','hope-return','youth-academy','local-creator','innov-sop','export-voucher','smart-store','online-channel','innov-voucher','standard'];
+    var GS_WIZARD_READY = ['modu-startup','yebi','choi','hope-return','youth-academy','local-creator','sosigin','innov-sop','export-voucher','smart-store','online-channel','innov-voucher','standard'];
 
     async function goToGsWizard() {
       if (!gsSelected) return;
@@ -5683,7 +5683,7 @@ app.get('/gov-support', async (c) => {
 // "AI가 초안을 만들어주는 기능은 아직 준비 중"으로 안내한다(gsIsGenerationReady 참고).
 // 여기서는 입력 수집 + 중간 저장(자동 저장 + 수동 "임시저장" 버튼)까지만 다룬다.
 // ────────────────────────────────────────────────────
-const GS_WIZARD_READY_IDS = ['modu-startup', 'yebi', 'choi', 'hope-return', 'youth-academy', 'local-creator', 'innov-sop', 'export-voucher', 'smart-store', 'online-channel', 'innov-voucher', 'standard']
+const GS_WIZARD_READY_IDS = ['modu-startup', 'yebi', 'choi', 'hope-return', 'youth-academy', 'local-creator', 'sosigin', 'innov-sop', 'export-voucher', 'smart-store', 'online-channel', 'innov-voucher', 'standard']
 
 app.post('/api/gov-support/projects', async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
@@ -7284,6 +7284,522 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
         var data = await res.json();
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
         // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
+        wzRenderGenPreview(data.sections || []);
+        wzUpdateGenProgress(data.completedCount, data.totalCategories);
+        if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.status === 'failed') {
+          showToast(data.message || '초안 생성에 실패했어요. 다시 시도해주세요.', 'error');
+          document.getElementById('wzDoneBoxLoading').style.display = 'none';
+          document.getElementById('wzDoneBoxIdle').style.display = 'block';
+          return;
+        }
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
+      } catch (e) {
+        setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000);
+      }
+    }
+
+    function wzPrevStep() {
+      if (wzCurrentStep === 1) return;
+      wzCollectStep(wzCurrentStep);
+      wzShowStep(wzCurrentStep - 1);
+    }
+
+    wzLoad();
+    ${gsWizardHintClientScript()}
+    ${gsGenPreviewScript()}
+  </script>
+  <style>${gsWizardHintStyle()}${gsGenPreviewStyle()}</style>
+  `
+}
+
+// 2026-12-09: "소공인 판로개척 지원사업"(sosigin) 추가 요청 — 수출바우처와 같은
+// 이유로 전용 위저드로 분리한다. 이 사업은 "신규 창업 아이디어"가 아니라 "이미
+// 운영 중인 소공인의 기존 제품·회사"에 대한 수행계획서(기업명/설립일/운영역량/
+// 제품구분 체크박스/생산유형/사업모델/인증특허 현황/TRACKⅡ 신청항목 등)라, 기존
+// 12단계 공유 위저드(신규 브랜드 창업 아이디어용 질문)와 질문 구성 자체가 전혀
+// 다르다.
+function gsSosiginWizardHtml(c: any, projectId: string): string {
+  const productCategoryOptions = ['식품', '의류', '패션잡화', '애견용품', '생활가전', '주방가전', 'AV기기', 'PC', '멀티미디어', '차량용품', '조명기기', '가구/홈인테리어', '유아용품', '스포츠용품', '건강보조기기', '생활용품', '주방용품', '뷰티용품', '산업용기계/장비/부품', '기타']
+
+  const certRows = [1, 2, 3].map((i) => `
+    <div class="wz-dynrow">
+      <div class="wz-dynrow-head"><span>인증·특허 ${i}</span></div>
+      <div class="wz-dynrow-grid">
+        <div class="wz-dynrow-cell"><label>명칭</label><input type="text" class="wz-input" id="f_cert${i}_name" maxlength="40" placeholder="예: KC인증" /></div>
+        <div class="wz-dynrow-cell"><label>발급기관</label><input type="text" class="wz-input" id="f_cert${i}_org" maxlength="40" placeholder="예: 한국산업기술시험원" /></div>
+        <div class="wz-dynrow-cell"><label>내용</label><input type="text" class="wz-input" id="f_cert${i}_detail" maxlength="60" placeholder="예: 전기용품 안전인증" /></div>
+        <div class="wz-dynrow-cell"><label>취득일자</label><input type="text" class="wz-input" id="f_cert${i}_date" maxlength="20" placeholder="예: 2025.03" /></div>
+      </div>
+    </div>
+  `).join('')
+
+  return `
+  <div class="toast-container" id="toastContainer"></div>
+
+  <style>
+    body { background: #F2F4F6; }
+    .wz-wrap { min-height: 100vh; padding: 0 0 100px; background: #F2F4F6; }
+    .wz-inner { max-width: 480px; margin: 0 auto; padding: 0 16px; }
+    .wz-header { position: sticky; top: 0; z-index: 10; background: #F2F4F6; padding: 14px 16px; display: flex; align-items: center; gap: 10px; max-width: 480px; margin: 0 auto; }
+    .wz-progress { flex: 1; height: 6px; background: #E5E8EB; border-radius: 999px; overflow: hidden; }
+    .wz-progress-bar { height: 100%; background: #3182F6; border-radius: 999px; transition: width .2s; width: 9%; }
+    .wz-save-btn { font-size: 12.5px; font-weight: 700; color: #3182F6; background: #EAF2FF; border: none; border-radius: 999px; padding: 7px 12px; cursor: pointer; flex-shrink: 0; white-space: nowrap; }
+    .wz-step { display: none; }
+    .wz-step.active { display: block; }
+    .wz-step-label { font-size: 12.5px; font-weight: 700; color: #3182F6; margin: 8px 0 4px; }
+    .wz-step h2 { font-size: 21px; font-weight: 800; color: #191F28; margin: 0 0 20px; line-height: 1.3; }
+    .wz-field { margin-bottom: 18px; }
+    .wz-field-label { font-size: 13.5px; font-weight: 700; color: #333D4B; margin-bottom: 8px; }
+    .wz-field-hint { font-size: 12px; color: #8B95A1; margin-top: 6px; line-height: 1.5; }
+    .wz-required { color: #F04452; font-weight: 800; }
+    .wz-char-counter { text-align: right; font-size: 11px; color: #B0B8C1; margin-top: 4px; }
+    .wz-char-counter.wz-char-counter-near { color: #F04452; font-weight: 600; }
+    .wz-input.wz-invalid, .wz-chip-row.wz-invalid { border-color: #F04452 !important; box-shadow: 0 0 0 2px rgba(240,68,82,0.15); border-radius: 12px; }
+    .wz-input, .wz-textarea, .wz-select { width: 100%; box-sizing: border-box; padding: 13px 14px; border: 1px solid #E5E8EB; border-radius: 12px; font-size: 15px; color: #191F28; background: #FFFFFF; font-family: inherit; }
+    .wz-textarea { min-height: 90px; resize: vertical; line-height: 1.5; }
+    .wz-chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .wz-chip { padding: 10px 16px; border: 1px solid #E5E8EB; border-radius: 999px; background: #FFFFFF; font-size: 13.5px; color: #4E5968; cursor: pointer; }
+    .wz-chip.on { background: #3182F6; border-color: #3182F6; color: #fff; font-weight: 700; }
+    .wz-dynrow { background: #F9FAFB; border: 1px solid #E5E8EB; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+    .wz-dynrow-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 700; color: #4E5968; margin-bottom: 8px; }
+    .wz-dynrow-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .wz-dynrow-cell label { display: block; font-size: 11px; color: #8B95A1; font-weight: 600; margin-bottom: 3px; }
+    .wz-nav-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-top: 1px solid #E5E8EB; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 20; display: flex; gap: 8px; max-width: 480px; margin: 0 auto; }
+    .wz-nav-btn { flex: 1; padding: 15px; border-radius: 14px; font-size: 15.5px; font-weight: 700; cursor: pointer; border: none; }
+    .wz-nav-prev { background: #F2F4F6; color: #4E5968; flex: 0 0 90px; }
+    .wz-nav-next { background: #3182F6; color: #fff; }
+    .wz-done-box { text-align: center; padding: 40px 10px; }
+    .wz-done-box .wz-done-icon { font-size: 44px; margin-bottom: 14px; }
+    .wz-done-box h2 { font-size: 20px; margin-bottom: 10px; }
+    .wz-done-box p { font-size: 14px; color: #4E5968; line-height: 1.6; margin-bottom: 24px; }
+  </style>
+
+  <div class="wz-wrap">
+    ${govSupportTopNav(c, 480)}
+    <div class="wz-header">
+      <div class="wz-progress"><div class="wz-progress-bar" id="wzProgressBar"></div></div>
+      <button type="button" class="wz-save-btn" onclick="wzManualSave()">임시 저장</button>
+    </div>
+
+    <div class="wz-inner">
+      <div id="wzLoading" style="text-align:center;padding:60px 0;color:#8B95A1;font-size:14px;">불러오는 중...</div>
+      <form id="wzForm" style="display:none;">
+
+        <div class="wz-step active" data-step="1">
+          <div class="wz-step-label">1 / 8 · 기업 개요</div>
+          <h2>어떤 기업인가요?</h2>
+          <div class="wz-field">
+            <div class="wz-field-label">기업명 <span class="wz-required">*</span></div>
+            <input type="text" class="wz-input" id="f_companyName" placeholder="예: (주)한빛공방" maxlength="40" data-required="1" />
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">설립일 <span class="wz-required">*</span></div>
+            <input type="text" class="wz-input" id="f_foundedDate" placeholder="예: 2021.03.15" maxlength="20" data-required="1" />
+          </div>
+        </div>
+
+        <div class="wz-step" data-step="2">
+          <div class="wz-step-label">2 / 8 · 운영역량</div>
+          <h2>국내외 판로개척 조직·인력이 있나요?</h2>
+          <div class="wz-field">
+            <div class="wz-field-label">국내 전담조직 <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="orgDomestic" data-required="1">
+              ${['있음', '없음'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">국내 전담인력 <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="staffDomestic" data-required="1">
+              ${['있음', '없음'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">국내 홈페이지 URL (선택)</div>
+            <input type="text" class="wz-input" id="f_homepageDomestic" placeholder="예: https://hanbit-studio.co.kr" maxlength="100" />
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">국외 전담조직 <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="orgForeign" data-required="1">
+              ${['있음', '없음'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">국외 전담인력 <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="staffForeign" data-required="1">
+              ${['있음', '없음'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">국외 홈페이지 URL (선택)</div>
+            <input type="text" class="wz-input" id="f_homepageForeign" placeholder="해당 시 입력" maxlength="100" />
+          </div>
+        </div>
+
+        <div class="wz-step" data-step="3">
+          <div class="wz-step-label">3 / 8 · 회사소개</div>
+          <h2>회사를 소개해주세요</h2>
+          <div class="wz-field">
+            <div class="wz-field-label">회사소개 <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">비즈니스모델, 주요 경쟁력, 차별점 등을 위주로 5줄 이내로.</div>
+            <textarea class="wz-textarea" id="f_companyIntro" placeholder="예: 천연 염색 원단을 자체 생산해 친환경 생활소품을 제작·판매한다. 전 공정 국내 생산과 수작업 마감이 강점이며, 지역 공방·편집숍 입점을 중심으로 성장해왔다." maxlength="400" data-required="1"></textarea>
+          </div>
+        </div>
+
+        <div class="wz-step" data-step="4">
+          <div class="wz-step-label">4 / 8 · 제품 분류</div>
+          <h2>어떤 제품을 만드시나요?</h2>
+          <div class="wz-field">
+            <div class="wz-field-label">제품구분 (해당하는 것 모두 선택) <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="productCategory" data-multi="1" data-required="1">
+              ${productCategoryOptions.map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">자체공장 <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="ownFactory" data-required="1">
+              ${['있음', '없음'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">생산유형 <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="productionType" data-required="1">
+              ${['직접(자체)생산', '위탁생산(아웃소싱)'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">생산방식 <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="productionFlow" data-required="1">
+              ${['선주문-후생산', '선생산-후판매'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">사업모델 (중복선택 가능) <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="bizModel" data-multi="1" data-required="1">
+              ${['B2G', 'B2B', 'B2C'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="wz-step" data-step="5">
+          <div class="wz-step-label">5 / 8 · 대표 제품 정보</div>
+          <h2>대표 제품을 알려주세요</h2>
+          <div class="wz-field">
+            <div class="wz-field-label">제품명 <span class="wz-required">*</span></div>
+            <input type="text" class="wz-input" id="f_productName" placeholder="예: 천연염색 리넨 테이블러너" maxlength="40" data-required="1" />
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">제품가격 <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">시중에서 판매되고 있는 소비자가격.</div>
+            <input type="text" class="wz-input" id="f_productPrice" placeholder="예: 38,000원" maxlength="30" data-required="1" />
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">제품기본정보 <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">제품 특징을 한 줄로 간략하게.</div>
+            <input type="text" class="wz-input" id="f_productInfo" placeholder="예: 천연 쪽염색 리넨 원단, 전량 국내 수작업 제작" maxlength="80" data-required="1" />
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">제품구성 (선택)</div>
+            <input type="text" class="wz-input" id="f_productComposition" placeholder="예: 테이블러너 1개, 세탁 안내서 동봉" maxlength="80" />
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">주판매처 (선택)</div>
+            <input type="text" class="wz-input" id="f_mainSalesChannel" placeholder="예: 자사몰, 지역 편집숍 3곳" maxlength="80" />
+          </div>
+        </div>
+
+        <div class="wz-step" data-step="6">
+          <div class="wz-step-label">6 / 8 · 제품 경쟁력</div>
+          <h2>타사 제품과 어떻게 다른가요?</h2>
+          <div class="wz-field">
+            <div class="wz-field-label">제품특징상세 <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">시장성, 가격경쟁력, 품질 및 기술력, 디자인 및 창의성 등 자사 제품역량을 상세히.</div>
+            <textarea class="wz-textarea" id="f_productDetail" placeholder="예: 1) 가격경쟁력 - 자체 염색 공정으로 경쟁사 대비 20% 저렴 2) 제품의 특수성 - 화학 염료 없는 천연 쪽염색" maxlength="1000" data-required="1"></textarea>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">인증·특허 현황 (선택)</div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">특허, 시험성적서 등 제품관련 주요 인증현황. 없으면 비워두세요.</div>
+            ${certRows}
+          </div>
+        </div>
+
+        <div class="wz-step" data-step="7">
+          <div class="wz-step-label">7 / 8 · 판로개척 현황 및 지원배경</div>
+          <h2>판로개척을 위해 무엇을 준비해왔나요?</h2>
+          <div class="wz-field">
+            <div class="wz-field-label">판로개척노력(현황) <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">시장 환경분석, 판로개척·확대를 위한 사전준비(전담인력채용, 인증획득, 홈페이지구축, SNS활용 등).</div>
+            <textarea class="wz-textarea" id="f_channelEffort" placeholder="예: 인스타그램·네이버스마트스토어 운영 중이며, 올해 초 자사몰을 새로 구축했다. 지역 편집숍 3곳에 입점했고, 추가 입점처를 발굴 중이다." maxlength="500" data-required="1"></textarea>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">신청유형 <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="applyType" data-required="1">
+              ${['국내', '해외'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">지원배경 및 기대효과 <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">사업을 신청하게 된 이유, 신청유형에 맞는 사업목표(목표시장 및 목표 매출액) 및 기대효과.</div>
+            <textarea class="wz-textarea" id="f_supportBackground" placeholder="예: 자사몰만으로는 매출 확대에 한계가 있어, 오프라인 편집숍 입점을 통해 올해 매출 30% 성장을 목표로 한다." maxlength="500" data-required="1"></textarea>
+          </div>
+        </div>
+
+        <div class="wz-step" data-step="8">
+          <div class="wz-step-label">8 / 8 · 신청항목 및 수행계획</div>
+          <h2>어떤 지원을 신청하시나요?</h2>
+          <div class="wz-field">
+            <div class="wz-field-label">TRACKⅡ 신청항목 (중복신청 가능) <span class="wz-required">*</span></div>
+            <div class="wz-chip-row" data-field="trackItems" data-multi="1" data-required="1">
+              ${['전시회참가', '브랜드강화', '오프라인 매장입점'].map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
+            </div>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">수행계획 및 세부목표 <span class="wz-required">*</span></div>
+            <div class="wz-field-hint" style="margin:0 0 8px;">선택한 항목으로 수행계획과 달성목표를 상세히. 예산(국고보조금/자기부담금)도 가능하면 함께.</div>
+            <textarea class="wz-textarea" id="f_executionPlan" placeholder="예: 예산 1,000만원(국고 700만원, 자부담 300만원) — 국내 OO전시회 참가 및 바이어 상담회 참가, 목표는 신규 거래처 3곳 확보." maxlength="600" data-required="1"></textarea>
+          </div>
+          <div class="wz-field">
+            <div class="wz-field-label">향후계획 (선택)</div>
+            <textarea class="wz-textarea" id="f_futurePlan" placeholder="이번 지원사업 이후의 추가 확장 계획이 있다면 적어주세요." maxlength="400"></textarea>
+          </div>
+        </div>
+
+      </form>
+
+      <div class="wz-step" id="wzDoneStep" style="display:none;">
+        <div class="wz-done-box" id="wzDoneBoxIdle">
+          <div class="wz-done-icon">✅</div>
+          <h2>입력이 끝났어요</h2>
+          <p>입력하신 내용으로 AI가 초안을 만들어드릴게요.</p>
+          <button type="button" class="wz-nav-btn wz-nav-next" id="wzGenerateBtn" style="display:inline-block;padding:15px 28px;" onclick="wzStartGenerate()">AI 초안 생성하기</button>
+        </div>
+        <div class="wz-done-box" id="wzDoneBoxLoading" style="display:none;">
+          <div class="wz-done-icon">✨</div>
+          <h2>초안을 작성하고 있어요</h2>
+          <p>최대 1~2분 정도 걸릴 수 있어요.</p>
+          <div class="wz-gen-progress-wrap" id="wzGenProgressWrap" style="display:none;">
+            <div class="wz-gen-progress-bar"><div class="wz-gen-progress-fill" id="wzGenProgressFill"></div></div>
+            <div class="wz-gen-progress-label" id="wzGenProgressLabel"></div>
+          </div>
+          <div id="wzGenPreview" class="wz-gen-preview"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wz-nav-bar" id="wzNavBar" style="display:none;">
+      <button type="button" class="wz-nav-btn wz-nav-prev" id="wzPrevBtn" onclick="wzPrevStep()">이전</button>
+      <button type="button" class="wz-nav-btn wz-nav-next" id="wzNextBtn" onclick="wzNextStep()">다음</button>
+    </div>
+  </div>
+
+  <script>
+    var WZ_PROJECT_ID = ${JSON.stringify(projectId)};
+    var WZ_TOTAL_STEPS = 8;
+    var wzCurrentStep = 1;
+    var wzAnswers = {};
+
+    function authHeaders() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      return { 'X-Session-Token': token, 'Content-Type': 'application/json' };
+    }
+    function val(id) { var el = document.getElementById(id); return el ? el.value : ''; }
+
+    async function wzLoad() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
+      try {
+        var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID, { headers: authHeaders() });
+        if (res.status === 401) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
+        var data = await res.json();
+        if (!data.success) { showToast(data.message || '불러오기에 실패했어요.', 'error'); location.href = '/gov-support'; return; }
+
+        if (data.project.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
+        if (data.project.status === 'generating') {
+          document.getElementById('wzLoading').style.display = 'none';
+          document.getElementById('wzForm').style.display = 'none';
+          document.getElementById('wzNavBar').style.display = 'none';
+          document.getElementById('wzDoneStep').style.display = 'block';
+          document.getElementById('wzDoneBoxIdle').style.display = 'none';
+          document.getElementById('wzDoneBoxLoading').style.display = 'block';
+          wzShowGenProgressPlaceholder();
+          document.getElementById('wzProgressBar').style.width = '100%';
+          wzPollGenerationStatus(0);
+          return;
+        }
+
+        wzAnswers = data.project.answers || {};
+        wzFillFormFromAnswers();
+
+        document.getElementById('wzLoading').style.display = 'none';
+        document.getElementById('wzForm').style.display = 'block';
+        document.getElementById('wzNavBar').style.display = 'flex';
+        wzShowStep(1);
+      } catch (e) {
+        showToast('네트워크 오류가 발생했어요.', 'error');
+      }
+    }
+
+    function wzEnsureCharCounter(el) {
+      var max = parseInt(el.getAttribute('maxlength') || '', 10);
+      if (!max) return;
+      var next = el.nextElementSibling;
+      var counter = (next && next.classList && next.classList.contains('wz-char-counter')) ? next : null;
+      if (!counter) {
+        counter = document.createElement('div');
+        counter.className = 'wz-char-counter';
+        el.insertAdjacentElement('afterend', counter);
+      }
+      function update() {
+        var len = el.value.length;
+        counter.textContent = len + ' / ' + max;
+        counter.classList.toggle('wz-char-counter-near', len >= max * 0.9);
+      }
+      if (!el.dataset.wzCounterBound) {
+        el.addEventListener('input', update);
+        el.dataset.wzCounterBound = '1';
+      }
+      update();
+    }
+
+    function wzFillFormFromAnswers() {
+      document.querySelectorAll('#wzForm input[id^="f_"], #wzForm textarea[id^="f_"]').forEach(function (el) {
+        var key = el.id.slice(2);
+        if (wzAnswers[key] !== undefined) el.value = wzAnswers[key];
+        wzEnsureCharCounter(el);
+      });
+      document.querySelectorAll('.wz-chip-row').forEach(function (row) {
+        var field = row.getAttribute('data-field');
+        var val2 = wzAnswers[field];
+        if (val2 === undefined) return;
+        var selected = Array.isArray(val2) ? val2 : [val2];
+        row.querySelectorAll('.wz-chip').forEach(function (chip) {
+          chip.classList.toggle('on', selected.indexOf(chip.getAttribute('data-value')) !== -1);
+        });
+      });
+    }
+
+    document.addEventListener('click', function (e) {
+      var chip = e.target.closest('.wz-chip');
+      if (!chip) return;
+      var row = chip.parentElement;
+      var multi = row.getAttribute('data-multi');
+      if (multi) {
+        chip.classList.toggle('on');
+      } else {
+        row.querySelectorAll('.wz-chip').forEach(function (c) { c.classList.remove('on'); });
+        chip.classList.add('on');
+      }
+    });
+
+    function wzCollectStep(stepNum) {
+      var stepEl = document.querySelector('.wz-step[data-step="' + stepNum + '"]');
+      if (!stepEl) return;
+      var patch = {};
+      stepEl.querySelectorAll('input[id^="f_"], textarea[id^="f_"]').forEach(function (el) {
+        patch[el.id.slice(2)] = el.value;
+      });
+      stepEl.querySelectorAll('.wz-chip-row').forEach(function (row) {
+        var field = row.getAttribute('data-field');
+        var multi = row.getAttribute('data-multi');
+        var onChips = Array.prototype.slice.call(row.querySelectorAll('.wz-chip.on')).map(function (ch) { return ch.getAttribute('data-value'); });
+        patch[field] = multi ? onChips : (onChips[0] || '');
+      });
+      Object.assign(wzAnswers, patch);
+      return patch;
+    }
+
+    function wzAutoSave() {
+      fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/answers', {
+        method: 'PATCH', headers: authHeaders(), body: JSON.stringify({ answers: wzAnswers }),
+      }).catch(function () {});
+    }
+
+    function wzManualSave() {
+      wzCollectStep(wzCurrentStep);
+      wzAutoSave();
+      showToast('임시 저장됐어요.', 'success');
+    }
+
+    function wzShowStep(n) {
+      document.querySelectorAll('.wz-step[data-step]').forEach(function (el) {
+        el.classList.toggle('active', Number(el.getAttribute('data-step')) === n);
+      });
+      wzCurrentStep = n;
+      document.getElementById('wzProgressBar').style.width = (n / WZ_TOTAL_STEPS * 100) + '%';
+      document.getElementById('wzPrevBtn').style.visibility = n === 1 ? 'hidden' : 'visible';
+      document.getElementById('wzNextBtn').textContent = n === WZ_TOTAL_STEPS ? '완료' : '다음';
+      window.scrollTo(0, 0);
+    }
+
+    function wzValidateStep(stepNum) {
+      var stepEl = document.querySelector('.wz-step[data-step="' + stepNum + '"]');
+      if (!stepEl) return true;
+      var firstInvalid = null;
+      stepEl.querySelectorAll('[data-required="1"]').forEach(function (el) {
+        var ok;
+        if (el.classList.contains('wz-chip-row')) {
+          ok = !!el.querySelector('.wz-chip.on');
+        } else {
+          ok = !!(el.value && el.value.trim());
+        }
+        el.classList.toggle('wz-invalid', !ok);
+        if (!ok && !firstInvalid) firstInvalid = el;
+      });
+      if (firstInvalid) {
+        firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        showToast('필수 항목(*)을 채워주세요.', 'error');
+        return false;
+      }
+      return true;
+    }
+
+    function wzNextStep() {
+      wzCollectStep(wzCurrentStep);
+      if (!wzValidateStep(wzCurrentStep)) return;
+      wzAutoSave();
+      if (wzCurrentStep === WZ_TOTAL_STEPS) {
+        document.getElementById('wzForm').style.display = 'none';
+        document.getElementById('wzNavBar').style.display = 'none';
+        document.getElementById('wzDoneStep').style.display = 'block';
+        return;
+      }
+      wzShowStep(wzCurrentStep + 1);
+    }
+
+    async function wzStartGenerate() {
+      document.getElementById('wzDoneBoxIdle').style.display = 'none';
+      document.getElementById('wzDoneBoxLoading').style.display = 'block';
+      wzShowGenProgressPlaceholder();
+      try {
+        var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generate', {
+          method: 'POST', headers: authHeaders(),
+        });
+        var data = await res.json();
+        if (!data.success) {
+          showToast(data.message || '초안 생성에 실패했어요.', 'error');
+          document.getElementById('wzDoneBoxLoading').style.display = 'none';
+          document.getElementById('wzDoneBoxIdle').style.display = 'block';
+          return;
+        }
+        wzPollGenerationStatus(0);
+      } catch (e) {
+        showToast('네트워크 오류가 발생했어요. 잠시 후 생성 버튼을 다시 눌러주세요.', 'error');
+        document.getElementById('wzDoneBoxLoading').style.display = 'none';
+        document.getElementById('wzDoneBoxIdle').style.display = 'block';
+      }
+    }
+
+    async function wzPollGenerationStatus(pollCount) {
+      if (pollCount > 100) {
+        showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
+        document.getElementById('wzDoneBoxLoading').style.display = 'none';
+        document.getElementById('wzDoneBoxIdle').style.display = 'block';
+        return;
+      }
+      try {
+        var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
+        var data = await res.json();
+        if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
         wzRenderGenPreview(data.sections || []);
         wzUpdateGenProgress(data.completedCount, data.totalCategories);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
@@ -9181,6 +9697,10 @@ app.get('/gov-support/wizard/:id', async (c) => {
   // 2026-11-06: 희망리턴패키지도 같은 이유로 전용 위저드로 분리한다.
   if (wzProject?.program_id === 'hope-return') {
     return c.html(htmlShell('희망리턴패키지(재창업) 작성', gsHopeReturnWizardHtml(c, projectId), '', '희망리턴패키지(재창업) 사업계획서 작성 — EZlook 지원사업 도우미', c.env.GA4_MEASUREMENT_ID))
+  }
+  // 2026-12-09: 소공인 판로개척 지원사업도 같은 이유로 전용 위저드로 분리한다.
+  if (wzProject?.program_id === 'sosigin') {
+    return c.html(htmlShell('소공인 판로개척 지원사업 작성', gsSosiginWizardHtml(c, projectId), '', '소공인 판로개척 지원사업 수행계획서 작성 — EZlook 지원사업 도우미', c.env.GA4_MEASUREMENT_ID))
   }
 
   // 어드민이 gov_support_sections에 구조를 등록한 프로그램은 코드 배포 없이 바로 생성 가능
@@ -11121,6 +11641,40 @@ function gsIcpPartnerTable(answers: any): any {
   return { headers: ['구분', '파트너명', '보유역량', '협업방안', '협력시기'], rows: rows.length ? rows : [['협력기관1', '협력기관 추후 발굴 예정', '-', '-', '-']] }
 }
 
+// 2026-12-09: 소공인 판로개척 지원사업(sosigin) — 기업명/설립일/제품 정보 등은
+// 위저드가 이미 정확한 값을 받아두고 있으므로, AI가 다시 짐작해 지어내지 않도록
+// 수출바우처·초기창업패키지와 같은 방식(computed)으로 답변값을 그대로 표에 옮긴다.
+function gsSosiginCompanyProfileTable(answers: any): any {
+  const rows = [
+    ['기업명', answers?.companyName || '-'],
+    ['설립일', answers?.foundedDate || '-'],
+    ['국내 전담조직', answers?.orgDomestic || '-'],
+    ['국내 전담인력', answers?.staffDomestic || '-'],
+    ['국내 홈페이지', answers?.homepageDomestic || '-'],
+    ['국외 전담조직', answers?.orgForeign || '-'],
+    ['국외 전담인력', answers?.staffForeign || '-'],
+    ['국외 홈페이지', answers?.homepageForeign || '-'],
+  ]
+  return { headers: ['항목', '내용'], rows }
+}
+function gsSosiginProductInfoTable(answers: any): any {
+  const rows = [
+    ['제품명', answers?.productName || '-'],
+    ['제품가격', answers?.productPrice || '-'],
+    ['제품기본정보', answers?.productInfo || '-'],
+    ['제품구성', answers?.productComposition || '-'],
+    ['주판매처', answers?.mainSalesChannel || '-'],
+  ]
+  return { headers: ['항목', '내용'], rows }
+}
+function gsSosiginCertTable(answers: any): any {
+  const rows = [1, 2, 3]
+    .map((i) => [answers?.[`cert${i}_name`], answers?.[`cert${i}_org`], answers?.[`cert${i}_detail`], answers?.[`cert${i}_date`]])
+    .filter(([name]) => name)
+    .map(([name, org, detail, date]) => [name, org || '-', detail || '-', date || '-'])
+  return { headers: ['명칭', '발급기관', '내용', '취득일자'], rows: rows.length ? rows : [['해당사항 없음', '-', '-', '-']] }
+}
+
 function gsResolveComputedValue(bindingKey: string | null | undefined, finance: any, competitorTable: any, answers?: any): any {
   if (!bindingKey) return null
   switch (bindingKey) {
@@ -11166,6 +11720,12 @@ function gsResolveComputedValue(bindingKey: string | null | undefined, finance: 
       return gsIcpTeamTable(answers || {})
     case 'icp.partners':
       return gsIcpPartnerTable(answers || {})
+    case 'sosigin.companyProfile':
+      return gsSosiginCompanyProfileTable(answers || {})
+    case 'sosigin.productInfo':
+      return gsSosiginProductInfoTable(answers || {})
+    case 'sosigin.certTable':
+      return gsSosiginCertTable(answers || {})
     default:
       return null
   }
@@ -14233,7 +14793,7 @@ app.get('/gov-support/result/:id', (c) => {
         // 산업재산권/R&D실적 등 멀티로우 표 다수) 노드 트리 본문의 "0-0." 정적 표로
         // 넣었다 — RS_YEBI_COVER의 고정 4토픽(PSST) 개요표/rsGeneralFieldRows를
         // 억지로 재사용하면 라벨이 안 맞거나 teamMembers를 엉뚱하게 덮어쓴다.
-        window.RS_YEBI_SKIN = ['yebi', 'choi', 'standard', 'export-voucher', 'hope-return', 'local-creator', 'youth-academy', 'modu-startup'].indexOf(data.programId) !== -1;
+        window.RS_YEBI_SKIN = ['yebi', 'choi', 'standard', 'export-voucher', 'hope-return', 'local-creator', 'youth-academy', 'modu-startup', 'sosigin'].indexOf(data.programId) !== -1;
         window.RS_YEBI_COVER = ['yebi', 'choi', 'standard'].indexOf(data.programId) !== -1;
         window.RS_GEN_PROGRAM_ID = data.programId;
         var hr = '<hr style="border:none;border-top:1px solid #E5E8EB;margin:28px 0;" />';
