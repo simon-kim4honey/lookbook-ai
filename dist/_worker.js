@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=[`yebi`,`choi`,`standard`],My=`mxid4uof`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
+`,jy=[`yebi`,`choi`,`standard`],My=`mxid4z9l`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -8128,7 +8128,8 @@ ${JSON.stringify(f)}
     .rs-paywall-price-orig { font-size: 11.5px; color: #8B95A1; text-decoration: line-through; margin-right: 2px; }
     .rs-paywall-credit-toggle { font-size: 12.5px; color: #4E5968; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; margin-bottom: 8px; }
     .rs-paywall-credit-toggle input { cursor: pointer; }
-    .rs-paywall-voucher-btn { display: block; width: 100%; box-sizing: border-box; font-size: 14px; font-weight: 700; color: #3182F6; background: #EAF2FF; border: none; border-radius: 999px; padding: 11px 18px; cursor: pointer; white-space: nowrap; margin-bottom: 8px; }
+    .rs-paywall-voucher-btn { position: relative; flex: 0 0 52px; width: 52px; height: 52px; border-radius: 14px; background: #3182F6; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .rs-paywall-voucher-btn svg { width: 80%; height: 80%; color: #fff; }
     .rs-paywall-voucher-btn:disabled { opacity: .6; cursor: default; }
     /* 2026-12-04 — "결제하기"/"세트구매하기" 좌우 2버튼 (가격·할인율은 버튼 안에 표시).
        /gov-support 페이지의 동영상강의 탭(vcPaywall)과 동일 구조 — 이 페이지는 별도
@@ -9418,8 +9419,13 @@ ${JSON.stringify(f)}
         : '';
       // 2026-12-04 사용자 지시 — 세트 상품(사업계획서 생성+동영상강의) 구매로 받은
       // 이용권이 있으면 결제 대신 바로 무료로 잠금해제할 수 있게 안내한다.
+      // 2026-12-11 사용자 지시 — 전체 폭 텍스트 버튼 대신, 지원사업 목록 화면의
+      // 이용권 버튼과 동일한 정사각형 선물상자 아이콘 버튼으로 통일(결제/세트구매
+      // 버튼 옆에 나란히). title 속성으로 PC 호버 시 설명을 보여준다.
       var voucherBtn = data.govVoucherAvailable
-        ? '<button type="button" class="rs-paywall-voucher-btn" id="rsRedeemVoucherBtn" onclick="rsRedeemVoucher()">🎟️ 이용권으로 무료 잠금해제</button>'
+        ? '<button type="button" class="rs-paywall-voucher-btn" id="rsRedeemVoucherBtn" onclick="rsRedeemVoucher()" title="이용권으로 무료 잠금해제" aria-label="이용권으로 무료 잠금해제">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"></rect><path d="M12 8v13"></path><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"></path><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8"></path><path d="M16.5 8a2.5 2.5 0 0 0 0-5C13 3 12 8 12 8"></path></svg>' +
+          '</button>'
         : '';
       // 2026-12-04 사용자 지시 — 하단 바에 내용이 너무 많아서 "결제하기"/"세트구매하기"
       // 버튼 두 개를 좌우로 두고, 가격과 할인율을 버튼 안에 바로 표시한다(동영상강의
@@ -9432,9 +9438,9 @@ ${JSON.stringify(f)}
           '</button>'
         : '';
       return '<div class="rs-paywall">' +
-        voucherBtn +
         creditsToggle +
         '<div class="buy-split-row">' +
+          voucherBtn +
           '<button type="button" class="buy-split-btn buy-split-btn-primary" id="rsUnlockBtn" onclick="rsStartUnlockPayment()">' +
             '<span class="buy-split-label">결제하기</span>' +
             (price.isPromo ? '<span class="rs-paywall-price-orig">${Cx.toLocaleString()}원</span>' : '') +
