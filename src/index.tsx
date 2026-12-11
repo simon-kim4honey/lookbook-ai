@@ -4984,6 +4984,7 @@ app.get('/gov-support/my', (c) => {
     .gsm-badge { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
     .gsm-badge-draft { background: #FFF3DB; color: #B8860B; }
     .gsm-badge-generated { background: #EAF2FF; color: #3182F6; }
+    .gsm-badge-unlocked { background: #E6F9EE; color: #1A9C57; }
     .gsm-card-date { font-size: 12px; color: #8B95A1; }
     .gsm-pagination { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 18px; flex-wrap: wrap; }
     .gsm-page-btn { min-width: 34px; height: 34px; padding: 0 8px; border: 1px solid #E5E8EB; background: #FFFFFF; border-radius: 10px; color: #4E5968; font-size: 13px; font-weight: 600; cursor: pointer; }
@@ -5008,7 +5009,7 @@ app.get('/gov-support/my', (c) => {
       var token = localStorage.getItem('lookbook_token') || '';
       return { 'X-Session-Token': token };
     }
-    var GSM_STATUS_LABEL = { draft: '작성중', generated: '생성완료' };
+    var GSM_STATUS_LABEL = { draft: '작성중', generated: '생성완료', unlocked: '구매완료' };
     // 카드가 많아지면 한 페이지에 다 늘어놓는 대신 하단에 페이지 번호를 둬서 끊어 보여준다
     // (사용자 리포트: "스크롤 너무 길다") — 목록 자체는 이미 한 번에 전부 받아오므로
     // 서버 변경 없이 화면에서만 나눠서 그린다.
@@ -5017,8 +5018,9 @@ app.get('/gov-support/my', (c) => {
     var gsmCurrentPage = 1;
     function gsmRenderCard(p) {
       var href = p.status === 'generated' ? ('/gov-support/result/' + p.id) : ('/gov-support/wizard/' + p.id);
-      var badgeClass = p.status === 'generated' ? 'gsm-badge-generated' : 'gsm-badge-draft';
-      var badgeLabel = GSM_STATUS_LABEL[p.status] || p.status;
+      var displayStatus = (p.status === 'generated' && p.unlocked_at) ? 'unlocked' : p.status;
+      var badgeClass = displayStatus === 'unlocked' ? 'gsm-badge-unlocked' : (displayStatus === 'generated' ? 'gsm-badge-generated' : 'gsm-badge-draft');
+      var badgeLabel = GSM_STATUS_LABEL[displayStatus] || displayStatus;
       var dateStr = (p.updated_at || p.created_at || '').slice(0, 16).replace('T', ' ');
       return '<a class="gsm-card" href="' + href + '">' +
         '<div class="gsm-card-top"><span class="gsm-card-name">' + p.program_name + '</span>' +
@@ -5790,7 +5792,7 @@ app.get('/api/gov-support/projects', async (c) => {
     if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
 
     const { results } = await db.prepare(
-      `SELECT id, program_id, program_name, status, created_at, updated_at, generated_at FROM gov_support_projects WHERE user_id = ? ORDER BY updated_at DESC`
+      `SELECT id, program_id, program_name, status, created_at, updated_at, generated_at, unlocked_at FROM gov_support_projects WHERE user_id = ? ORDER BY updated_at DESC`
     ).bind(sess.user_id).all()
     return c.json({ success: true, projects: results || [] })
   } catch (err: any) {
