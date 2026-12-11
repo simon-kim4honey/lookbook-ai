@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=[`yebi`,`choi`,`standard`],Ty=`mxi9z4oh`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
+`,wy=[`yebi`,`choi`,`standard`],Ty=`mxib59as`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3235,7 +3235,8 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     /* 2026-12-11 사용자 지시 — 긴 배너 대신 "다음" 버튼 옆 쿠폰 아이콘 버튼(뱃지+툴팁)으로 교체 */
     .gs-next-bar-row { display: flex; align-items: center; gap: 10px; max-width: 448px; margin: 0 auto; }
     .gs-coupon-wrap { position: relative; flex: 0 0 auto; }
-    .gs-coupon-btn { position: relative; width: 52px; height: 52px; border-radius: 14px; background: #EAF2FF; border: 1px solid #B9D8FF; display: flex; align-items: center; justify-content: center; font-size: 22px; cursor: pointer; }
+    .gs-coupon-btn { position: relative; width: 52px; height: 52px; border-radius: 14px; background: #3182F6; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .gs-coupon-btn svg { width: 80%; height: 80%; color: #fff; }
     .gs-coupon-badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: #F04452; color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; line-height: 1; }
     .gs-coupon-tooltip { position: absolute; bottom: 64px; right: 0; width: 230px; background: #191F28; color: #fff; font-size: 12.5px; line-height: 1.6; padding: 12px 14px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.2); display: none; text-align: left; }
     .gs-coupon-tooltip::after { content: ''; position: absolute; bottom: -5px; right: 18px; width: 10px; height: 10px; background: #191F28; transform: rotate(45deg); }
@@ -3393,7 +3394,8 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
         <button type="button" class="gs-next-btn" id="gsNextBtn" disabled onclick="goToGsWizard()">다음</button>
         <div class="gs-coupon-wrap" id="gsCouponWrap" style="display:none;">
           <button type="button" class="gs-coupon-btn" id="gsCouponBtn" onclick="gsToggleCouponTooltip(event)" aria-label="보유 이용권">
-            🎟️<span class="gs-coupon-badge" id="gsCouponBadge" style="display:none;"></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"></rect><path d="M12 8v13"></path><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"></path><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8"></path><path d="M16.5 8a2.5 2.5 0 0 0 0-5C13 3 12 8 12 8"></path></svg>
+            <span class="gs-coupon-badge" id="gsCouponBadge" style="display:none;"></span>
           </button>
           <div class="gs-coupon-tooltip" id="gsCouponTooltip"></div>
         </div>
