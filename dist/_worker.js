@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=[`yebi`,`choi`,`standard`],Ty=`mxib9gvx`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
+`,wy=[`yebi`,`choi`,`standard`],Ty=`mxibmo2f`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -4235,7 +4235,7 @@ ${JSON.stringify(f)}
         <div class="wz-done-box" id="wzDoneBoxLoading" style="display:none;">
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
-          <p>최대 1~2분 정도 걸릴 수 있어요.</p>
+          <p>일반적으로 3~5분 정도 걸리고 있어요.</p>
           <div class="wz-gen-progress-wrap" id="wzGenProgressWrap" style="display:none;">
             <div class="wz-gen-progress-bar"><div class="wz-gen-progress-fill" id="wzGenProgressFill"></div></div>
             <div class="wz-gen-progress-label" id="wzGenProgressLabel"></div>
@@ -4486,8 +4486,8 @@ ${JSON.stringify(f)}
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
         var data = await res.json();
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
-        // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
-        wzRenderGenPreview(data.sections || []);
+        // 2026-12-11 사용자 지시 — 생성 중 실시간 미리보기를 금지한다(완료 후 결과
+        // 페이지의 1페이지 미리보기만 유지). wzGenPreview는 더 이상 채우지 않는다.
         wzUpdateGenProgress(data.completedCount, data.totalCategories);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
@@ -4765,7 +4765,7 @@ ${JSON.stringify(f)}
         <div class="wz-done-box" id="wzDoneBoxLoading" style="display:none;">
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
-          <p>최대 1~2분 정도 걸릴 수 있어요.</p>
+          <p>일반적으로 3~5분 정도 걸리고 있어요.</p>
           <div class="wz-gen-progress-wrap" id="wzGenProgressWrap" style="display:none;">
             <div class="wz-gen-progress-bar"><div class="wz-gen-progress-fill" id="wzGenProgressFill"></div></div>
             <div class="wz-gen-progress-label" id="wzGenProgressLabel"></div>
@@ -4989,7 +4989,8 @@ ${JSON.stringify(f)}
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
         var data = await res.json();
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
-        wzRenderGenPreview(data.sections || []);
+        // 2026-12-11 사용자 지시 — 생성 중 실시간 미리보기를 금지한다(완료 후 결과
+        // 페이지의 1페이지 미리보기만 유지). wzGenPreview는 더 이상 채우지 않는다.
         wzUpdateGenProgress(data.completedCount, data.totalCategories);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
@@ -5386,7 +5387,7 @@ ${JSON.stringify(f)}
         <div class="wz-done-box" id="wzDoneBoxLoading" style="display:none;">
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
-          <p>최대 1~2분 정도 걸릴 수 있어요.</p>
+          <p>일반적으로 3~5분 정도 걸리고 있어요.</p>
           <div class="wz-gen-progress-wrap" id="wzGenProgressWrap" style="display:none;">
             <div class="wz-gen-progress-bar"><div class="wz-gen-progress-fill" id="wzGenProgressFill"></div></div>
             <div class="wz-gen-progress-label" id="wzGenProgressLabel"></div>
@@ -5935,8 +5936,8 @@ ${JSON.stringify(f)}
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
         var data = await res.json();
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
-        // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
-        wzRenderGenPreview(data.sections || []);
+        // 2026-12-11 사용자 지시 — 생성 중 실시간 미리보기를 금지한다(완료 후 결과
+        // 페이지의 1페이지 미리보기만 유지). wzGenPreview는 더 이상 채우지 않는다.
         wzUpdateGenProgress(data.completedCount, data.totalCategories);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
@@ -6320,7 +6321,7 @@ ${JSON.stringify(f)}
         <div class="wz-done-box" id="wzDoneBoxLoading" style="display:none;">
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
-          <p>텍스트와 공정 순서도 이미지를 함께 만들고 있어요. 최대 1~2분 정도 걸릴 수 있어요.</p>
+          <p>텍스트와 공정 순서도 이미지를 함께 만들고 있어요. 일반적으로 3~5분 정도 걸리고 있어요.</p>
           <div class="wz-gen-progress-wrap" id="wzGenProgressWrap" style="display:none;">
             <div class="wz-gen-progress-bar"><div class="wz-gen-progress-fill" id="wzGenProgressFill"></div></div>
             <div class="wz-gen-progress-label" id="wzGenProgressLabel"></div>
@@ -6803,8 +6804,8 @@ ${JSON.stringify(f)}
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
         var data = await res.json();
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
-        // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
-        wzRenderGenPreview(data.sections || []);
+        // 2026-12-11 사용자 지시 — 생성 중 실시간 미리보기를 금지한다(완료 후 결과
+        // 페이지의 1페이지 미리보기만 유지). wzGenPreview는 더 이상 채우지 않는다.
         wzUpdateGenProgress(data.completedCount, data.totalCategories);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
@@ -7182,7 +7183,7 @@ ${JSON.stringify(f)}
         <div class="wz-done-box" id="wzDoneBoxLoading" style="display:none;">
           <div class="wz-done-icon">✨</div>
           <h2>초안을 작성하고 있어요</h2>
-          <p>텍스트와 공정 순서도 이미지를 함께 만들고 있어요. 최대 1~2분 정도 걸릴 수 있어요.</p>
+          <p>텍스트와 공정 순서도 이미지를 함께 만들고 있어요. 일반적으로 3~5분 정도 걸리고 있어요.</p>
           <div class="wz-gen-progress-wrap" id="wzGenProgressWrap" style="display:none;">
             <div class="wz-gen-progress-bar"><div class="wz-gen-progress-fill" id="wzGenProgressFill"></div></div>
             <div class="wz-gen-progress-label" id="wzGenProgressLabel"></div>
@@ -7709,8 +7710,8 @@ ${JSON.stringify(f)}
         var res = await fetch('/api/gov-support/projects/' + WZ_PROJECT_ID + '/generation-status', { headers: authHeaders() });
         var data = await res.json();
         if (!data.success) { setTimeout(function() { wzPollGenerationStatus(pollCount + 1); }, 3000); return; }
-        // 2026-12-08 사용자 지시 — 전부 끝나길 기다리지 않고 완성된 섹션부터 바로 보여준다.
-        wzRenderGenPreview(data.sections || []);
+        // 2026-12-11 사용자 지시 — 생성 중 실시간 미리보기를 금지한다(완료 후 결과
+        // 페이지의 1페이지 미리보기만 유지). wzGenPreview는 더 이상 채우지 않는다.
         wzUpdateGenProgress(data.completedCount, data.totalCategories);
         if (data.status === 'generated') { location.href = '/gov-support/result/' + WZ_PROJECT_ID; return; }
         if (data.status === 'failed') {
