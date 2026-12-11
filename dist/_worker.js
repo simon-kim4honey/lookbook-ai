@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=[`yebi`,`choi`,`standard`],My=`mxiezo9o`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
+`,jy=[`yebi`,`choi`,`standard`],My=`mxifx8c0`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -8065,29 +8065,16 @@ ${JSON.stringify(f)}
        때만 .rs-yebi-banner/.rs-yebi-*-table 클래스가 붙으므로 다른 프로그램 화면에는
        영향 없음. */
     .rs-yebi-title-banner { background: #F2F4F6; border: 1px solid #333D4B; border-radius: 4px; padding: 14px 18px; font-size: 16px; font-weight: 800; color: #191F28; text-align: center; margin: 0 0 18px; }
-    .rs-yebi-general-table, .rs-yebi-overview-table, .rs-yebi-team-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 0 0 20px; table-layout: fixed; }
+    .rs-yebi-general-table, .rs-yebi-overview-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 0 0 20px; table-layout: fixed; }
     .rs-yebi-general-table th, .rs-yebi-general-table td,
-    .rs-yebi-overview-table th, .rs-yebi-overview-table td,
-    .rs-yebi-team-table th, .rs-yebi-team-table td { border: 1px solid #333D4B; padding: 8px 10px; text-align: left; vertical-align: top; word-break: break-word; }
+    .rs-yebi-overview-table th, .rs-yebi-overview-table td { border: 1px solid #333D4B; padding: 8px 10px; text-align: left; vertical-align: top; word-break: break-word; }
     .rs-yebi-general-table th, .rs-yebi-overview-table th { background: #E8EAED; font-weight: 700; color: #191F28; width: 130px; }
     .rs-yebi-general-table .rs-yebi-subheader { background: #D8DCE1; text-align: center; font-weight: 700; color: #191F28; }
-    /* 2026-12-09 — 일반현황(4칸)과 팀 구성(5칸)은 열 개수가 달라 한 <table>에
-       섞으면 table-layout:fixed가 열 너비를 어긋나게 잡는다(찌그러짐 리포트) —
-       팀 구성은 별도 .rs-yebi-team-table로 분리하고(rsRenderYebiGeneralTable
-       참고), 머리글 행은 th에 width를 안 줘 5칸이 고르게 나뉘게 둔다. */
-    .rs-yebi-team-table .rs-yebi-table-head th { background: #EDEFF2; font-weight: 700; color: #333D4B; text-align: center; }
     .rs-yebi-th-sub { font-size: 11px; color: #4E5968; font-weight: 400; }
     .rs-yebi-overview-bullets { margin: 6px 0 0; padding-left: 16px; font-size: 12.5px; color: #4E5968; line-height: 1.6; }
     .rs-yebi-topic-textarea { min-height: 110px; width: 100%; box-sizing: border-box; }
     /* 2026-12-08 — 일반현황 표(결제 완료 상태) 직접 수정 UI. */
     .rs-yebi-general-edit .rs-yebi-general-table input { width: 100%; box-sizing: border-box; }
-    .rs-yebi-team-edit-title { background: #D8DCE1; text-align: center; font-weight: 700; color: #191F28; padding: 8px 10px; border: 1px solid #333D4B; border-top: none; font-size: 13px; }
-    .rs-yebi-team-row { border: 1px solid #333D4B; border-top: none; padding: 10px 12px; }
-    .rs-yebi-team-row-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 700; color: #4E5968; margin-bottom: 6px; }
-    .rs-yebi-team-remove { font-size: 11.5px; color: #F04452; cursor: pointer; }
-    .rs-yebi-team-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-    .rs-yebi-team-grid label { display: block; font-size: 11px; color: #8B95A1; margin-bottom: 3px; }
-    @media (max-width: 640px) { .rs-yebi-team-grid { grid-template-columns: 1fr 1fr; } }
     .rs-yebi-overview-title { font-size: 14px; font-weight: 800; color: #191F28; margin: 0 0 8px; }
     .rs-yebi-edit-hint { background: #EAF2FF; border-radius: 10px; padding: 11px 14px; font-size: 12.5px; color: #1B64DA; line-height: 1.6; margin: 0 0 20px; }
     /* 잘린 모서리 배너 — 우측 상단이 비스듬히 잘린 사각 배너 안에 기존 s.headline 텍스트 그대로. */
@@ -8807,53 +8794,11 @@ ${JSON.stringify(f)}
       return '<div class="rs-yebi-title-banner">' + title + '</div>';
     }
 
-    function rsRenderYebiTeamRows(teamMembers) {
-      var rows = (teamMembers || []).filter(function (r) { return r && (r.position || r.task || r.capability); });
-      if (!rows.length) {
-        return '<tr><td colspan="5" style="text-align:center;color:#8B95A1;">대표자 단독 창업</td></tr>';
-      }
-      return rows.map(function (r, i) {
-        return '<tr><td>' + (i + 1) + '</td><td>' + rsEsc(r.position || '') + '</td><td>' + rsEsc(r.task || '') + '</td><td>' + rsEsc(r.capability || '') + '</td><td>' + rsEsc(r.status || '') + '</td></tr>';
-      }).join('');
-    }
-
-    // 2026-12-08 사용자 지시 — 일반현황 표를 결제 완료(RS_CAN_EDIT) 상태에서는
-    // 직접 수정 가능하게 만든다. 이 값들은 generated_content가 아니라 answers
-    // 필드라, 섹션 저장과는 별도로 위저드가 이미 쓰는
-    // PATCH /api/gov-support/projects/:id/answers(merge-patch)를 그대로
-    // 재사용한다 — 백엔드 변경이 필요 없다.
-    window.RS_YEBI_TEAM_ROWS = [];
-
-    function rsRenderYebiTeamEditRow(r, i) {
-      var removeBtn = '<span class="rs-yebi-team-remove" onclick="rsYebiRemoveTeamRow(' + i + ')">삭제</span>';
-      return '<div class="rs-yebi-team-row">' +
-        '<div class="rs-yebi-team-row-head"><span>팀원 ' + (i + 1) + '</span>' + removeBtn + '</div>' +
-        '<div class="rs-yebi-team-grid">' +
-          '<div><label>직위</label><input type="text" class="rs-edit-input rs-yebi-team-position" value="' + rsEsc(r.position || '') + '"/></div>' +
-          '<div><label>담당 업무</label><input type="text" class="rs-edit-input rs-yebi-team-task" value="' + rsEsc(r.task || '') + '"/></div>' +
-          '<div><label>보유 역량</label><input type="text" class="rs-edit-input rs-yebi-team-capability" value="' + rsEsc(r.capability || '') + '"/></div>' +
-          '<div><label>구성 상태</label><input type="text" class="rs-edit-input rs-yebi-team-status" value="' + rsEsc(r.status || '') + '"/></div>' +
-        '</div></div>';
-    }
-    function rsYebiRenderTeamRows() {
-      var container = document.getElementById('rsYebiTeamRows');
-      if (!container) return;
-      if (!window.RS_YEBI_TEAM_ROWS.length) window.RS_YEBI_TEAM_ROWS = [{}];
-      container.innerHTML = window.RS_YEBI_TEAM_ROWS.map(rsRenderYebiTeamEditRow).join('');
-    }
-    function rsYebiSyncTeamRowsFromDom() {
-      var rows = document.querySelectorAll('#rsYebiTeamRows .rs-yebi-team-row');
-      window.RS_YEBI_TEAM_ROWS = Array.prototype.map.call(rows, function (row) {
-        return {
-          position: row.querySelector('.rs-yebi-team-position').value,
-          task: row.querySelector('.rs-yebi-team-task').value,
-          capability: row.querySelector('.rs-yebi-team-capability').value,
-          status: row.querySelector('.rs-yebi-team-status').value,
-        };
-      });
-    }
-    function rsYebiAddTeamRow() { rsYebiSyncTeamRowsFromDom(); window.RS_YEBI_TEAM_ROWS.push({}); rsYebiRenderTeamRows(); }
-    function rsYebiRemoveTeamRow(i) { rsYebiSyncTeamRowsFromDom(); window.RS_YEBI_TEAM_ROWS.splice(i, 1); rsYebiRenderTeamRows(); }
+    // 2026-12-11 사용자 지시 — 결과 페이지 첫 화면(표지)에 뜨던 "팀 구성 현황"
+    // 표를 삭제했다(요청 당시 화면: yebi/choi/standard 공통 — 아래
+    // rsRenderYebiGeneralTable의 일반현황 표만 남긴다). teamMembers 데이터 자체는
+    // 위저드에서 계속 입력받아 본문 "나.조직현황" 표 생성(AI 프롬프트, 11303줄 등
+    // 참고)에는 그대로 쓰인다 — 지우는 건 이 표지 UI뿐이다.
 
     // 2026-12-09 — 일반현황 표의 "팀 구성 현황" 위쪽 필드 구성을 programId별로
     // 둔다(사용자가 제공한 각 사업 실제 공식 양식 PDF 기준). 각 행은 한 칸짜리
@@ -8888,12 +8833,10 @@ ${JSON.stringify(f)}
     // silent 인자 설명은 rsSaveSection 참고 — rsSaveAllYebi가 전체 저장을 한
     // 번의 토스트로만 알리기 위해 쓴다.
     async function rsSaveYebiGeneral(silent) {
-      rsYebiSyncTeamRowsFromDom();
       var patch = {};
       Array.prototype.forEach.call(document.querySelectorAll('#rsYebiGeneralFields [data-gen-key]'), function (inp) {
         patch[inp.dataset.genKey] = inp.value;
       });
-      patch.teamMembers = window.RS_YEBI_TEAM_ROWS.filter(function (r) { return r.position || r.task || r.capability; });
       var token = localStorage.getItem('lookbook_token') || '';
       try {
         var res = await fetch('/api/gov-support/projects/' + RS_PROJECT_ID + '/answers', {
@@ -8942,25 +8885,12 @@ ${JSON.stringify(f)}
         }).join('');
       }
       if (!window.RS_CAN_EDIT) {
-        // 2026-12-09 — 일반현황 표(4칸 구조)와 팀 구성 표(5칸 구조)를 같은 <table>
-        // 안에 colspan으로 섞어 넣으면 table-layout:fixed가 열 너비를 어긋나게
-        // 잡아 "찌그러져 보인다"는 리포트(choi처럼 일반현황 행이 많을수록 더
-        // 눈에 띔) — 열 개수가 다른 두 표는 별도 <table>로 완전히 분리한다.
-        return '<table class="rs-yebi-general-table">' + rowsHtml + '</table>' +
-          '<div class="rs-yebi-team-edit-title">팀 구성 현황 (대표자 본인 제외)</div>' +
-          '<table class="rs-yebi-team-table">' +
-            '<tr class="rs-yebi-table-head"><th>순번</th><th>직위</th><th>담당 업무</th><th>보유 역량(경력 및 학력 등)</th><th>구성 상태</th></tr>' +
-            rsRenderYebiTeamRows(answers.teamMembers) +
-          '</table>';
+        return '<table class="rs-yebi-general-table">' + rowsHtml + '</table>';
       }
-      window.RS_YEBI_TEAM_ROWS = (answers.teamMembers && answers.teamMembers.length) ? answers.teamMembers.slice() : [{}];
       return '<div class="rs-yebi-general-edit" id="rsYebiGeneralFields">' +
         '<table class="rs-yebi-general-table">' +
           rowsHtml +
         '</table>' +
-        '<div class="rs-yebi-subheader rs-yebi-team-edit-title">팀 구성 현황 (대표자 본인 제외)</div>' +
-        '<div id="rsYebiTeamRows"></div>' +
-        '<button type="button" class="rs-edit-add-btn" onclick="rsYebiAddTeamRow()">+ 팀원 추가</button>' +
       '</div>';
     }
 
@@ -9702,7 +9632,6 @@ ${JSON.stringify(f)}
         // 홀더만 만들어뒀다 — rsRenderSectionEditor 참고).
         if (window.RS_YEBI_SKIN && window.RS_CAN_EDIT) {
           visibleSections.forEach(function (s) { rsInitYebiEditor(s.sectionId, s); });
-          if (window.RS_YEBI_COVER) rsYebiRenderTeamRows();
           var saveAllBtn = document.getElementById('rsYebiSaveAllBtn');
           if (saveAllBtn) saveAllBtn.style.display = 'inline-block';
         }
