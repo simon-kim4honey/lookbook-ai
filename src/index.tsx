@@ -6546,9 +6546,13 @@ app.post('/api/unlock-pass/prepare', async (c) => {
 
 // GET /api/unlock-pass/status — 2026-12-04 사용자 지시. 세트 상품 보유 이용권
 // 개수와, 세트 상품 구매 배너를 보여줄지(showOffer) 판단 정보를 내려준다.
-// showOffer는 동영상강의를 이미 구매했거나 두 이용권을 이미 보유 중이면 false —
-// 더 이상 세트 구매로 얻을 게 없을 때는 제안하지 않는다(사업계획서는 프로그램별로
-// 계속 더 잠금해제할 수 있어 "이미 하나 썼다"만으로는 끄지 않는다).
+// showOffer는 동영상강의를 이미 구매했거나 동영상강의 이용권을 이미 보유 중이면
+// false — 세트의 동영상강의 쪽은 더 이상 얻을 게 없기 때문이다. 사업계획서
+// 이용권은 조건에서 뺀다 — 프로그램별로 계속 더 잠금해제할 수 있어 "이미
+// 하나 있다"만으로는 세트 구매 유인이 사라지지 않는다.
+// 2026-12-11 — 실제 코드가 govVoucherCount===0까지 요구해 위 설계 의도와
+// 반대로 동작하던 버그 수정(실사용자 리포트: 사업계획서 이용권 1장 보유
+// 상태에서 세트구매 버튼이 결제 페이지에서만 사라짐).
 app.get('/api/unlock-pass/status', async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
@@ -6578,7 +6582,7 @@ app.get('/api/unlock-pass/status', async (c) => {
       videoAmount,
       price: bundlePassPriceFor(govAmount, videoAmount),
       discountRatePercent: Math.round(BUNDLE_PASS_DISCOUNT_RATE * 100),
-      showOffer: !videoPurchased && govVoucherCount === 0 && videoVoucherCount === 0,
+      showOffer: !videoPurchased && videoVoucherCount === 0,
     })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
