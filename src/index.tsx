@@ -4732,10 +4732,17 @@ app.get('/trend-weekly', (c) => {
 // 각 페이지가 자체 뒤로가기 버튼(‹)을 이미 갖고 있어 이 바는 그걸 대체하지 않고 그 위에 추가된다.
 // #gapp-header의 로그인/아바타/드롭다운 마크업을 그대로 재사용한다 — var(--gapp-*, fallback) 체인이
 // 이미 #gapp 밖에서도 안전하게 fallback되도록 되어 있어 라이트 테마인 이 페이지들에서도 그대로 동작한다.
-function govSupportTopNav(c: any, maxWidth: number): string {
+// 2026-12-10 사용자 지시 — 위저드 1단계에서 나가는 길이 EZlook 로고(홈으로)밖에
+// 없어 "지원사업 목록으로 돌아가는 방법이 없다"는 리포트 발생. backHref를 넘기면
+// 로고 왼쪽에 "‹ 목록" 링크를 추가한다 — 목록/결과 페이지는 이미 자체 뒤로가기가
+// 있거나 돌아갈 "목록"이 곧 자기 자신이라 backHref 없이(undefined) 그대로 둔다.
+function govSupportTopNav(c: any, maxWidth: number, backHref?: string): string {
   return `
   <div class="gs-topnav" style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px 0;max-width:${maxWidth}px;margin:0 auto;">
-    <a href="/" class="gapp-logo" style="font-size:17px;text-decoration:none;white-space:nowrap;letter-spacing:-0.3px;"><span class="gapp-logo-ez">EZ</span><span class="gapp-logo-look">look</span></a>
+    <div style="display:flex;align-items:center;gap:10px;">
+      ${backHref ? `<a href="${backHref}" style="font-size:20px;color:var(--gapp-text-secondary,#8B95A1);text-decoration:none;line-height:1;" aria-label="목록으로">‹</a>` : ''}
+      <a href="/" class="gapp-logo" style="font-size:17px;text-decoration:none;white-space:nowrap;letter-spacing:-0.3px;"><span class="gapp-logo-ez">EZ</span><span class="gapp-logo-look">look</span></a>
+    </div>
     <div style="display:flex;align-items:center;gap:8px;position:relative;">
       <button id="navLoginBtn" onclick="openModal('loginModal')" style="font-size:13px;padding:6px 12px;background:var(--gapp-surface-2,var(--primary-bg));border:1px solid var(--gapp-accent,var(--primary));border-radius:20px;color:var(--gapp-accent,var(--primary));cursor:pointer;font-weight:600;">로그인</button>
       <div id="navUserArea" style="display:none;align-items:center;gap:0;position:relative;">
@@ -5357,12 +5364,16 @@ app.get('/gov-support', async (c) => {
       if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); return; }
       var btns = document.querySelectorAll('.gs-unlock-pass-row-btn');
       var origHtml = Number((GS_UNLOCK_PASS_STATUS || {}).price || 0).toLocaleString() + '원 <span class="gs-unlock-pass-rate">(' + ((GS_UNLOCK_PASS_STATUS || {}).discountRatePercent || 0) + '% 할인)</span>';
+      // 2026-12-11 — 버튼 가격 표시(vcRecalcPrice)는 크레딧 체크박스에 맞춰 갱신되지만
+      // 실제 요청은 항상 빈 body를 보내 크레딧이 하나도 적용 안 되던 버그 수정.
+      var useCreditsEl = document.getElementById('vcUseCredits');
+      var creditsToApply = (useCreditsEl && useCreditsEl.checked) ? ((VC_ACCESS && VC_ACCESS.credits) || 0) : 0;
       try {
         btns.forEach(function (b) { b.disabled = true; b.textContent = '처리 중...'; });
         var res = await fetch('/api/unlock-pass/prepare', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
-          body: JSON.stringify({}),
+          body: JSON.stringify({ creditsToApply: creditsToApply }),
         });
         var data = await res.json();
         if (!data.success) throw new Error(data.message || '결제 준비 실패');
@@ -6892,7 +6903,7 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
   </style>
 
   <div class="wz-wrap">
-    ${govSupportTopNav(c, 480)}
+    ${govSupportTopNav(c, 480, '/gov-support')}
     <div class="wz-header">
       <div class="wz-progress"><div class="wz-progress-bar" id="wzProgressBar"></div></div>
       <button type="button" class="wz-save-btn" onclick="wzManualSave()">임시 저장</button>
@@ -7392,7 +7403,7 @@ function gsSosiginWizardHtml(c: any, projectId: string): string {
   </style>
 
   <div class="wz-wrap">
-    ${govSupportTopNav(c, 480)}
+    ${govSupportTopNav(c, 480, '/gov-support')}
     <div class="wz-header">
       <div class="wz-progress"><div class="wz-progress-bar" id="wzProgressBar"></div></div>
       <button type="button" class="wz-save-btn" onclick="wzManualSave()">임시 저장</button>
@@ -7919,7 +7930,7 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
   </style>
 
   <div class="wz-wrap">
-    ${govSupportTopNav(c, 480)}
+    ${govSupportTopNav(c, 480, '/gov-support')}
     <div class="wz-header">
       <div class="wz-progress"><div class="wz-progress-bar" id="wzProgressBar"></div></div>
       <button type="button" class="wz-save-btn" onclick="wzManualSave()">임시 저장</button>
@@ -8876,7 +8887,7 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
   </style>
 
   <div class="wz-wrap">
-    ${govSupportTopNav(c, 480)}
+    ${govSupportTopNav(c, 480, '/gov-support')}
     <div class="wz-header">
       <div class="wz-progress"><div class="wz-progress-bar" id="wzProgressBar"></div></div>
       <button type="button" class="wz-save-btn" onclick="wzManualSave()">임시 저장</button>
@@ -9791,7 +9802,7 @@ app.get('/gov-support/wizard/:id', async (c) => {
   </style>
 
   <div class="wz-wrap">
-    ${govSupportTopNav(c, 480)}
+    ${govSupportTopNav(c, 480, '/gov-support')}
     <div class="wz-header">
       <div class="wz-progress"><div class="wz-progress-bar" id="wzProgressBar"></div></div>
       <button type="button" class="wz-save-btn" onclick="wzManualSave()">임시 저장</button>
@@ -14658,12 +14669,16 @@ app.get('/gov-support/result/:id', (c) => {
       var btn = document.getElementById('rsUnlockPassBtnPrice') ? document.getElementById('rsUnlockPassBtnPrice').closest('button') : null;
       var passStatus = window.RS_UNLOCK_PASS_STATUS || {};
       var origHtml = Number(passStatus.price || 0).toLocaleString() + '원 <span class="gs-unlock-pass-rate">(' + (passStatus.discountRatePercent || 0) + '%↓)</span>';
+      // 2026-12-11 — 버튼 가격 표시(rsRecalcUnlockPrice)는 크레딧 체크박스에 맞춰 갱신되지만
+      // 실제 요청은 항상 빈 body를 보내 크레딧이 하나도 적용 안 되던 버그 수정.
+      var useCreditsEl = document.getElementById('rsUseCredits');
+      var creditsToApply = (useCreditsEl && useCreditsEl.checked) ? (window.RS_USER_CREDITS || 0) : 0;
       try {
         if (btn) { btn.disabled = true; btn.querySelector('.buy-split-price').textContent = '처리 중...'; }
         var res = await fetch('/api/unlock-pass/prepare', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
-          body: JSON.stringify({}),
+          body: JSON.stringify({ creditsToApply: creditsToApply }),
         });
         var data = await res.json();
         if (!data.success) throw new Error(data.message || '결제 준비 실패');
