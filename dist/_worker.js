@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=[`yebi`,`choi`,`standard`],My=`mxib6fv3`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
+`,jy=[`yebi`,`choi`,`standard`],My=`mxiba5ti`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -12447,7 +12447,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
     </div>
   </div>
   ${DC()}
-  `,a,n,e.env.GA4_MEASUREMENT_ID))};Q.get(`/`,async e=>{let t=`<link rel="canonical" href="${Ly}/" />\n  <meta property="og:url" content="${Ly}/" />`,n=[{href:`/gov-support`,slotKey:`gov-support`,emoji:`📋`,title:`정부지원사업 도우미`,desc:`사업계획서 초안을 AI가 함께 작성해드려요`},{href:`/model`,slotKey:`model`,emoji:`🧍`,title:`모델컷 만들기`,desc:`옷 사진 한 장으로 AI 모델 피팅컷을 생성해요`},{href:`/ghostcut`,slotKey:`ghostcut`,emoji:`🛍️`,title:`누끼컷 만들기`,desc:`상품 사진을 깔끔한 누끼컷으로 변환해요`}],r=e.env?.LOOKBOOK_KV,i={};return r&&await Promise.all(n.map(async e=>{let t=await r.getWithMetadata(`landing_slot_video_${e.slotKey}`);i[e.slotKey]=t.value==null?null:`/api/landing-slot-video/${e.slotKey}`})),e.html(OC(`옷 사진으로 AI 피팅컷부터 지원사업 서류까지`,`
+  `,a,n,e.env.GA4_MEASUREMENT_ID))};Q.get(`/`,async e=>{let t=`<link rel="canonical" href="${Ly}/" />\n  <meta property="og:url" content="${Ly}/" />`,n=[{href:`/gov-support`,slotKey:`gov-support`,emoji:`📋`,title:`정부지원사업 도우미`,desc:`패션 산업을 학습한 패션 특화 AI가 도와드려요`},{href:`/model`,slotKey:`model`,emoji:`🧍`,title:`모델컷 만들기`,desc:`옷 사진 한 장으로 AI 모델 피팅컷을 생성해요`},{href:`/ghostcut`,slotKey:`ghostcut`,emoji:`🛍️`,title:`누끼컷 만들기`,desc:`상품 사진을 깔끔한 누끼컷으로 변환해요`}],r=e.env?.LOOKBOOK_KV,i={};return r&&await Promise.all(n.map(async e=>{let t=await r.getWithMetadata(`landing_slot_video_${e.slotKey}`);i[e.slotKey]=t.value==null?null:`/api/landing-slot-video/${e.slotKey}`})),e.html(OC(`옷 사진으로 AI 피팅컷부터 지원사업 서류까지`,`
   <div class="toast-container" id="toastContainer"></div>
   <style>
     .hub-wrap {
