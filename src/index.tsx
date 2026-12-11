@@ -21795,7 +21795,7 @@ app.get('/', async (c) => {
   const description = 'EZlook에서 모델컷 생성, 누끼컷 생성, 정부지원사업 서류 작성까지 한 곳에서 시작하세요.'
   const extraHead = `<link rel="canonical" href="${AIFASHION_BASE}/" />\n  <meta property="og:url" content="${AIFASHION_BASE}/" />`
   const slots = [
-    { href: '/gov-support', slotKey: 'gov-support', emoji: '📋', title: '정부지원사업 도우미', desc: '사업계획서 초안을 AI가 함께 작성해드려요' },
+    { href: '/gov-support', slotKey: 'gov-support', emoji: '📋', title: '정부지원사업 도우미', desc: '패션 산업을 학습한 패션 특화 AI가 도와드려요' },
     { href: '/model',       slotKey: 'model',       emoji: '🧍', title: '모델컷 만들기',       desc: '옷 사진 한 장으로 AI 모델 피팅컷을 생성해요' },
     { href: '/ghostcut',    slotKey: 'ghostcut',    emoji: '🛍️', title: '누끼컷 만들기',       desc: '상품 사진을 깔끔한 누끼컷으로 변환해요' },
   ]
