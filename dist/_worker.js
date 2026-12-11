@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=[`yebi`,`choi`,`standard`],Ty=`mxi8n5hq`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
+`,wy=[`yebi`,`choi`,`standard`],Ty=`mxi9gczn`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3231,6 +3231,8 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     .buy-split-btn-bundle.gs-unlock-pass-row-btn { background: #EAF2FF; color: #1B64DA; white-space: normal; }
     .buy-split-btn-bundle .buy-split-price { white-space: normal; text-align: center; }
     .buy-split-btn-bundle .gs-unlock-pass-rate { color: #1B64DA; }
+    .gs-voucher-banner { background: #EAF2FF; border: 1px solid #B9D8FF; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; font-size: 13.5px; font-weight: 700; color: #1B64DA; line-height: 1.5; }
+    .gs-voucher-banner div { font-weight: 500; }
     .gs-prog-grid { display: flex; flex-direction: column; gap: 10px; }
     .gs-prog-btn { width: 100%; text-align: left; padding: 18px 20px; background: #FFFFFF; border: none; border-radius: 14px; box-shadow: 0 2px 8px rgba(15,23,42,0.08); font-size: 16px; font-weight: 700; color: #191F28; cursor: pointer; transition: border-color .12s, transform .08s; }
     .gs-prog-btn:active { transform: scale(.98); }
@@ -3352,6 +3354,12 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
             <p>신청하려는 사업을 선택해주세요.</p>
           </div>
 
+          <!-- 2026-12-11 사용자 지시 — 세트 상품 구매 직후 이용권을 받았는데도 어디서도
+               보이지 않아 "이용권 생겼는지 모르겠다"는 리포트. 결과/동영상 페이지 깊숙이
+               들어가야만 보이던 이용권 보유 안내를, 사업 선택 전 이 목록 화면에도
+               띄운다(gsLoadUnlockPassOffer가 채움, 둘 다 0장이면 숨김). -->
+          <div id="gsVoucherBanner" class="gs-voucher-banner" style="display:none;"></div>
+
           <div class="gs-prog-grid">
             ${a}
             ${r?`<button type="button" class="gs-prog-btn gs-prog-btn-etc" id="gsBtn-standard" onclick="selectGsProgram('standard', '기타(사업계획서 표준형)')">기타(사업계획서 표준형)</button>`:`<button type="button" class="gs-prog-btn gs-prog-btn-etc" id="gsBtn-standard" disabled>기타(사업계획서 표준형) <span class="gs-prog-pending-tag">AI 생성 준비 중</span></button>`}
@@ -3426,8 +3434,20 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
         var data = await res.json();
         if (!data.success) return;
         GS_UNLOCK_PASS_STATUS = data;
+        gsRenderVoucherBanner(data);
         if (VC_COURSE) vcRenderPaywall(); // 동영상 탭이 이미 로드돼 있으면 다시 그려서 반영
       } catch (e) {}
+    }
+    function gsRenderVoucherBanner(data) {
+      var el = document.getElementById('gsVoucherBanner');
+      if (!el) return;
+      var parts = [];
+      if (data.govVoucherCount > 0) parts.push('📝 사업계획서 생성 이용권 ' + data.govVoucherCount + '장');
+      if (data.videoVoucherCount > 0) parts.push('🎬 작성 팁 동영상강의 이용권 ' + data.videoVoucherCount + '장');
+      if (!parts.length) { el.style.display = 'none'; return; }
+      el.innerHTML = '보유 중: ' + parts.join(' · ') +
+        '<div style="margin-top:4px;font-size:12px;color:var(--gapp-text-muted,#8B95A1);">사업계획서 이용권은 원하는 지원사업을 선택해 작성 완료 후 결과 화면에서, 동영상강의 이용권은 "작성 팁 동영상 강의" 탭에서 사용할 수 있어요.</div>';
+      el.style.display = 'block';
     }
     async function gsBuyUnlockPass() {
       var token = localStorage.getItem('lookbook_token') || '';
