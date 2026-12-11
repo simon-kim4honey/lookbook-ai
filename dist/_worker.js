@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=[`yebi`,`choi`,`standard`],Ty=`mxi9gczn`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
+`,wy=[`yebi`,`choi`,`standard`],Ty=`mxia0low`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3231,9 +3231,16 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     .buy-split-btn-bundle.gs-unlock-pass-row-btn { background: #EAF2FF; color: #1B64DA; white-space: normal; }
     .buy-split-btn-bundle .buy-split-price { white-space: normal; text-align: center; }
     .buy-split-btn-bundle .gs-unlock-pass-rate { color: #1B64DA; }
-    .gs-voucher-banner { background: #EAF2FF; border: 1px solid #B9D8FF; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; font-size: 13.5px; font-weight: 700; color: #1B64DA; line-height: 1.5; }
-    .gs-voucher-banner div { font-weight: 500; }
     .gs-prog-grid { display: flex; flex-direction: column; gap: 10px; }
+    /* 2026-12-11 사용자 지시 — 긴 배너 대신 "다음" 버튼 옆 쿠폰 아이콘 버튼(뱃지+툴팁)으로 교체 */
+    .gs-next-bar-row { display: flex; align-items: center; gap: 10px; max-width: 448px; margin: 0 auto; }
+    .gs-coupon-wrap { position: relative; flex: 0 0 auto; }
+    .gs-coupon-btn { position: relative; width: 52px; height: 52px; border-radius: 14px; background: #EAF2FF; border: 1px solid #B9D8FF; display: flex; align-items: center; justify-content: center; font-size: 22px; cursor: pointer; }
+    .gs-coupon-badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: #F04452; color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; line-height: 1; }
+    .gs-coupon-tooltip { position: absolute; bottom: 64px; right: 0; width: 230px; background: #191F28; color: #fff; font-size: 12.5px; line-height: 1.6; padding: 12px 14px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.2); display: none; text-align: left; }
+    .gs-coupon-tooltip::after { content: ''; position: absolute; bottom: -5px; right: 18px; width: 10px; height: 10px; background: #191F28; transform: rotate(45deg); }
+    .gs-coupon-wrap.open .gs-coupon-tooltip { display: block; }
+    @media (hover: hover) { .gs-coupon-wrap:hover .gs-coupon-tooltip { display: block; } }
     .gs-prog-btn { width: 100%; text-align: left; padding: 18px 20px; background: #FFFFFF; border: none; border-radius: 14px; box-shadow: 0 2px 8px rgba(15,23,42,0.08); font-size: 16px; font-weight: 700; color: #191F28; cursor: pointer; transition: border-color .12s, transform .08s; }
     .gs-prog-btn:active { transform: scale(.98); }
     .gs-prog-btn.selected { box-shadow: 0 0 0 2px #3182F6 inset, 0 2px 8px rgba(15,23,42,0.08); color: #3182F6; background: #EAF2FF; }
@@ -3274,7 +3281,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     .gs-resize-handle.sw { bottom: 0; left: 0; cursor: nesw-resize; }
     .gs-footer-disclaimer { font-size: 11.5px; color: #8B95A1; line-height: 1.6; margin-top: 20px; text-align: center; padding-bottom: 90px; }
     .gs-next-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-top: 1px solid #E5E8EB; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 20; }
-    .gs-next-btn { display: block; width: 100%; max-width: 448px; margin: 0 auto; padding: 15px; background: #3182F6; color: #fff; border: none; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; }
+    .gs-next-btn { display: block; flex: 1 1 auto; width: auto; padding: 15px; background: #3182F6; color: #fff; border: none; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; }
     .gs-next-btn:disabled { background: #D1D6DB; cursor: not-allowed; }
     /* 2026-12-03 사용자 지시 — 탭 2개는 서로 분리되어 보이고, 활성 탭만 아래 상세
        콘텐츠 박스와 이음새 없이 "하나로" 연결되어 보이도록(브라우저 탭 느낌). 비활성
@@ -3354,12 +3361,6 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
             <p>신청하려는 사업을 선택해주세요.</p>
           </div>
 
-          <!-- 2026-12-11 사용자 지시 — 세트 상품 구매 직후 이용권을 받았는데도 어디서도
-               보이지 않아 "이용권 생겼는지 모르겠다"는 리포트. 결과/동영상 페이지 깊숙이
-               들어가야만 보이던 이용권 보유 안내를, 사업 선택 전 이 목록 화면에도
-               띄운다(gsLoadUnlockPassOffer가 채움, 둘 다 0장이면 숨김). -->
-          <div id="gsVoucherBanner" class="gs-voucher-banner" style="display:none;"></div>
-
           <div class="gs-prog-grid">
             ${a}
             ${r?`<button type="button" class="gs-prog-btn gs-prog-btn-etc" id="gsBtn-standard" onclick="selectGsProgram('standard', '기타(사업계획서 표준형)')">기타(사업계획서 표준형)</button>`:`<button type="button" class="gs-prog-btn gs-prog-btn-etc" id="gsBtn-standard" disabled>기타(사업계획서 표준형) <span class="gs-prog-pending-tag">AI 생성 준비 중</span></button>`}
@@ -3388,7 +3389,15 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     <div id="vcPaywall" class="vc-paywall" style="display:none;"></div>
 
     <div class="gs-next-bar" id="gsNextBar">
-      <button type="button" class="gs-next-btn" id="gsNextBtn" disabled onclick="goToGsWizard()">다음</button>
+      <div class="gs-next-bar-row">
+        <button type="button" class="gs-next-btn" id="gsNextBtn" disabled onclick="goToGsWizard()">다음</button>
+        <div class="gs-coupon-wrap" id="gsCouponWrap" style="display:none;">
+          <button type="button" class="gs-coupon-btn" id="gsCouponBtn" onclick="gsToggleCouponTooltip(event)" aria-label="보유 이용권">
+            🎟️<span class="gs-coupon-badge" id="gsCouponBadge" style="display:none;"></span>
+          </button>
+          <div class="gs-coupon-tooltip" id="gsCouponTooltip"></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -3434,21 +3443,37 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
         var data = await res.json();
         if (!data.success) return;
         GS_UNLOCK_PASS_STATUS = data;
-        gsRenderVoucherBanner(data);
+        gsRenderCouponButton(data);
         if (VC_COURSE) vcRenderPaywall(); // 동영상 탭이 이미 로드돼 있으면 다시 그려서 반영
       } catch (e) {}
     }
-    function gsRenderVoucherBanner(data) {
-      var el = document.getElementById('gsVoucherBanner');
-      if (!el) return;
-      var parts = [];
-      if (data.govVoucherCount > 0) parts.push('📝 사업계획서 생성 이용권 ' + data.govVoucherCount + '장');
-      if (data.videoVoucherCount > 0) parts.push('🎬 작성 팁 동영상강의 이용권 ' + data.videoVoucherCount + '장');
-      if (!parts.length) { el.style.display = 'none'; return; }
-      el.innerHTML = '보유 중: ' + parts.join(' · ') +
-        '<div style="margin-top:4px;font-size:12px;color:var(--gapp-text-muted,#8B95A1);">사업계획서 이용권은 원하는 지원사업을 선택해 작성 완료 후 결과 화면에서, 동영상강의 이용권은 "작성 팁 동영상 강의" 탭에서 사용할 수 있어요.</div>';
-      el.style.display = 'block';
+    // 2026-12-11 사용자 지시 — 긴 안내 배너 대신 "다음" 버튼 옆 쿠폰 아이콘 버튼(뱃지+
+    // 툴팁)으로 교체. PC는 hover(CSS :hover), 모바일은 탭으로 토글(gsToggleCouponTooltip).
+    function gsRenderCouponButton(data) {
+      var wrap = document.getElementById('gsCouponWrap');
+      if (!wrap) return;
+      var total = (data.govVoucherCount || 0) + (data.videoVoucherCount || 0);
+      if (!total) { wrap.style.display = 'none'; return; }
+      var badge = document.getElementById('gsCouponBadge');
+      if (badge) { badge.textContent = String(total); badge.style.display = 'flex'; }
+      var tip = document.getElementById('gsCouponTooltip');
+      if (tip) {
+        var lines = [];
+        if (data.govVoucherCount > 0) lines.push('📝 사업계획서 생성 이용권 ' + data.govVoucherCount + '장 — 지원사업을 선택해 작성 완료 후 결과 화면에서 사용');
+        if (data.videoVoucherCount > 0) lines.push('🎬 작성 팁 동영상강의 이용권 ' + data.videoVoucherCount + '장 — "작성 팁 동영상 강의" 탭에서 사용');
+        tip.innerHTML = lines.join('<br/><br/>');
+      }
+      wrap.style.display = 'block';
     }
+    function gsToggleCouponTooltip(e) {
+      e.stopPropagation();
+      var wrap = document.getElementById('gsCouponWrap');
+      if (wrap) wrap.classList.toggle('open');
+    }
+    document.addEventListener('click', function (e) {
+      var wrap = document.getElementById('gsCouponWrap');
+      if (wrap && wrap.classList.contains('open') && !wrap.contains(e.target)) wrap.classList.remove('open');
+    });
     async function gsBuyUnlockPass() {
       var token = localStorage.getItem('lookbook_token') || '';
       if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); return; }
