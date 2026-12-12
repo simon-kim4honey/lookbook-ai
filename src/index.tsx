@@ -6442,8 +6442,20 @@ app.post('/api/gov-support/projects/:id/unlock/redeem-voucher', async (c) => {
     ).bind(sess.user_id).first() as any
     if (!voucher) return c.json({ success: false, message: '보유한 이용권이 없습니다.' }, 400)
 
+    // 2026-12-12 — WHERE에 status='unused'를 걸어 "선점 후 검증"으로 바꾼다.
+    // 이전엔 SELECT로 읽은 뒤 조건 없이 UPDATE해서, 같은 이용권에 대한 두 요청이
+    // (탭 2개·더블클릭 등) 거의 동시에 들어오면 둘 다 같은 SELECT 결과를 읽고
+    // 둘 다 UPDATE에 성공해 이용권 1장으로 프로젝트 2개를 잠금해제할 수 있었다.
+    // 이 UPDATE가 영향을 준 행이 0이면 이미 다른 요청이 먼저 가져간 것이므로
+    // 뒤따라온 요청은 여기서 멈춘다.
+    const claim = await db.prepare(
+      `UPDATE unlock_vouchers SET status='used', used_ref_id=?, used_at=datetime('now') WHERE id=? AND status='unused'`
+    ).bind(projectId, voucher.id).run()
+    if (!claim.meta || !claim.meta.changes) {
+      return c.json({ success: false, message: '이용권이 이미 사용되었습니다. 새로고침 후 다시 시도해주세요.' }, 409)
+    }
+
     await db.batch([
-      db.prepare(`UPDATE unlock_vouchers SET status='used', used_ref_id=?, used_at=datetime('now') WHERE id=?`).bind(projectId, voucher.id),
       db.prepare(`UPDATE gov_support_projects SET unlocked_at = datetime('now') WHERE id = ? AND user_id = ?`).bind(projectId, sess.user_id),
       db.prepare(
         `INSERT INTO payment_logs (user_id, order_id, amount, credits, credits_applied, status, pg_provider, currency, product, ref_id, paid_at)
@@ -13150,13 +13162,21 @@ app.post('/api/video-course/unlock/redeem-voucher', async (c) => {
     ).bind(sess.user_id).first() as any
     if (!voucher) return c.json({ success: false, message: '보유한 이용권이 없습니다.' }, 400)
 
-    await db.batch([
-      db.prepare(`UPDATE unlock_vouchers SET status='used', used_at=datetime('now') WHERE id=?`).bind(voucher.id),
-      db.prepare(
-        `INSERT INTO payment_logs (user_id, order_id, amount, credits, credits_applied, status, pg_provider, currency, product, ref_id, paid_at)
-         VALUES (?, ?, 0, 0, 0, 'paid', 'voucher', 'KRW', 'video_course_unlock', 'main', datetime('now'))`
-      ).bind(sess.user_id, `voucher-${voucher.id}`),
-    ])
+    // 2026-12-12 — gov-support 쪽과 같은 이유로 "선점 후 검증"으로 바꾼다
+    // (레이스 컨디션 설명은 위 /api/gov-support/projects/:id/unlock/redeem-voucher
+    // 참고). WHERE에 status='unused'를 걸어, 동시 요청 중 하나만 UPDATE가
+    // 성공하도록 만든다.
+    const claim = await db.prepare(
+      `UPDATE unlock_vouchers SET status='used', used_at=datetime('now') WHERE id=? AND status='unused'`
+    ).bind(voucher.id).run()
+    if (!claim.meta || !claim.meta.changes) {
+      return c.json({ success: false, message: '이용권이 이미 사용되었습니다. 새로고침 후 다시 시도해주세요.' }, 409)
+    }
+
+    await db.prepare(
+      `INSERT INTO payment_logs (user_id, order_id, amount, credits, credits_applied, status, pg_provider, currency, product, ref_id, paid_at)
+       VALUES (?, ?, 0, 0, 0, 'paid', 'voucher', 'KRW', 'video_course_unlock', 'main', datetime('now'))`
+    ).bind(sess.user_id, `voucher-${voucher.id}`).run()
     return c.json({ success: true })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
