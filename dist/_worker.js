@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=[`yebi`,`choi`,`standard`],Ty=`mxkinucg`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
+`,wy=[`yebi`,`choi`,`standard`],Ty=`mxkjh3s2`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3229,6 +3229,8 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     .buy-split-btn:disabled { opacity: .6; cursor: default; }
     .buy-split-label { font-size: 12.5px; font-weight: 600; }
     .buy-split-price { font-size: 14.5px; font-weight: 800; white-space: nowrap; }
+    .buy-split-price-orig { font-size: 11.5px; color: #8B95A1; text-decoration: line-through; white-space: nowrap; }
+    .buy-split-price-wrap { display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
     .buy-split-btn-primary { background: #3182F6; color: #fff; }
     .buy-split-btn-bundle.gs-unlock-pass-row-btn { background: #EAF2FF; color: #1B64DA; white-space: normal; }
     .buy-split-btn-bundle .buy-split-price { white-space: normal; text-align: center; }
@@ -3328,7 +3330,10 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     .vc-duration { font-size: 12.5px; color: #8B95A1; margin: 0 0 18px; }
     .vc-description { font-size: 14px; color: #333D4B; line-height: 1.7; white-space: pre-wrap; margin-bottom: 24px; }
     .vc-paywall { position: fixed; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-top: 1px solid #E5E8EB; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); z-index: 20; }
-    .vc-paywall-inner { max-width: 448px; margin: 0 auto; }
+    /* 2026-12-12 사용자 지시 — 하단 구매 바 폭을 창 전체 폭에 맞춘다(모바일/웹
+       공통). 이전엔 448px로 좁게 가운데 정렬돼 있어, 넓은 화면(웹)에서는 배경은
+       전체 폭인데 버튼 내용만 좁은 섬처럼 떠 있어 보였다. */
+    .vc-paywall-inner { width: 100%; }
     .vc-paywall-price-row { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
     .vc-paywall-price { font-size: 20px; font-weight: 800; color: #191F28; }
     .vc-paywall-credit-toggle { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #4E5968; margin-bottom: 10px; cursor: pointer; }
@@ -3661,6 +3666,14 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
         return;
       }
       var price = (VC_ACCESS && VC_ACCESS.price) || VC_COURSE.priceRegular;
+      // 2026-12-12 사용자 지시 — BFM회원 할인가만 보여주면 얼마나 할인되는지 알 수
+      // 없다는 피드백 — 일반가(priceRegular)보다 실제 적용가가 낮을 때(BFM 할인)
+      // 원가를 취소선으로 함께 보여준다. 크레딧 적용 전 "정가 비교"라 vcRecalcPrice
+      // (크레딧 토글)는 이 span을 건드리지 않고 최종금액 span만 갱신한다.
+      var isDiscounted = price < VC_COURSE.priceRegular;
+      var origPriceHtml = isDiscounted
+        ? '<span class="buy-split-price-orig">' + Number(VC_COURSE.priceRegular).toLocaleString() + '원</span>'
+        : '';
       var credits = (VC_ACCESS && VC_ACCESS.credits) || 0;
       var creditsToggle = credits > 0
         ? '<label class="vc-paywall-credit-toggle"><input type="checkbox" id="vcUseCredits" onchange="vcRecalcPrice()"/>보유 크레딧 ' + credits.toLocaleString() + '개 사용</label>'
@@ -3685,7 +3698,10 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
         '<div class="buy-split-row">' +
           '<button type="button" class="buy-split-btn buy-split-btn-primary" id="vcBuyBtn" onclick="vcStartUnlockPayment()">' +
             '<span class="buy-split-label">구매하기</span>' +
-            '<span class="buy-split-price" id="vcBuyBtnPrice">' + Number(price || 0).toLocaleString() + '원</span>' +
+            '<span class="buy-split-price-wrap">' +
+              origPriceHtml +
+              '<span class="buy-split-price" id="vcBuyBtnPrice">' + Number(price || 0).toLocaleString() + '원</span>' +
+            '</span>' +
           '</button>' +
           bundleBtn +
         '</div>' +
@@ -8105,8 +8121,17 @@ ${JSON.stringify(f)}
        적용), 결제 CTA는 본문과 절대 안 겹치도록 화면 하단에 고정된 별도의 바로 뺐다. */
     .rs-locked { filter: blur(6px); opacity: .5; user-select: none; }
     .rs-locked-zone { position: relative; padding-bottom: 110px; }
-    .rs-paywall { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: #FFFFFF; box-shadow: 0 -6px 20px rgba(15,23,42,0.12); padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); max-width: 448px; margin: 0 auto; box-sizing: border-box; }
-    .rs-paywall-price-orig { font-size: 11.5px; color: #8B95A1; text-decoration: line-through; margin-right: 2px; }
+    /* 2026-12-12 사용자 지시 — 하단 구매 바 폭을 창 전체 폭에 맞춘다(모바일/웹
+       공통). 이전엔 448px로 좁게 가운데 정렬돼 있어, 넓은 화면(웹)에서는 본문
+       (.rs-doc, 794px)보다도 좁은 섬처럼 떠 있어 보였다. */
+    .rs-paywall { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: #FFFFFF; box-shadow: 0 -6px 20px rgba(15,23,42,0.12); padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); box-sizing: border-box; }
+    .buy-split-price-orig { font-size: 11.5px; color: #8B95A1; text-decoration: line-through; white-space: nowrap; }
+    /* 2026-12-12 — buy-split-btn-primary는 "라벨/가격 같은 줄" 요청으로
+       flex-direction:row인데, 할인 전/후 가격을 둘 다 보여주면 "결제하기 61,000원
+       41,000원"이 한 줄에 다 안 들어가 라벨 텍스트까지 중간에서 줄바꿈되는
+       문제가 있었다 — 가격 두 줄(원가/할인가)을 별도 세로 스택으로 묶어 버튼은
+       여전히 "라벨 | 가격묶음" 2칸 row를 유지하면서 폭을 아낀다. */
+    .buy-split-price-wrap { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
     .rs-paywall-credit-toggle { font-size: 12.5px; color: #4E5968; display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; margin-bottom: 8px; }
     .rs-paywall-credit-toggle input { cursor: pointer; }
     .rs-paywall-voucher-row { margin-bottom: 10px; }
@@ -9372,8 +9397,10 @@ ${JSON.stringify(f)}
         '<div class="buy-split-row">' +
           '<button type="button" class="buy-split-btn buy-split-btn-primary" id="rsUnlockBtn" onclick="rsStartUnlockPayment()">' +
             '<span class="buy-split-label">결제하기</span>' +
-            (price.isPromo ? '<span class="rs-paywall-price-orig">${Cx.toLocaleString()}원</span>' : '') +
-            '<span class="buy-split-price" id="rsPaywallPrice">' + Number(price.amount || 0).toLocaleString() + '원</span>' +
+            '<span class="buy-split-price-wrap">' +
+              (price.isPromo ? '<span class="buy-split-price-orig">${Cx.toLocaleString()}원</span>' : '') +
+              '<span class="buy-split-price" id="rsPaywallPrice">' + Number(price.amount || 0).toLocaleString() + '원</span>' +
+            '</span>' +
           '</button>' +
           bundleBtn +
         '</div>' +
