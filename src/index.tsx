@@ -1313,12 +1313,38 @@ async function logError(
   }
 }
 
+// 2026-12-12 — findOrCreateGithubIssue의 24시간 중복방지는 (message, route)가
+// 완전히 같을 때만 걸려서, message 글자 하나만 바꿔 보내면 쉽게 우회된다.
+// /api/errors/report는 인증이 없어(로그인 전에도 겪는 에러를 받아야 해서) 누구나
+// 호출할 수 있으므로, 메시지 내용과 무관하게 요청 IP(CF-Connecting-IP) 기준으로
+// 창 하나당 호출 수 자체를 제한한다 — admin 인증 레이트리밋과 같은 LOOKBOOK_KV를
+// 재사용(접두사로 구분). 한도를 넘으면 D1 기록도, GitHub 이슈 생성도 건너뛴다.
+// 클라이언트(public/static/app.js의 reportClientError)는 fire-and-forget이라
+// 응답을 확인하지 않으므로 success:true를 그대로 돌려줘도 무방하다.
+const ERRORS_REPORT_MAX_PER_WINDOW = 20
+const ERRORS_REPORT_WINDOW_SECONDS = 10 * 60
+
+async function checkErrorsReportRateLimit(c: any): Promise<boolean> {
+  const kv: KVNamespace | undefined = (c.env as any)?.LOOKBOOK_KV
+  if (!kv) return true
+  const ip = c.req.header('CF-Connecting-IP') || 'unknown'
+  const key = `errors_report_count:${ip}`
+  const raw = await kv.get(key)
+  const count = raw ? Number(raw) : 0
+  if (count >= ERRORS_REPORT_MAX_PER_WINDOW) return false
+  await kv.put(key, String(count + 1), { expirationTtl: ERRORS_REPORT_WINDOW_SECONDS })
+  return true
+}
+
 // POST /api/errors/report — 클라이언트(브라우저) 미처리 에러 수집. 인증 없음(비로그인
-// 사용자도 겪을 수 있는 에러라 로그인 여부와 무관해야 함) — 대신 길이 제한으로 남용 방지.
+// 사용자도 겪을 수 있는 에러라 로그인 여부와 무관해야 함) — 대신 길이 제한 + 위
+// IP별 요청 수 제한으로 남용 방지.
 app.post('/api/errors/report', async (c) => {
   try {
     const body = await c.req.json().catch(() => ({}))
     if (!body || !body.message) return c.json({ success: false }, 400)
+    const allowed = await checkErrorsReportRateLimit(c)
+    if (!allowed) return c.json({ success: true })
     await logError(c.env, {
       source: 'client',
       message: body.message,
