@@ -3701,76 +3701,21 @@ function genUserId(): string {
   return 'u_' + genToken().substring(0, 16)
 }
 
-// ── 헬퍼: 비밀번호 해싱 (PBKDF2-HMAC-SHA256, Workers crypto.subtle 내장 —
-// 외부 의존성 없이 OWASP 권장 반복 횟수를 쓸 수 있다).
-// 2026-12-12 — 기존 "salt + SHA-256 1회" 포맷은 반복 연산이 전혀 없어 솔트가
-// 있어도 GPU로 초당 수억 회 시도가 가능해, DB 유출 시 사실상 무방비였다.
-// PBKDF2(iterations=210000, OWASP 2023 권장치)로 교체한다. 기존 가입 계정이
-// 비밀번호 재설정 없이 계속 로그인할 수 있도록 구 포맷(콜론 구분, salt:hash)
-// 검증도 verifyPassword에 남겨두고, 로그인 성공 시 upgradeLegacyPasswordHash로
-// 조용히 새 포맷으로 올려 쓴다(호출부는 로그인 엔드포인트 참고).
-const PBKDF2_ITERATIONS = 210000
-
-async function pbkdf2Hash(password: string, salt: string, iterations: number): Promise<string> {
-  const keyMaterial = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits'])
-  const derivedBits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations, hash: 'SHA-256' },
-    keyMaterial,
-    256
-  )
-  return Array.from(new Uint8Array(derivedBits)).map(b => b.toString(16).padStart(2, '0')).join('')
-}
-
-// 타이밍 공격 방지 — 길이가 같은 두 16진 문자열을 앞에서부터 바로 다르다고
-// 끊지 않고 끝까지 비교한다.
-function timingSafeEqualHex(a: string, b: string): boolean {
-  if (a.length !== b.length) return false
-  let diff = 0
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
-  return diff === 0
-}
-
+// ── 헬퍼: 비밀번호 해싱 (SHA-256 기반, Workers crypto.subtle)
 async function hashPassword(password: string): Promise<string> {
-  const salt = genToken().substring(0, 32)
-  const hashHex = await pbkdf2Hash(password, salt, PBKDF2_ITERATIONS)
-  return `pbkdf2$${PBKDF2_ITERATIONS}$${salt}$${hashHex}`
-}
-
-async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  if (stored.startsWith('pbkdf2$')) {
-    const parts = stored.split('$')
-    if (parts.length !== 4) return false
-    const iterations = Number(parts[1])
-    const salt = parts[2]
-    const storedHash = parts[3]
-    if (!iterations || !salt || !storedHash) return false
-    const hashHex = await pbkdf2Hash(password, salt, iterations)
-    return timingSafeEqualHex(hashHex, storedHash)
-  }
-  // 레거시 포맷(salt:hash, SHA-256 1회) — 2026-12-12 이전 가입/설정된 계정 호환용
-  const [salt, storedHash] = stored.split(':')
-  if (!salt || !storedHash) return false
+  const salt = genToken().substring(0, 16)
   const data = new TextEncoder().encode(salt + password)
   const hash = await crypto.subtle.digest('SHA-256', data)
   const hashHex = Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('')
-  return timingSafeEqualHex(hashHex, storedHash)
+  return `${salt}:${hashHex}`
 }
 
-function isLegacyPasswordHash(stored: string): boolean {
-  return !stored.startsWith('pbkdf2$')
-}
-
-// 로그인 성공 직후, 검증에 쓰인 해시가 구 포맷이었다면 조용히 새 포맷으로
-// 재저장한다 — 사용자에게 비밀번호 재설정을 요구하지 않고도 로그인할 때마다
-// 자연스럽게 전체 계정을 이전시키기 위함. 실패해도 로그인 자체는 이미 끝난
-// 뒤라 응답에 영향을 주지 않는다.
-async function upgradeLegacyPasswordHash(db: D1Database, table: 'users' | 'workspace_admins', id: string, password: string): Promise<void> {
-  try {
-    const newHash = await hashPassword(password)
-    await db.prepare(`UPDATE ${table} SET password_hash = ? WHERE id = ?`).bind(newHash, id).run()
-  } catch (e) {
-    console.error('password hash upgrade failed:', e)
-  }
+async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const [salt, storedHash] = stored.split(':')
+  const data = new TextEncoder().encode(salt + password)
+  const hash = await crypto.subtle.digest('SHA-256', data)
+  const hashHex = Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('')
+  return hashHex === storedHash
 }
 
 // ── 헬퍼: 비밀번호 재설정 메일 발송(Resend) — RESEND_API_KEY 미설정 시 콘솔
@@ -4069,7 +4014,6 @@ app.post('/api/auth/login', async (c) => {
 
     const ok = await verifyPassword(password, u.password_hash)
     if (!ok) return c.json({ success: false, message: '이메일 또는 비밀번호가 올바르지 않습니다.' }, 401)
-    if (isLegacyPasswordHash(u.password_hash)) await upgradeLegacyPasswordHash(db, 'users', u.id, password)
 
     await db.prepare(`UPDATE users SET last_login_at = datetime('now') WHERE id = ?`).bind(u.id).run()
     const token = await createSession(db, u.id)
@@ -16066,7 +16010,6 @@ app.post('/api/bfm/login', async (c) => {
     }
     const ok = await verifyPassword(password, user.password_hash)
     if (!ok) return c.json({ success: false, message: '이메일 또는 비밀번호가 올바르지 않습니다.' }, 401)
-    if (isLegacyPasswordHash(user.password_hash)) await upgradeLegacyPasswordHash(db, 'users', user.id, password)
     if (user.role !== 'bfm_admin') return c.json({ success: false, message: 'BFM 관리자 권한이 없습니다.' }, 403)
     const token = await createSession(db, user.id)
     return c.json({ success: true, token, user: publicUser(user) })
@@ -23106,7 +23049,6 @@ app.post('/api/workspace/admin-login', adminAuth, async (c) => {
   if (!admin) return c.json({ success: false, message: '등록되지 않은 계정이에요.' }, 401)
   const ok = await verifyPassword(password, admin.password_hash)
   if (!ok) return c.json({ success: false, message: '비밀번호가 올바르지 않아요.' }, 401)
-  if (isLegacyPasswordHash(admin.password_hash)) await upgradeLegacyPasswordHash(db, 'workspace_admins', admin.id, password)
   const token = await createWsAdminSession(db, admin.id)
   await db.prepare(`UPDATE workspace_admins SET last_login_at = datetime('now') WHERE id = ?`).bind(admin.id).run()
   return c.json({ success: true, token, admin: { id: admin.id, name: admin.name, email: admin.email, role: admin.role } })
