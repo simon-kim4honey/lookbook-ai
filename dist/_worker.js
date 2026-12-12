@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=[`yebi`,`choi`,`standard`],My=`mxkjm8w8`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
+`,jy=[`yebi`,`choi`,`standard`],My=`mxkjmdfk`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3338,10 +3338,11 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     .vc-duration { font-size: 12.5px; color: #8B95A1; margin: 0 0 18px; }
     .vc-description { font-size: 14px; color: #333D4B; line-height: 1.7; white-space: pre-wrap; margin-bottom: 24px; }
     .vc-paywall { position: fixed; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-top: 1px solid #E5E8EB; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); z-index: 20; }
-    /* 2026-12-12 사용자 지시 — 하단 구매 바 폭을 창 전체 폭에 맞춘다(모바일/웹
-       공통). 이전엔 448px로 좁게 가운데 정렬돼 있어, 넓은 화면(웹)에서는 배경은
-       전체 폭인데 버튼 내용만 좁은 섬처럼 떠 있어 보였다. */
-    .vc-paywall-inner { width: 100%; }
+    /* 2026-12-12 사용자 지시 — 하단 구매 바는 창 전체 폭에 맞추되(.vc-paywall,
+       바로 위 — 원래부터 position:fixed;left:0;right:0으로 이미 전체 폭이었다),
+       버튼 자체 크기(폭)는 예전 그대로 유지한다 — 그래서 버튼을 감싸는 이 안쪽
+       래퍼만 기존 448px 중앙 정렬을 그대로 둔다. */
+    .vc-paywall-inner { max-width: 448px; margin: 0 auto; }
     .vc-paywall-price-row { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
     .vc-paywall-price { font-size: 20px; font-weight: 800; color: #191F28; }
     .vc-paywall-credit-toggle { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #4E5968; margin-bottom: 10px; cursor: pointer; }
@@ -8129,10 +8130,12 @@ ${JSON.stringify(f)}
        적용), 결제 CTA는 본문과 절대 안 겹치도록 화면 하단에 고정된 별도의 바로 뺐다. */
     .rs-locked { filter: blur(6px); opacity: .5; user-select: none; }
     .rs-locked-zone { position: relative; padding-bottom: 110px; }
-    /* 2026-12-12 사용자 지시 — 하단 구매 바 폭을 창 전체 폭에 맞춘다(모바일/웹
-       공통). 이전엔 448px로 좁게 가운데 정렬돼 있어, 넓은 화면(웹)에서는 본문
-       (.rs-doc, 794px)보다도 좁은 섬처럼 떠 있어 보였다. */
+    /* 2026-12-12 사용자 지시 — 하단 구매 바의 배경은 창 전체 폭에 맞추되(모바일/웹
+       공통), 버튼 자체 크기(폭)는 예전 그대로 유지한다 — 그래서 바(.rs-paywall)
+       자체에서는 max-width를 없애 배경만 전체 폭으로 펼치고, 버튼 내용을 감싸는
+       .rs-paywall-inner에 기존 448px 중앙 정렬을 그대로 둔다. */
     .rs-paywall { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: #FFFFFF; box-shadow: 0 -6px 20px rgba(15,23,42,0.12); padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); box-sizing: border-box; }
+    .rs-paywall-inner { max-width: 448px; margin: 0 auto; }
     .buy-split-price-orig { font-size: 11.5px; color: #8B95A1; text-decoration: line-through; white-space: nowrap; }
     /* 2026-12-12 — buy-split-btn-primary는 "라벨/가격 같은 줄" 요청으로
        flex-direction:row인데, 할인 전/후 가격을 둘 다 보여주면 "결제하기 61,000원
@@ -9400,17 +9403,19 @@ ${JSON.stringify(f)}
           '</button>'
         : '';
       return '<div class="rs-paywall">' +
-        voucherBtn +
-        creditsToggle +
-        '<div class="buy-split-row">' +
-          '<button type="button" class="buy-split-btn buy-split-btn-primary" id="rsUnlockBtn" onclick="rsStartUnlockPayment()">' +
-            '<span class="buy-split-label">결제하기</span>' +
-            '<span class="buy-split-price-wrap">' +
-              (price.isPromo ? '<span class="buy-split-price-orig">${Ax.toLocaleString()}원</span>' : '') +
-              '<span class="buy-split-price" id="rsPaywallPrice">' + Number(price.amount || 0).toLocaleString() + '원</span>' +
-            '</span>' +
-          '</button>' +
-          bundleBtn +
+        '<div class="rs-paywall-inner">' +
+          voucherBtn +
+          creditsToggle +
+          '<div class="buy-split-row">' +
+            '<button type="button" class="buy-split-btn buy-split-btn-primary" id="rsUnlockBtn" onclick="rsStartUnlockPayment()">' +
+              '<span class="buy-split-label">결제하기</span>' +
+              '<span class="buy-split-price-wrap">' +
+                (price.isPromo ? '<span class="buy-split-price-orig">${Ax.toLocaleString()}원</span>' : '') +
+                '<span class="buy-split-price" id="rsPaywallPrice">' + Number(price.amount || 0).toLocaleString() + '원</span>' +
+              '</span>' +
+            '</button>' +
+            bundleBtn +
+          '</div>' +
         '</div>' +
         '</div>';
     }
