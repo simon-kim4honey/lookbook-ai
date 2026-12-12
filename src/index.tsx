@@ -6392,6 +6392,12 @@ app.post('/api/gov-support/projects/:id/unlock/prepare', async (c) => {
     if (project.status !== 'generated') return c.json({ success: false, message: '아직 생성된 초안이 없습니다.' }, 400)
     if (project.unlocked_at) return c.json({ success: false, message: '이미 결제된 사업계획서입니다.' }, 400)
 
+    // 결제 포기 크레딧 환불 배치 — expireStalePendingPaymentLog 주석 참고.
+    await expireUserStalePendingPayment(db, sess.user_id, 'gov_support_unlock', projectId)
+    await sweepGloballyStalePendingPayments(db)
+    const freshCredits = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(sess.user_id).first() as any
+    sess.credits = freshCredits?.credits ?? sess.credits
+
     const { amount, isPromo } = gsUnlockPriceFor(sess.referrer)
     const pg = activeKrPg(c.env)
 
@@ -6543,6 +6549,12 @@ app.post('/api/unlock-pass/prepare', async (c) => {
        WHERE s.token = ? AND s.expires_at > datetime('now')`
     ).bind(sessionToken).first() as any
     if (!sess) return c.json({ success: false, message: '세션이 만료되었습니다.' }, 401)
+
+    // 결제 포기 크레딧 환불 배치 — expireStalePendingPaymentLog 주석 참고.
+    await expireUserStalePendingPayment(db, sess.user_id, 'unlock_pass_bundle', null)
+    await sweepGloballyStalePendingPayments(db)
+    const freshCredits = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(sess.user_id).first() as any
+    sess.credits = freshCredits?.credits ?? sess.credits
 
     const course = await db.prepare(`SELECT price_regular, price_bfm FROM video_course WHERE id = 'main'`).first() as any
     const govAmount = gsUnlockPriceFor(sess.referrer).amount
@@ -13129,6 +13141,12 @@ app.post('/api/video-course/unlock/prepare', async (c) => {
     ).bind(sess.user_id).first()
     if (already) return c.json({ success: false, message: '이미 구매한 강의입니다.' }, 400)
 
+    // 결제 포기 크레딧 환불 배치 — expireStalePendingPaymentLog 주석 참고.
+    await expireUserStalePendingPayment(db, sess.user_id, 'video_course_unlock', 'main')
+    await sweepGloballyStalePendingPayments(db)
+    const freshCredits = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(sess.user_id).first() as any
+    sess.credits = freshCredits?.credits ?? sess.credits
+
     const amount = videoCoursePriceFor(course, sess.referrer)
     const pg = activeKrPg(c.env)
 
@@ -16754,6 +16772,56 @@ async function refundGovUnlockCreditsApplied(db: D1Database, log: any, orderId: 
   await db.prepare(
     `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id) VALUES (?, 'refund', ?, ?, ?, ?)`
   ).bind(log.user_id, Number(log.credits_applied), newBalance, reason, orderId).run()
+}
+
+// 2026-12-12 — 카드 결제창을 열어놓고 결제를 끝내지 않거나 그냥 닫아버리면(토스
+// confirm도, 취소 웹훅도 안 들어옴) 미리 차감해둔 credits_applied가 payment_logs
+// 'pending' 상태로 영원히 남아 돌려받을 방법이 없었다. 더 심각한 건, 각
+// /unlock/prepare의 "5분 내 pending 재사용" 체크가 5분을 넘긴 오래된 pending
+// 건은 그냥 무시하고 새 pending을 또 만들어, 재시도할 때마다 크레딧이 또
+// 차감되던 것(이전 차감분은 환불 안 된 채로 계속 쌓임)이다.
+//
+// Cloudflare Cron Trigger는 wrangler.jsonc를 스테이징/운영 두 브랜치에 각각
+// 추가해야 하고 실제 주기적 발동을 이 세션에서 끝까지 지켜볼 방법이 없어
+// 검증이 어렵다 — 대신 결제 준비 엔드포인트가 호출될 때마다(실제 트래픽에
+// 얹혀) 아래 두 함수로 "환불 배치"를 수행한다: expireUserStalePendingPayment는
+// 지금 요청한 사용자·대상의 5분 넘은 pending 건을 즉시 정리하고(재시도할 때마다
+// 차감이 쌓이는 걸 막는 핵심 수정), sweepGloballyStalePendingPayments는 전체
+// 사용자 중 PAYMENT_PENDING_EXPIRE_MINUTES를 넘긴 pending 건을 한 번에 최대
+// PAYMENT_SWEEP_BATCH_LIMIT건까지 정리한다(재시도하지 않고 완전히 떠난
+// 사용자도 결국 환불됨).
+const PAYMENT_PENDING_EXPIRE_MINUTES = 30
+const PAYMENT_SWEEP_BATCH_LIMIT = 20
+
+async function expireStalePendingPaymentLog(db: D1Database, log: any): Promise<void> {
+  await refundGovUnlockCreditsApplied(db, log, log.order_id, 'payment_abandoned_expired')
+  await db.prepare(`UPDATE payment_logs SET status='expired' WHERE id=?`).bind(log.id).run()
+}
+
+// 특정 user+product+ref에 대해 재사용 창(5분)을 이미 넘긴 pending 건을 정리한다.
+// 호출 시점에 "5분 내" 재사용 체크가 이미 실패(= 해당 범위엔 없음)했다는 뜻이라,
+// 여기서 찾는 행은 전부 5분보다 오래된 것만 남는다 — 각 /unlock/prepare가 크레딧
+// 적용량을 계산하기 전에 호출해야 한다(그래야 방금 환불된 크레딧이 반영된 잔액으로
+// 다시 계산됨).
+async function expireUserStalePendingPayment(db: D1Database, userId: string, product: string, refId: string | null): Promise<void> {
+  const { results } = await db.prepare(
+    `SELECT id, user_id, amount, credits, credits_applied, status, product, ref_id, order_id FROM payment_logs
+     WHERE user_id = ? AND product = ? AND (ref_id = ? OR (ref_id IS NULL AND ? IS NULL)) AND status = 'pending'`
+  ).bind(userId, product, refId, refId).all()
+  for (const log of (results || []) as any[]) {
+    await expireStalePendingPaymentLog(db, log)
+  }
+}
+
+// 전체 사용자 대상 전역 청소 — 결제 준비 요청 트래픽에 얹혀 조금씩 돌아간다.
+async function sweepGloballyStalePendingPayments(db: D1Database): Promise<void> {
+  const { results } = await db.prepare(
+    `SELECT id, user_id, amount, credits, credits_applied, status, product, ref_id, order_id FROM payment_logs
+     WHERE status = 'pending' AND created_at < datetime('now', ?) LIMIT ?`
+  ).bind(`-${PAYMENT_PENDING_EXPIRE_MINUTES} minutes`, PAYMENT_SWEEP_BATCH_LIMIT).all()
+  for (const log of (results || []) as any[]) {
+    await expireStalePendingPaymentLog(db, log)
+  }
 }
 
 // 결제 취소(웹훅/관리자 수동) 시 지급했던 것을 되돌린다. 크레딧은 "지급액과 현재
