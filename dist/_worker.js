@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=[`yebi`,`choi`,`standard`],My=`mxkjmdfk`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
+`,jy=[`yebi`,`choi`,`standard`],My=`mxkk314h`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3237,7 +3237,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     .buy-split-btn:disabled { opacity: .6; cursor: default; }
     .buy-split-label { font-size: 12.5px; font-weight: 600; }
     .buy-split-price { font-size: 14.5px; font-weight: 800; white-space: nowrap; }
-    .buy-split-price-orig { font-size: 11.5px; color: #8B95A1; text-decoration: line-through; white-space: nowrap; }
+    .buy-split-price-orig { font-size: 11.5px; color: rgba(255,255,255,.85); text-decoration: line-through; white-space: nowrap; }
     .buy-split-price-wrap { display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
     .buy-split-btn-primary { background: #3182F6; color: #fff; }
     .buy-split-btn-bundle.gs-unlock-pass-row-btn { background: #EAF2FF; color: #1B64DA; white-space: normal; }
@@ -8136,7 +8136,7 @@ ${JSON.stringify(f)}
        .rs-paywall-inner에 기존 448px 중앙 정렬을 그대로 둔다. */
     .rs-paywall { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: #FFFFFF; box-shadow: 0 -6px 20px rgba(15,23,42,0.12); padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); box-sizing: border-box; }
     .rs-paywall-inner { max-width: 448px; margin: 0 auto; }
-    .buy-split-price-orig { font-size: 11.5px; color: #8B95A1; text-decoration: line-through; white-space: nowrap; }
+    .buy-split-price-orig { font-size: 11.5px; color: rgba(255,255,255,.85); text-decoration: line-through; white-space: nowrap; }
     /* 2026-12-12 — buy-split-btn-primary는 "라벨/가격 같은 줄" 요청으로
        flex-direction:row인데, 할인 전/후 가격을 둘 다 보여주면 "결제하기 61,000원
        41,000원"이 한 줄에 다 안 들어가 라벨 텍스트까지 중간에서 줄바꿈되는
