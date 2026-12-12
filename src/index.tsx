@@ -1165,16 +1165,45 @@ const TECHPACK_APP_URL = 'https://ezlook-techpack-web.onrender.com'
 // 겹치지 않도록 APPS_IN_TOSS_* 접두사 사용. 전 구간 mTLS 클라이언트 인증서 필수
 // (c.env.APPS_IN_TOSS_MTLS — wrangler.jsonc의 mtls_certificates 바인딩).
 const APPS_IN_TOSS_AUTH_BASE = 'https://apps-in-toss-api.toss.im/api-partner/v1/apps-in-toss/user/oauth2'
+// 2026-12-12 — ADMIN_PASSWORD(X-Admin-Password) 비교에 실패 횟수 제한이 없어
+// 온라인 무차별 대입이 사실상 무제한이었다. LOOKBOOK_KV(기존 BYOK용 키와
+// 접두사로 구분되는 admin_auth_fail: 네임스페이스)에 요청 IP(CF-Connecting-IP,
+// Cloudflare가 자동으로 붙여준다)별 실패 횟수를 세어, 짧은 시간 안에 반복
+// 실패하면 잠근다. KV get/put은 I/O 바운드라 CPU 시간을 거의 안 쓰므로(PBKDF2
+// 해싱 때처럼 Workers CPU 한도를 건드릴 걱정 없음), adminAuth가 지키는 130여개
+// 라우트 전체에 매 요청 KV get 1회만 추가된다 — 비밀번호가 맞으면(정상적인
+// 어드민 UI 사용) 실패 카운트가 없으니 영향이 없다.
+const ADMIN_AUTH_MAX_ATTEMPTS = 10
+const ADMIN_AUTH_LOCKOUT_SECONDS = 15 * 60
+
+async function checkAndTrackAdminPassword(c: any, providedPassword: string | undefined): Promise<'ok' | 'locked' | 'denied'> {
+  const adminPassword = c.env.ADMIN_PASSWORD
+  const kv: KVNamespace | undefined = (c.env as any)?.LOOKBOOK_KV
+  if (!kv) return providedPassword === adminPassword ? 'ok' : 'denied'
+  const ip = c.req.header('CF-Connecting-IP') || 'unknown'
+  const failKey = `admin_auth_fail:${ip}`
+  const raw = await kv.get(failKey)
+  const count = raw ? Number(raw) : 0
+  if (count >= ADMIN_AUTH_MAX_ATTEMPTS) return 'locked'
+  if (providedPassword === adminPassword) {
+    if (count > 0) await kv.delete(failKey)
+    return 'ok'
+  }
+  await kv.put(failKey, String(count + 1), { expirationTtl: ADMIN_AUTH_LOCKOUT_SECONDS })
+  return 'denied'
+}
+
+const ADMIN_AUTH_LOCKED_MESSAGE = '인증 시도가 너무 많아 일시적으로 제한됐습니다. 잠시 후 다시 시도해주세요.'
+
 // 어드민 인증 미들웨어 (상단 선언 필수 — 스토어/라우트보다 먼저 참조됨)
 const adminAuth = async (c: any, next: any) => {
-  const authHeader = c.req.header('X-Admin-Password')
   const adminPassword = c.env.ADMIN_PASSWORD
   if (!adminPassword) {
     return c.json({ success: false, message: '서버 설정 오류: ADMIN_PASSWORD 환경변수가 설정되지 않았습니다.' }, 500)
   }
-  if (authHeader !== adminPassword) {
-    return c.json({ success: false, message: '인증 실패' }, 401)
-  }
+  const result = await checkAndTrackAdminPassword(c, c.req.header('X-Admin-Password'))
+  if (result === 'locked') return c.json({ success: false, message: ADMIN_AUTH_LOCKED_MESSAGE }, 429)
+  if (result === 'denied') return c.json({ success: false, message: '인증 실패' }, 401)
   await next()
 }
 
@@ -1182,19 +1211,21 @@ const adminAuth = async (c: any, next: any) => {
 // (X-Maint-Token, 매시간 자동 폴링 루틴) 둘 중 하나만 맞으면 통과시킨다.
 // 두 자격을 분리한 이유: 어드민 비밀번호는 사람만 알아야 하는데, 자동화 루틴 프롬프트에
 // 저장되는 토큰은 유출 범위가 다르므로(계정 소유자의 Routine 저장소) 독립적으로 회전 가능해야 함.
+// 2026-12-12 — 유지보수 토큰 경로는 레이트리밋 대상에서 제외한다(자동화가 보내는
+// 요청이라 외부 브루트포스 노출 경로가 아님). X-Admin-Password 경로만 위
+// adminAuth와 동일한 IP별 실패 횟수 제한을 공유해서 적용한다.
 const errorsAuth = async (c: any, next: any) => {
   const adminPassword = c.env.ADMIN_PASSWORD
   const maintToken = c.env.MAINT_API_TOKEN
-  const givenAdmin = c.req.header('X-Admin-Password')
   const givenMaint = c.req.header('X-Maint-Token')
   if (!adminPassword) {
     return c.json({ success: false, message: '서버 설정 오류: ADMIN_PASSWORD 환경변수가 설정되지 않았습니다.' }, 500)
   }
-  const adminOk = givenAdmin === adminPassword
   const maintOk = !!maintToken && givenMaint === maintToken
-  if (!adminOk && !maintOk) {
-    return c.json({ success: false, message: '인증 실패' }, 401)
-  }
+  if (maintOk) { await next(); return }
+  const result = await checkAndTrackAdminPassword(c, c.req.header('X-Admin-Password'))
+  if (result === 'locked') return c.json({ success: false, message: ADMIN_AUTH_LOCKED_MESSAGE }, 429)
+  if (result === 'denied') return c.json({ success: false, message: '인증 실패' }, 401)
   await next()
 }
 
@@ -19096,16 +19127,19 @@ app.put('/api/admin/prompt', adminAuth, async (c) => {
   }
 })
 
-// POST /api/admin/auth — 비밀번호 확인
+// POST /api/admin/auth — 비밀번호 확인. adminAuth 미들웨어를 거치지 않는
+// 독립 엔드포인트라(로그인 화면 자체가 이걸로 비밀번호를 확인한 뒤에야
+// X-Admin-Password를 localStorage에 저장) 가장 직접적인 무차별 대입 통로였다
+// — 위 adminAuth와 같은 IP별 실패 횟수 제한을 그대로 적용한다.
 app.post('/api/admin/auth', async (c) => {
   const body: any = await c.req.json()
   const adminPassword = c.env.ADMIN_PASSWORD
   if (!adminPassword) {
     return c.json({ success: false, message: '서버 설정 오류: ADMIN_PASSWORD 환경변수가 설정되지 않았습니다.' }, 500)
   }
-  if (body.password === adminPassword) {
-    return c.json({ success: true })
-  }
+  const result = await checkAndTrackAdminPassword(c, body.password)
+  if (result === 'locked') return c.json({ success: false, message: ADMIN_AUTH_LOCKED_MESSAGE }, 429)
+  if (result === 'ok') return c.json({ success: true })
   return c.json({ success: false, message: '비밀번호가 올바르지 않습니다.' }, 401)
 })
 
