@@ -1108,6 +1108,20 @@ function closeModal(id) {
 // 모든 페이지 템플릿에 중복으로 넣지 않도록, 모달 DOM 자체를 여기서 동적으로
 // 만들어 body에 붙인다 — 기존 .modal-overlay/.modal-box 스타일을 그대로 재사용.
 // ─────────────────────────────────────────────────────────
+function claimSignupGiftModal() {
+  const btn = document.getElementById('signupGiftClaimBtn');
+  const expiryEl = document.getElementById('signupGiftExpiry');
+  if (expiryEl) {
+    expiryEl.textContent = '크레딧 지급이 완료되었습니다.';
+    expiryEl.style.fontWeight = '700';
+    expiryEl.style.color = 'var(--text-primary)';
+  }
+  if (btn) {
+    btn.textContent = '확인';
+    btn.setAttribute('onclick', "closeModal('signupGiftModal')");
+  }
+}
+
 function showSignupGiftModal(user) {
   try {
     if (!user) return;
@@ -1121,26 +1135,29 @@ function showSignupGiftModal(user) {
       modal.className = 'modal-overlay';
       modal.style.zIndex = '10200';
       modal.innerHTML =
-        '<div class="modal-box" style="max-width:360px;text-align:center;padding:40px 28px 28px;">' +
+        '<div class="modal-box" style="max-width:360px;text-align:center;padding:40px 28px 28px;font-family:\'Pretendard\',-apple-system,sans-serif;">' +
           '<button class="modal-close" onclick="closeModal(\'signupGiftModal\')"><i class="fas fa-times"></i></button>' +
           '<div style="font-size:44px;line-height:1;margin-bottom:12px;">🎁</div>' +
-          '<div class="modal-title" id="signupGiftTitle" style="margin-bottom:10px;"></div>' +
-          '<div id="signupGiftBadge" style="margin-bottom:14px;"></div>' +
-          '<div style="font-size:34px;font-weight:800;color:#3182F6;margin:4px 0 10px;" id="signupGiftAmount"></div>' +
-          '<div class="modal-subtitle" style="margin-bottom:28px;" id="signupGiftExpiry"></div>' +
-          '<button type="button" class="btn btn-primary btn-full btn-lg" onclick="closeModal(\'signupGiftModal\')">확인하고 시작하기</button>' +
+          '<div class="modal-title" id="signupGiftTitle" style="margin-bottom:14px;font-weight:700;"></div>' +
+          '<div style="font-size:34px;font-weight:700;color:#3182F6;margin:4px 0 10px;" id="signupGiftAmount"></div>' +
+          '<div class="modal-subtitle" style="margin-bottom:28px;font-weight:400;" id="signupGiftExpiry"></div>' +
+          '<button type="button" class="btn btn-primary btn-full btn-lg" id="signupGiftClaimBtn" onclick="claimSignupGiftModal()">선물받기</button>' +
         '</div>';
       document.body.appendChild(modal);
     }
 
+    // 재사용 시(이론상 한 세션에 한 번만 뜨지만 방어적으로) 버튼/문구를 초기 상태로 되돌린다.
+    const btn = document.getElementById('signupGiftClaimBtn');
+    btn.textContent = '선물받기';
+    btn.setAttribute('onclick', 'claimSignupGiftModal()');
+
     document.getElementById('signupGiftTitle').textContent = isBfm ? 'BFM회원 특별 가입 선물' : '가입을 환영해요!';
-    document.getElementById('signupGiftBadge').innerHTML = isBfm
-      ? '<span style="display:inline-block;font-size:12px;font-weight:700;color:#fff;background:#3182F6;padding:4px 12px;border-radius:999px;">BFM 추천 가입 혜택</span>'
-      : '';
     document.getElementById('signupGiftAmount').textContent = credits.toLocaleString() + ' 크레딧 지급';
 
     const expiresAt = user.signupBonusExpiresAt ? new Date(user.signupBonusExpiresAt) : null;
     const expiryEl = document.getElementById('signupGiftExpiry');
+    expiryEl.style.fontWeight = '400';
+    expiryEl.style.color = '';
     if (expiresAt && !isNaN(expiresAt.getTime())) {
       const y = expiresAt.getFullYear();
       const m = String(expiresAt.getMonth() + 1).padStart(2, '0');
