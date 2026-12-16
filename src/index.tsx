@@ -16165,11 +16165,16 @@ app.patch('/api/admin/users/:id', adminAuth, async (c) => {
 })
 
 // DELETE /api/admin/users/:id — 회원 삭제 (소프트)
+// 2026-12-16 사용자 지시 — 삭제해도 users.email이 UNIQUE라 같은 이메일로 재가입이
+// 영원히 막혀있었다(반복 가입 테스트가 안 되는 원인). 삭제 시 이메일을
+// "deleted_<id>_<원래이메일>"로 변형해 UNIQUE 제약에서 해제한다 — 이후 원래
+// 이메일로 다시 가입할 수 있다. credit_logs/payment_logs 등은 user_id 기준
+// 참조라 영향 없고, 변형된 값에 원본 이메일이 그대로 남아있어 필요하면 추적 가능.
 app.delete('/api/admin/users/:id', adminAuth, async (c) => {
   try {
     const db = c.env.LOOKBOOK_DB
     const id = c.req.param('id')
-    await db.prepare(`UPDATE users SET status = 'deleted', updated_at = datetime('now') WHERE id = ?`).bind(id).run()
+    await db.prepare(`UPDATE users SET status = 'deleted', email = 'deleted_' || id || '_' || email, updated_at = datetime('now') WHERE id = ?`).bind(id).run()
     await db.prepare(`DELETE FROM user_sessions WHERE user_id = ?`).bind(id).run()
     return c.json({ success: true })
   } catch (err: any) {
