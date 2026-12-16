@@ -1193,19 +1193,42 @@ function showSignupGiftModal(user) {
 
     // 재사용 시(이론상 한 세션에 한 번만 뜨지만 방어적으로) 버튼/문구/터짐 연출을 초기 상태로 되돌린다.
     const btn = document.getElementById('signupGiftClaimBtn');
-    btn.textContent = '선물받기';
-    btn.setAttribute('onclick', 'claimSignupGiftModal()');
     const emojiWrap = document.getElementById('signupGiftEmojiWrap');
     if (emojiWrap) {
       emojiWrap.classList.remove('bursting');
       emojiWrap.querySelectorAll('.signup-gift-confetti').forEach((el) => el.remove());
     }
+    const amountEl = document.getElementById('signupGiftAmount');
+    const expiryEl = document.getElementById('signupGiftExpiry');
+    const titleEl = document.getElementById('signupGiftTitle');
+    const emojiEl = document.getElementById('signupGiftEmoji');
+    const resultEl = document.getElementById('signupGiftResult');
 
-    document.getElementById('signupGiftTitle').textContent = isBfm ? 'BFM회원 특별 가입 선물' : '가입을 환영해요!';
-    document.getElementById('signupGiftAmount').textContent = credits.toLocaleString() + ' 크레딧 지급';
+    if (user.noSignupBonus) {
+      // 삭제 후 재가입한 이메일 — 2026-12-16 사용자 지시로 크레딧 미지급 설명 문구는
+      // 삭제하고 환영 메시지만 노출. 선물받기/터짐 연출은 건너뛴다(줄 게 없으므로).
+      emojiEl.textContent = '👋';
+      resultEl.textContent = '👋';
+      titleEl.textContent = '다시 오셔서 반가워요';
+      amountEl.style.display = 'none';
+      expiryEl.style.display = 'none';
+      btn.textContent = '확인';
+      btn.setAttribute('onclick', "closeModal('signupGiftModal')");
+      openModal('signupGiftModal');
+      return;
+    }
+
+    emojiEl.textContent = '🎁';
+    resultEl.textContent = '🎉';
+    amountEl.style.display = '';
+    btn.textContent = '선물받기';
+    btn.setAttribute('onclick', 'claimSignupGiftModal()');
+
+    titleEl.textContent = isBfm ? 'BFM회원 특별 가입 선물' : '가입을 환영해요!';
+    amountEl.textContent = credits.toLocaleString() + ' 크레딧 지급';
 
     const expiresAt = user.signupBonusExpiresAt ? new Date(user.signupBonusExpiresAt) : null;
-    const expiryEl = document.getElementById('signupGiftExpiry');
+    expiryEl.style.display = '';
     expiryEl.style.fontWeight = '400';
     expiryEl.style.color = '';
     if (expiresAt && !isNaN(expiresAt.getTime())) {

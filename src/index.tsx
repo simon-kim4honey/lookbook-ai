@@ -3943,7 +3943,7 @@ function setSessionCookie(c: any, token: string) {
 
 // ── 공개 사용자 정보 (민감 정보 제외)
 function publicUser(u: any) {
-  return { id: u.id, name: u.name, email: u.email, role: u.role, credits: u.credits, avatar_url: u.avatar_url, provider: u.provider, referrer: u.referrer ?? null, signupBonusExpiresAt: u.signup_bonus_expires_at ?? null }
+  return { id: u.id, name: u.name, email: u.email, role: u.role, credits: u.credits, avatar_url: u.avatar_url, provider: u.provider, referrer: u.referrer ?? null, signupBonusExpiresAt: u.signup_bonus_expires_at ?? null, noSignupBonus: u.noSignupBonus ?? false }
 }
 
 // 가입 축하 크레딧(signup_bonus_credits) 2주 사용기한 — 기한이 지나면 "아직 안 쓴 만큼만"
@@ -4040,6 +4040,18 @@ const SIGNUP_BONUS_EXPIRY_DAYS = 14
 function signupBonusExpiresAt(): string {
   return new Date(Date.now() + SIGNUP_BONUS_EXPIRY_DAYS * 24 * 60 * 60 * 1000).toISOString()
 }
+
+// 2026-12-16 사용자 지시 — 어드민 삭제 후 같은 이메일로 재가입(migrations 0068)할
+// 때 가입 축하 크레딧을 반복 수령하지 못하게 막는다. 단, 테스트용으로 반복
+// 가입/삭제를 계속 해야 하는 특정 이메일(simon@rabbiteye.co.kr)은 예외로 매번
+// 정상 지급한다.
+const SIGNUP_BONUS_TEST_WHITELIST = ['simon@rabbiteye.co.kr']
+async function wasEmailPreviouslyDeleted(db: D1Database, email: string): Promise<boolean> {
+  const lower = email.toLowerCase()
+  if (SIGNUP_BONUS_TEST_WHITELIST.includes(lower)) return false
+  const row = await db.prepare(`SELECT 1 FROM deleted_email_history WHERE email = ? LIMIT 1`).bind(lower).first()
+  return !!row
+}
 const REFERRER_DISCOUNT_RATE: Record<string, number> = { 'BFM회원': 0.2 } // 유료 결제 시 20% 할인
 
 // 어필리에이트 링크 코드 → 추천인 표시값 매핑. "aifashion.co.kr/?ref=bfm"로 들어와서
@@ -4130,20 +4142,21 @@ app.post('/api/auth/signup', async (c) => {
     const id = genUserId()
     const hash = await hashPassword(password)
     const marketingFlag = agreeMarketing ? 1 : 0
-    const initialCredits = referrer === 'BFM회원' ? REFERRER_SIGNUP_BONUS_CREDITS : 4000
-    const bonusExpiresAt = signupBonusExpiresAt()
+    const isResignup = await wasEmailPreviouslyDeleted(db, email)
+    const initialCredits = isResignup ? 0 : (referrer === 'BFM회원' ? REFERRER_SIGNUP_BONUS_CREDITS : 4000)
+    const bonusExpiresAt = isResignup ? null : signupBonusExpiresAt()
     await db.prepare(`
       INSERT INTO users (id, email, name, password_hash, provider, status, credits, role, agree_marketing, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path, signup_bonus_credits, signup_bonus_expires_at)
       VALUES (?, ?, ?, ?, 'email', 'active', ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(id, email.toLowerCase(), name, hash, initialCredits, marketingFlag, referrer, utmSource, utmMedium, utmCampaign, referrerDomain, landingPath, initialCredits, bonusExpiresAt).run()
     await db.prepare(
       `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
-       VALUES (?, 'grant', ?, ?, 'signup_bonus', ?)`
-    ).bind(id, initialCredits, initialCredits, `signup_${id}`).run()
+       VALUES (?, 'grant', ?, ?, ?, ?)`
+    ).bind(id, initialCredits, initialCredits, isResignup ? 'signup_bonus_blocked_resignup' : 'signup_bonus', `signup_${id}`).run()
 
     const token = await createSession(db, id)
     setSessionCookie(c, token)
-    const user = { id, name, email: email.toLowerCase(), role: 'user', credits: initialCredits, avatar_url: null, provider: 'email', referrer, signupBonusExpiresAt: bonusExpiresAt }
+    const user = { id, name, email: email.toLowerCase(), role: 'user', credits: initialCredits, avatar_url: null, provider: 'email', referrer, signupBonusExpiresAt: bonusExpiresAt, noSignupBonus: isResignup }
     return c.json({ success: true, user, token })
   } catch (err: any) {
     console.error('signup error:', err)
@@ -15590,13 +15603,16 @@ app.get('/api/auth/kakao/callback', async (c) => {
         await db.prepare(`UPDATE users SET provider_id = ?, avatar_url = ?, phone_number = COALESCE(?, phone_number) WHERE id = ?`).bind(providerId, kakaoAvatar, kakaoPhone, user.id).run()
       } else {
         const id = genUserId()
-        const initialCredits = linkReferrer === 'BFM회원' ? REFERRER_SIGNUP_BONUS_CREDITS : 4000
-        await db.prepare(`INSERT INTO users (id, email, name, provider, provider_id, avatar_url, phone_number, status, credits, role, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path, signup_bonus_credits, signup_bonus_expires_at) VALUES (?, ?, ?, 'kakao', ?, ?, ?, 'active', ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, kakaoEmail, kakaoName, providerId, kakaoAvatar, kakaoPhone, initialCredits, linkReferrer, sanitizeAcquisitionField(utmSource), sanitizeAcquisitionField(utmMedium), sanitizeAcquisitionField(utmCampaign), sanitizeAcquisitionField(referrerDomain), sanitizeAcquisitionField(landingPath), initialCredits, signupBonusExpiresAt()).run()
+        const isResignup = await wasEmailPreviouslyDeleted(db, kakaoEmail)
+        const initialCredits = isResignup ? 0 : (linkReferrer === 'BFM회원' ? REFERRER_SIGNUP_BONUS_CREDITS : 4000)
+        const bonusExpiresAt = isResignup ? null : signupBonusExpiresAt()
+        await db.prepare(`INSERT INTO users (id, email, name, provider, provider_id, avatar_url, phone_number, status, credits, role, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path, signup_bonus_credits, signup_bonus_expires_at) VALUES (?, ?, ?, 'kakao', ?, ?, ?, 'active', ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, kakaoEmail, kakaoName, providerId, kakaoAvatar, kakaoPhone, initialCredits, linkReferrer, sanitizeAcquisitionField(utmSource), sanitizeAcquisitionField(utmMedium), sanitizeAcquisitionField(utmCampaign), sanitizeAcquisitionField(referrerDomain), sanitizeAcquisitionField(landingPath), initialCredits, bonusExpiresAt).run()
         await db.prepare(
           `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
-           VALUES (?, 'grant', ?, ?, 'signup_bonus', ?)`
-        ).bind(id, initialCredits, initialCredits, `signup_${id}`).run()
+           VALUES (?, 'grant', ?, ?, ?, ?)`
+        ).bind(id, initialCredits, initialCredits, isResignup ? 'signup_bonus_blocked_resignup' : 'signup_bonus', `signup_${id}`).run()
         user = await db.prepare(`SELECT * FROM users WHERE id = ?`).bind(id).first()
+        user.noSignupBonus = isResignup
         isNewUser = true
       }
     } else {
@@ -15764,13 +15780,16 @@ app.get('/api/auth/google/callback', async (c) => {
         await db.prepare(`UPDATE users SET provider_id = ?, avatar_url = ? WHERE id = ?`).bind(providerId, googleAvatar, user.id).run()
       } else {
         const id = genUserId()
-        const initialCredits = linkReferrer === 'BFM회원' ? REFERRER_SIGNUP_BONUS_CREDITS : 4000
-        await db.prepare(`INSERT INTO users (id, email, name, provider, provider_id, avatar_url, status, credits, role, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path, signup_bonus_credits, signup_bonus_expires_at) VALUES (?, ?, ?, 'google', ?, ?, 'active', ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, googleEmail, googleName, providerId, googleAvatar, initialCredits, linkReferrer, sanitizeAcquisitionField(utmSource), sanitizeAcquisitionField(utmMedium), sanitizeAcquisitionField(utmCampaign), sanitizeAcquisitionField(referrerDomain), sanitizeAcquisitionField(landingPath), initialCredits, signupBonusExpiresAt()).run()
+        const isResignup = await wasEmailPreviouslyDeleted(db, googleEmail)
+        const initialCredits = isResignup ? 0 : (linkReferrer === 'BFM회원' ? REFERRER_SIGNUP_BONUS_CREDITS : 4000)
+        const bonusExpiresAt = isResignup ? null : signupBonusExpiresAt()
+        await db.prepare(`INSERT INTO users (id, email, name, provider, provider_id, avatar_url, status, credits, role, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path, signup_bonus_credits, signup_bonus_expires_at) VALUES (?, ?, ?, 'google', ?, ?, 'active', ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, googleEmail, googleName, providerId, googleAvatar, initialCredits, linkReferrer, sanitizeAcquisitionField(utmSource), sanitizeAcquisitionField(utmMedium), sanitizeAcquisitionField(utmCampaign), sanitizeAcquisitionField(referrerDomain), sanitizeAcquisitionField(landingPath), initialCredits, bonusExpiresAt).run()
         await db.prepare(
           `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
-           VALUES (?, 'grant', ?, ?, 'signup_bonus', ?)`
-        ).bind(id, initialCredits, initialCredits, `signup_${id}`).run()
+           VALUES (?, 'grant', ?, ?, ?, ?)`
+        ).bind(id, initialCredits, initialCredits, isResignup ? 'signup_bonus_blocked_resignup' : 'signup_bonus', `signup_${id}`).run()
         user = await db.prepare(`SELECT * FROM users WHERE id = ?`).bind(id).first()
+        user.noSignupBonus = isResignup
         isNewUser = true
       }
     }
@@ -15938,14 +15957,17 @@ app.post('/api/auth/toss', async (c) => {
         await db.prepare(`UPDATE users SET provider_id = ?, phone_number = COALESCE(?, phone_number) WHERE id = ?`).bind(providerId, phone, user.id).run()
       } else {
         const id = genUserId()
+        const isResignup = await wasEmailPreviouslyDeleted(db, tossEmail)
+        const initialCredits = isResignup ? 0 : 4000
+        const bonusExpiresAt = isResignup ? null : signupBonusExpiresAt()
         await db.prepare(
           `INSERT INTO users (id, email, name, provider, provider_id, phone_number, status, credits, role, signup_bonus_credits, signup_bonus_expires_at)
-           VALUES (?, ?, ?, 'toss', ?, ?, 'active', 4000, 'user', 4000, ?)`
-        ).bind(id, tossEmail, tossName, providerId, phone, signupBonusExpiresAt()).run()
+           VALUES (?, ?, ?, 'toss', ?, ?, 'active', ?, 'user', ?, ?)`
+        ).bind(id, tossEmail, tossName, providerId, phone, initialCredits, initialCredits, bonusExpiresAt).run()
         await db.prepare(
           `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
-           VALUES (?, 'grant', 4000, 4000, 'signup_bonus', ?)`
-        ).bind(id, `signup_${id}`).run()
+           VALUES (?, 'grant', ?, ?, ?, ?)`
+        ).bind(id, initialCredits, initialCredits, isResignup ? 'signup_bonus_blocked_resignup' : 'signup_bonus', `signup_${id}`).run()
         user = await db.prepare(`SELECT * FROM users WHERE id = ?`).bind(id).first()
       }
     }
@@ -16170,10 +16192,17 @@ app.patch('/api/admin/users/:id', adminAuth, async (c) => {
 // "deleted_<id>_<원래이메일>"로 변형해 UNIQUE 제약에서 해제한다 — 이후 원래
 // 이메일로 다시 가입할 수 있다. credit_logs/payment_logs 등은 user_id 기준
 // 참조라 영향 없고, 변형된 값에 원본 이메일이 그대로 남아있어 필요하면 추적 가능.
+// 2026-12-16(후속) — 가입 축하 크레딧 반복 수령 악용을 막기 위해, 변형 직전
+// 원본 이메일을 deleted_email_history에 남겨 재가입 시 조회할 수 있게 한다
+// (wasEmailPreviouslyDeleted 참고).
 app.delete('/api/admin/users/:id', adminAuth, async (c) => {
   try {
     const db = c.env.LOOKBOOK_DB
     const id = c.req.param('id')
+    const row = await db.prepare(`SELECT email FROM users WHERE id = ?`).bind(id).first() as any
+    if (row?.email) {
+      await db.prepare(`INSERT INTO deleted_email_history (email, user_id) VALUES (?, ?)`).bind(String(row.email).toLowerCase(), id).run()
+    }
     await db.prepare(`UPDATE users SET status = 'deleted', email = 'deleted_' || id || '_' || email, updated_at = datetime('now') WHERE id = ?`).bind(id).run()
     await db.prepare(`DELETE FROM user_sessions WHERE user_id = ?`).bind(id).run()
     return c.json({ success: true })
