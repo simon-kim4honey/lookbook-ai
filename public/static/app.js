@@ -1205,15 +1205,13 @@ function showSignupGiftModal(user) {
     const resultEl = document.getElementById('signupGiftResult');
 
     if (user.noSignupBonus) {
-      // 삭제 후 재가입한 이메일 — 가입 축하 크레딧 미지급 안내만 하고, 선물받기/터짐
-      // 연출은 건너뛴다(줄 게 없으므로).
+      // 삭제 후 재가입한 이메일 — 2026-12-16 사용자 지시로 크레딧 미지급 설명 문구는
+      // 삭제하고 환영 메시지만 노출. 선물받기/터짐 연출은 건너뛴다(줄 게 없으므로).
       emojiEl.textContent = '👋';
       resultEl.textContent = '👋';
-      titleEl.textContent = '다시 오셨네요!';
+      titleEl.textContent = '다시 오셔서 반가워요';
       amountEl.style.display = 'none';
-      expiryEl.style.fontWeight = '600';
-      expiryEl.style.color = '';
-      expiryEl.textContent = '재가입 계정에는 가입 축하 크레딧이 지급되지 않아요.';
+      expiryEl.style.display = 'none';
       btn.textContent = '확인';
       btn.setAttribute('onclick', "closeModal('signupGiftModal')");
       openModal('signupGiftModal');
@@ -1230,6 +1228,7 @@ function showSignupGiftModal(user) {
     amountEl.textContent = credits.toLocaleString() + ' 크레딧 지급';
 
     const expiresAt = user.signupBonusExpiresAt ? new Date(user.signupBonusExpiresAt) : null;
+    expiryEl.style.display = '';
     expiryEl.style.fontWeight = '400';
     expiryEl.style.color = '';
     if (expiresAt && !isNaN(expiresAt.getTime())) {
