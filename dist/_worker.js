@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=[`yebi`,`choi`,`standard`],Ty=`mxpw7xrj`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
+`,wy=[`yebi`,`choi`,`standard`],Ty=`mxpy5j6k`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3070,6 +3070,11 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
         <form id="signupForm" onsubmit="handleSignup(event)" novalidate>
           <div id="signupError" class="auth-message error" role="alert" style="display:none;"><span class="auth-msg-icon">❌</span><span id="signupErrorText"></span></div>
 
+          <div class="form-group"><input type="text" class="form-input" id="signupName" placeholder="이름" autocomplete="name" /></div>
+          <div class="form-group"><input type="email" class="form-input" id="signupEmail" placeholder="이메일" autocomplete="email" /></div>
+          <div class="form-group"><input type="password" class="form-input" id="signupPassword" placeholder="비밀번호 (8자 이상)" autocomplete="new-password" /></div>
+
+          <!-- 2026-12-16 사용자 지시 — 전체 동의 체크박스를 이메일/이름/비밀번호 입력란 아래로 이동 -->
           <div style="display:flex;flex-direction:column;gap:0;margin-bottom:14px;background:var(--bg-secondary,#f8f8f8);border-radius:10px;border:1px solid var(--border-color,#e8e8e8);overflow:hidden;">
             <label style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:13px 16px;border-bottom:1px solid var(--border-color,#e8e8e8);background:var(--white,#fff);" onclick="toggleAgreeAll(event)">
               <input type="checkbox" id="agreeAll" style="width:18px;height:18px;cursor:pointer;accent-color:var(--primary,#6366f1);flex-shrink:0;" />
@@ -3087,9 +3092,6 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
             </div>
           </div>
 
-          <div class="form-group"><input type="text" class="form-input" id="signupName" placeholder="이름" autocomplete="name" /></div>
-          <div class="form-group"><input type="email" class="form-input" id="signupEmail" placeholder="이메일" autocomplete="email" /></div>
-          <div class="form-group"><input type="password" class="form-input" id="signupPassword" placeholder="비밀번호 (8자 이상)" autocomplete="new-password" /></div>
           <button type="submit" class="btn btn-primary btn-full btn-lg" id="signupBtn" style="margin-top:4px;" data-i18n="signupBtn">가입하고 무료 시작 🎁</button>
         </form>
       </div>
@@ -10882,7 +10884,17 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
         <form id="signupForm" onsubmit="handleSignup(event)" novalidate>
           <div id="signupError" class="auth-message error" role="alert" style="display:none;"><span class="auth-msg-icon">❌</span><span id="signupErrorText"></span></div>
 
-          <!-- 약관 동의 체크박스 — 에러 바로 아래, 입력필드 위 -->
+          <div class="form-group">
+            <input type="text" class="form-input" id="signupName" placeholder="이름" autocomplete="name" />
+          </div>
+          <div class="form-group">
+            <input type="email" class="form-input" id="signupEmail" placeholder="이메일" autocomplete="email" />
+          </div>
+          <div class="form-group">
+            <input type="password" class="form-input" id="signupPassword" placeholder="비밀번호 (8자 이상)" autocomplete="new-password" />
+          </div>
+
+          <!-- 2026-12-16 사용자 지시 — 약관 동의 체크박스를 입력필드 아래, 제출 버튼 위로 이동 -->
           <div style="display:flex;flex-direction:column;gap:0;margin-bottom:14px;background:var(--bg-secondary,#f8f8f8);border-radius:10px;border:1px solid var(--border-color,#e8e8e8);overflow:hidden;">
             <label style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:13px 16px;border-bottom:1px solid var(--border-color,#e8e8e8);background:var(--white,#fff);" onclick="toggleAgreeAll(event)">
               <input type="checkbox" id="agreeAll" data-i18n-next="agree-all" style="width:18px;height:18px;cursor:pointer;accent-color:var(--primary,#6366f1);flex-shrink:0;" />
@@ -10898,16 +10910,6 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
                 <span>가끔 프로모션 이메일 및 알림을 수신합니다. 언제든지 수신 거부할 수 있습니다. <span style="color:var(--text-muted,#999);">(선택)</span></span>
               </label>
             </div>
-          </div>
-
-          <div class="form-group">
-            <input type="text" class="form-input" id="signupName" placeholder="이름" autocomplete="name" />
-          </div>
-          <div class="form-group">
-            <input type="email" class="form-input" id="signupEmail" placeholder="이메일" autocomplete="email" />
-          </div>
-          <div class="form-group">
-            <input type="password" class="form-input" id="signupPassword" placeholder="비밀번호 (8자 이상)" autocomplete="new-password" />
           </div>
 
           <button type="submit" class="btn btn-primary btn-full btn-lg" id="signupBtn" style="margin-top:12px;" data-i18n="signupBtn">가입하고 무료 시작 🎁</button>
@@ -12390,6 +12392,11 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
         <form id="signupForm" onsubmit="handleSignup(event)" novalidate>
           <div id="signupError" class="auth-message error" role="alert" style="display:none;"><span class="auth-msg-icon">❌</span><span id="signupErrorText"></span></div>
 
+          <div class="form-group"><input type="text" class="form-input" id="signupName" placeholder="이름" autocomplete="name" /></div>
+          <div class="form-group"><input type="email" class="form-input" id="signupEmail" placeholder="이메일" autocomplete="email" /></div>
+          <div class="form-group"><input type="password" class="form-input" id="signupPassword" placeholder="비밀번호 (8자 이상)" autocomplete="new-password" /></div>
+
+          <!-- 2026-12-16 사용자 지시 — 전체 동의 체크박스를 이메일/이름/비밀번호 입력란 아래로 이동 -->
           <div style="display:flex;flex-direction:column;gap:0;margin-bottom:14px;background:var(--bg-secondary,#f8f8f8);border-radius:10px;border:1px solid var(--border-color,#e8e8e8);overflow:hidden;">
             <label style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:13px 16px;border-bottom:1px solid var(--border-color,#e8e8e8);background:var(--white,#fff);" onclick="toggleAgreeAll(event)">
               <input type="checkbox" id="agreeAll" style="width:18px;height:18px;cursor:pointer;accent-color:var(--primary,#6366f1);flex-shrink:0;" />
@@ -12407,9 +12414,6 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
             </div>
           </div>
 
-          <div class="form-group"><input type="text" class="form-input" id="signupName" placeholder="이름" autocomplete="name" /></div>
-          <div class="form-group"><input type="email" class="form-input" id="signupEmail" placeholder="이메일" autocomplete="email" /></div>
-          <div class="form-group"><input type="password" class="form-input" id="signupPassword" placeholder="비밀번호 (8자 이상)" autocomplete="new-password" /></div>
           <button type="submit" class="btn btn-primary btn-full btn-lg" id="signupBtn" style="margin-top:4px;" data-i18n="signupBtn">가입하고 무료 시작 🎁</button>
         </form>
       </div>
