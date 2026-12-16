@@ -1102,6 +1102,125 @@ function closeModal(id) {
   }
 }
 
+// ─────────────────────────────────────────────────────────
+// 가입 축하 크레딧 안내 팝업 — 2026-12-16 사용자 지시. 신규 가입 직후에만 호출
+// (handleSignup/handleOAuthSuccess/checkOAuthRedirectResult의 isNewUser 분기).
+// 모든 페이지 템플릿에 중복으로 넣지 않도록, 모달 DOM 자체를 여기서 동적으로
+// 만들어 body에 붙인다 — 기존 .modal-overlay/.modal-box 스타일을 그대로 재사용.
+// ─────────────────────────────────────────────────────────
+// 선물상자 터지는 연출 — 1회만 <style>을 주입해두고(이미 있으면 재사용), 'bursting'
+// 클래스 토글만으로 애니메이션을 재생한다. 컨페티는 매번 새로 생성 후 재생이 끝나면 제거.
+function _ensureSignupGiftStyle() {
+  if (document.getElementById('signupGiftStyle')) return;
+  const style = document.createElement('style');
+  style.id = 'signupGiftStyle';
+  style.textContent =
+    '@keyframes signupGiftBoxBurst { 0%{transform:scale(1) rotate(0deg);opacity:1;} 35%{transform:scale(1.35) rotate(-12deg);opacity:1;} 100%{transform:scale(.2) rotate(14deg);opacity:0;} }' +
+    '@keyframes signupGiftResultPop { 0%{transform:scale(.3);opacity:0;} 60%{transform:scale(1.18);opacity:1;} 100%{transform:scale(1);opacity:1;} }' +
+    '@keyframes signupGiftConfettiBurst { 0%{transform:translate(-50%,-50%) translate(0,0) scale(1) rotate(0deg);opacity:1;} 100%{transform:translate(-50%,-50%) translate(var(--tx),var(--ty)) scale(.5) rotate(var(--rot));opacity:0;} }' +
+    '.signup-gift-emoji-wrap{position:relative;display:inline-block;width:60px;height:50px;margin-bottom:12px;}' +
+    '.signup-gift-emoji-wrap span{position:absolute;top:0;left:0;width:100%;font-size:44px;line-height:50px;}' +
+    '#signupGiftResult{opacity:0;}' +
+    '.signup-gift-emoji-wrap.bursting #signupGiftEmoji{animation:signupGiftBoxBurst .45s ease forwards;}' +
+    '.signup-gift-emoji-wrap.bursting #signupGiftResult{animation:signupGiftResultPop .4s ease .28s forwards;}' +
+    '.signup-gift-confetti{position:absolute;top:50%;left:50%;font-size:18px;pointer-events:none;animation:signupGiftConfettiBurst .7s ease-out forwards;}';
+  document.head.appendChild(style);
+}
+
+function _burstSignupGiftBox() {
+  const wrap = document.getElementById('signupGiftEmojiWrap');
+  if (!wrap) return;
+  _ensureSignupGiftStyle();
+  wrap.querySelectorAll('.signup-gift-confetti').forEach((el) => el.remove());
+  wrap.classList.add('bursting');
+  const particles = ['✨', '🎉', '💙', '⭐'];
+  const count = 10;
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement('span');
+    p.className = 'signup-gift-confetti';
+    p.textContent = particles[i % particles.length];
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+    const dist = 46 + Math.random() * 34;
+    p.style.setProperty('--tx', Math.cos(angle) * dist + 'px');
+    p.style.setProperty('--ty', Math.sin(angle) * dist + 'px');
+    p.style.setProperty('--rot', (Math.random() * 360 - 180) + 'deg');
+    wrap.appendChild(p);
+    setTimeout(() => p.remove(), 750);
+  }
+}
+
+function claimSignupGiftModal() {
+  _burstSignupGiftBox();
+  const btn = document.getElementById('signupGiftClaimBtn');
+  const expiryEl = document.getElementById('signupGiftExpiry');
+  if (expiryEl) {
+    expiryEl.textContent = '크레딧 지급이 완료되었습니다.';
+    expiryEl.style.fontWeight = '700';
+    expiryEl.style.color = 'var(--text-primary)';
+  }
+  if (btn) {
+    btn.textContent = '확인';
+    btn.setAttribute('onclick', "closeModal('signupGiftModal')");
+  }
+}
+
+function showSignupGiftModal(user) {
+  try {
+    if (!user) return;
+    const isBfm = user.referrer === 'BFM회원';
+    const credits = Number(user.credits || 0);
+
+    let modal = document.getElementById('signupGiftModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'signupGiftModal';
+      modal.className = 'modal-overlay';
+      modal.style.zIndex = '10200';
+      modal.innerHTML =
+        '<div class="modal-box" style="max-width:360px;text-align:center;padding:40px 28px 28px;font-family:\'Pretendard\',-apple-system,sans-serif;">' +
+          '<button class="modal-close" onclick="closeModal(\'signupGiftModal\')"><i class="fas fa-times"></i></button>' +
+          '<div class="signup-gift-emoji-wrap" id="signupGiftEmojiWrap">' +
+            '<span id="signupGiftEmoji">🎁</span>' +
+            '<span id="signupGiftResult">🎉</span>' +
+          '</div>' +
+          '<div class="modal-title" id="signupGiftTitle" style="margin-bottom:14px;font-weight:700;"></div>' +
+          '<div style="font-size:34px;font-weight:700;color:#3182F6;margin:4px 0 10px;" id="signupGiftAmount"></div>' +
+          '<div class="modal-subtitle" style="margin-bottom:28px;font-weight:400;" id="signupGiftExpiry"></div>' +
+          '<button type="button" class="btn btn-primary btn-full btn-lg" id="signupGiftClaimBtn" onclick="claimSignupGiftModal()">선물받기</button>' +
+        '</div>';
+      document.body.appendChild(modal);
+    }
+
+    // 재사용 시(이론상 한 세션에 한 번만 뜨지만 방어적으로) 버튼/문구/터짐 연출을 초기 상태로 되돌린다.
+    const btn = document.getElementById('signupGiftClaimBtn');
+    btn.textContent = '선물받기';
+    btn.setAttribute('onclick', 'claimSignupGiftModal()');
+    const emojiWrap = document.getElementById('signupGiftEmojiWrap');
+    if (emojiWrap) {
+      emojiWrap.classList.remove('bursting');
+      emojiWrap.querySelectorAll('.signup-gift-confetti').forEach((el) => el.remove());
+    }
+
+    document.getElementById('signupGiftTitle').textContent = isBfm ? 'BFM회원 특별 가입 선물' : '가입을 환영해요!';
+    document.getElementById('signupGiftAmount').textContent = credits.toLocaleString() + ' 크레딧 지급';
+
+    const expiresAt = user.signupBonusExpiresAt ? new Date(user.signupBonusExpiresAt) : null;
+    const expiryEl = document.getElementById('signupGiftExpiry');
+    expiryEl.style.fontWeight = '400';
+    expiryEl.style.color = '';
+    if (expiresAt && !isNaN(expiresAt.getTime())) {
+      const y = expiresAt.getFullYear();
+      const m = String(expiresAt.getMonth() + 1).padStart(2, '0');
+      const d = String(expiresAt.getDate()).padStart(2, '0');
+      expiryEl.textContent = y + '.' + m + '.' + d + '까지 사용 가능 (가입일로부터 14일, 미사용분은 이후 소멸돼요)';
+    } else {
+      expiryEl.textContent = '가입을 축하하는 크레딧이에요';
+    }
+
+    openModal('signupGiftModal');
+  } catch (e) {}
+}
+
 function switchModal(from, to) {
   closeModal(from);
   setTimeout(() => openModal(to), 150);
@@ -1452,6 +1571,7 @@ function oauthLogin(provider, btn) {
     showToast(t('welcome', user.name), 'success');
     if (data.isNewUser) {
       gaEvent('sign_up', Object.assign({ method: data.provider || 'oauth' }, getStoredUtm()));
+      showSignupGiftModal(user);
     }
     if (AppState.pendingGeneration) {
       AppState.pendingGeneration = false;
@@ -1538,6 +1658,7 @@ function checkOAuthRedirectResult() {
       showToast(t('welcome', user.name), 'success');
       if (data.isNewUser) {
         gaEvent('sign_up', Object.assign({ method: data.provider || 'oauth' }, getStoredUtm()));
+        showSignupGiftModal(user);
       }
       if (pending.pendingGeneration) {
         AppState.pendingGeneration = false;
@@ -1742,6 +1863,7 @@ async function handleSignup(e) {
       closeModal('loginModal');
       showToast(t('signupDone'), 'success');
       gaEvent('sign_up', Object.assign({ method: 'email' }, getStoredUtm()));
+      showSignupGiftModal(data.user);
       // 가입 후 생성 재개
       if (AppState.pendingGeneration) {
         AppState.pendingGeneration = false;
