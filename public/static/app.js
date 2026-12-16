@@ -1108,7 +1108,49 @@ function closeModal(id) {
 // 모든 페이지 템플릿에 중복으로 넣지 않도록, 모달 DOM 자체를 여기서 동적으로
 // 만들어 body에 붙인다 — 기존 .modal-overlay/.modal-box 스타일을 그대로 재사용.
 // ─────────────────────────────────────────────────────────
+// 선물상자 터지는 연출 — 1회만 <style>을 주입해두고(이미 있으면 재사용), 'bursting'
+// 클래스 토글만으로 애니메이션을 재생한다. 컨페티는 매번 새로 생성 후 재생이 끝나면 제거.
+function _ensureSignupGiftStyle() {
+  if (document.getElementById('signupGiftStyle')) return;
+  const style = document.createElement('style');
+  style.id = 'signupGiftStyle';
+  style.textContent =
+    '@keyframes signupGiftBoxBurst { 0%{transform:scale(1) rotate(0deg);opacity:1;} 35%{transform:scale(1.35) rotate(-12deg);opacity:1;} 100%{transform:scale(.2) rotate(14deg);opacity:0;} }' +
+    '@keyframes signupGiftResultPop { 0%{transform:scale(.3);opacity:0;} 60%{transform:scale(1.18);opacity:1;} 100%{transform:scale(1);opacity:1;} }' +
+    '@keyframes signupGiftConfettiBurst { 0%{transform:translate(-50%,-50%) translate(0,0) scale(1) rotate(0deg);opacity:1;} 100%{transform:translate(-50%,-50%) translate(var(--tx),var(--ty)) scale(.5) rotate(var(--rot));opacity:0;} }' +
+    '.signup-gift-emoji-wrap{position:relative;display:inline-block;width:60px;height:50px;margin-bottom:12px;}' +
+    '.signup-gift-emoji-wrap span{position:absolute;top:0;left:0;width:100%;font-size:44px;line-height:50px;}' +
+    '#signupGiftResult{opacity:0;}' +
+    '.signup-gift-emoji-wrap.bursting #signupGiftEmoji{animation:signupGiftBoxBurst .45s ease forwards;}' +
+    '.signup-gift-emoji-wrap.bursting #signupGiftResult{animation:signupGiftResultPop .4s ease .28s forwards;}' +
+    '.signup-gift-confetti{position:absolute;top:50%;left:50%;font-size:18px;pointer-events:none;animation:signupGiftConfettiBurst .7s ease-out forwards;}';
+  document.head.appendChild(style);
+}
+
+function _burstSignupGiftBox() {
+  const wrap = document.getElementById('signupGiftEmojiWrap');
+  if (!wrap) return;
+  _ensureSignupGiftStyle();
+  wrap.querySelectorAll('.signup-gift-confetti').forEach((el) => el.remove());
+  wrap.classList.add('bursting');
+  const particles = ['✨', '🎉', '💙', '⭐'];
+  const count = 10;
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement('span');
+    p.className = 'signup-gift-confetti';
+    p.textContent = particles[i % particles.length];
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+    const dist = 46 + Math.random() * 34;
+    p.style.setProperty('--tx', Math.cos(angle) * dist + 'px');
+    p.style.setProperty('--ty', Math.sin(angle) * dist + 'px');
+    p.style.setProperty('--rot', (Math.random() * 360 - 180) + 'deg');
+    wrap.appendChild(p);
+    setTimeout(() => p.remove(), 750);
+  }
+}
+
 function claimSignupGiftModal() {
+  _burstSignupGiftBox();
   const btn = document.getElementById('signupGiftClaimBtn');
   const expiryEl = document.getElementById('signupGiftExpiry');
   if (expiryEl) {
@@ -1137,7 +1179,10 @@ function showSignupGiftModal(user) {
       modal.innerHTML =
         '<div class="modal-box" style="max-width:360px;text-align:center;padding:40px 28px 28px;font-family:\'Pretendard\',-apple-system,sans-serif;">' +
           '<button class="modal-close" onclick="closeModal(\'signupGiftModal\')"><i class="fas fa-times"></i></button>' +
-          '<div style="font-size:44px;line-height:1;margin-bottom:12px;">🎁</div>' +
+          '<div class="signup-gift-emoji-wrap" id="signupGiftEmojiWrap">' +
+            '<span id="signupGiftEmoji">🎁</span>' +
+            '<span id="signupGiftResult">🎉</span>' +
+          '</div>' +
           '<div class="modal-title" id="signupGiftTitle" style="margin-bottom:14px;font-weight:700;"></div>' +
           '<div style="font-size:34px;font-weight:700;color:#3182F6;margin:4px 0 10px;" id="signupGiftAmount"></div>' +
           '<div class="modal-subtitle" style="margin-bottom:28px;font-weight:400;" id="signupGiftExpiry"></div>' +
@@ -1146,10 +1191,15 @@ function showSignupGiftModal(user) {
       document.body.appendChild(modal);
     }
 
-    // 재사용 시(이론상 한 세션에 한 번만 뜨지만 방어적으로) 버튼/문구를 초기 상태로 되돌린다.
+    // 재사용 시(이론상 한 세션에 한 번만 뜨지만 방어적으로) 버튼/문구/터짐 연출을 초기 상태로 되돌린다.
     const btn = document.getElementById('signupGiftClaimBtn');
     btn.textContent = '선물받기';
     btn.setAttribute('onclick', 'claimSignupGiftModal()');
+    const emojiWrap = document.getElementById('signupGiftEmojiWrap');
+    if (emojiWrap) {
+      emojiWrap.classList.remove('bursting');
+      emojiWrap.querySelectorAll('.signup-gift-confetti').forEach((el) => el.remove());
+    }
 
     document.getElementById('signupGiftTitle').textContent = isBfm ? 'BFM회원 특별 가입 선물' : '가입을 환영해요!';
     document.getElementById('signupGiftAmount').textContent = credits.toLocaleString() + ' 크레딧 지급';
