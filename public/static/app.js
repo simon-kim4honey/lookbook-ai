@@ -1127,6 +1127,18 @@ function _ensureSignupGiftStyle() {
   document.head.appendChild(style);
 }
 
+// 2026-12-16 사용자 지시 — 가입 선물 팝업 폰트를 HG굴림꼬딕씨(웹폰트 임베드 불가,
+// 배포 제한 폰트)와 비슷한 둥근고딕 느낌의 Jua(주아체, Google Fonts 무료 웹폰트)로
+// 교체. 1회만 <link> 주입 — 이미 있으면 재사용.
+function _ensureSignupGiftFont() {
+  if (document.getElementById('signupGiftFontLink')) return;
+  const link = document.createElement('link');
+  link.id = 'signupGiftFontLink';
+  link.rel = 'stylesheet';
+  link.href = 'https://fonts.googleapis.com/css2?family=Jua&display=swap';
+  document.head.appendChild(link);
+}
+
 function _burstSignupGiftBox() {
   const wrap = document.getElementById('signupGiftEmojiWrap');
   if (!wrap) return;
@@ -1170,6 +1182,7 @@ function showSignupGiftModal(user) {
     const isBfm = user.referrer === 'BFM회원';
     const credits = Number(user.credits || 0);
 
+    _ensureSignupGiftFont();
     let modal = document.getElementById('signupGiftModal');
     if (!modal) {
       modal = document.createElement('div');
@@ -1177,7 +1190,7 @@ function showSignupGiftModal(user) {
       modal.className = 'modal-overlay';
       modal.style.zIndex = '10200';
       modal.innerHTML =
-        '<div class="modal-box" style="max-width:360px;text-align:center;padding:40px 28px 28px;font-family:\'Pretendard\',-apple-system,sans-serif;">' +
+        '<div class="modal-box" style="max-width:360px;text-align:center;padding:40px 28px 28px;font-family:\'Jua\',\'Pretendard\',-apple-system,sans-serif;">' +
           '<button class="modal-close" onclick="closeModal(\'signupGiftModal\')"><i class="fas fa-times"></i></button>' +
           '<div class="signup-gift-emoji-wrap" id="signupGiftEmojiWrap">' +
             '<span id="signupGiftEmoji">🎁</span>' +
