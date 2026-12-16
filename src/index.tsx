@@ -3878,11 +3878,13 @@ async function getUserFromToken(db: D1Database, token: string | null) {
   if (!token) return null
   const now = new Date().toISOString()
   const row = await db.prepare(`
-    SELECT u.id, u.name, u.email, u.role, u.status, u.credits, u.avatar_url, u.provider, u.referrer
+    SELECT u.id, u.name, u.email, u.role, u.status, u.credits, u.avatar_url, u.provider, u.referrer,
+           u.signup_bonus_credits, u.signup_bonus_expires_at, u.signup_bonus_expired
     FROM user_sessions s JOIN users u ON s.user_id = u.id
     WHERE s.token = ? AND s.expires_at > ? AND u.status = 'active'
   `).bind(token, now).first()
-  return row || null
+  if (!row) return null
+  return applySignupBonusExpiryIfNeeded(db, row)
 }
 
 // ── 헬퍼: 세션 생성 (30일)
@@ -3941,7 +3943,30 @@ function setSessionCookie(c: any, token: string) {
 
 // ── 공개 사용자 정보 (민감 정보 제외)
 function publicUser(u: any) {
-  return { id: u.id, name: u.name, email: u.email, role: u.role, credits: u.credits, avatar_url: u.avatar_url, provider: u.provider, referrer: u.referrer ?? null }
+  return { id: u.id, name: u.name, email: u.email, role: u.role, credits: u.credits, avatar_url: u.avatar_url, provider: u.provider, referrer: u.referrer ?? null, signupBonusExpiresAt: u.signup_bonus_expires_at ?? null }
+}
+
+// 가입 축하 크레딧(signup_bonus_credits) 2주 사용기한 — 기한이 지나면 "아직 안 쓴 만큼만"
+// 회수한다(이미 생성 등으로 소진했으면 그 금액은 건드리지 않음). 별도 크론 없이
+// getUserFromToken에서 지연 처리 — 로그인된 사용자가 /api/auth/me 등으로 세션을
+// 확인할 때마다(거의 모든 페이지 로드) 자연스럽게 정리된다.
+async function applySignupBonusExpiryIfNeeded(db: D1Database, user: any): Promise<any> {
+  if (!user || user.signup_bonus_expired || !user.signup_bonus_expires_at) return user
+  if (new Date(user.signup_bonus_expires_at).getTime() > Date.now()) return user
+  const bonus = user.signup_bonus_credits || 0
+  const clawback = Math.min(bonus, user.credits || 0)
+  if (clawback > 0) {
+    const newBalance = (user.credits || 0) - clawback
+    await db.prepare(`UPDATE users SET credits = ?, signup_bonus_expired = 1 WHERE id = ?`).bind(newBalance, user.id).run()
+    await db.prepare(
+      `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id) VALUES (?, 'deduct', ?, ?, 'signup_bonus_expired', ?)`
+    ).bind(user.id, -clawback, newBalance, `signup_bonus_expiry_${user.id}`).run()
+    user.credits = newBalance
+  } else {
+    await db.prepare(`UPDATE users SET signup_bonus_expired = 1 WHERE id = ?`).bind(user.id).run()
+  }
+  user.signup_bonus_expired = 1
+  return user
 }
 
 // ── ezlook-techpack 핸드오프용 JWT (HMAC-SHA256, 자체 서명 — 새 npm 의존성 없이
@@ -4009,6 +4034,12 @@ async function verifyTechpackServerToken(secret: string, token: string): Promise
 // 추천인(제휴사) 목록 — 회원가입 드롭다운/할인·보너스 정책에서 공통 사용
 const REFERRER_OPTIONS = ['BFM회원', '코오롱 FnC', '한섬'] as const
 const REFERRER_SIGNUP_BONUS_CREDITS = 10000 // BFM 추천 시 가입 크레딧(구 500 → ×20, 일반 4,000 대신 10,000 지급)
+// 2026-12-16 사용자 지시 — 가입 축하 크레딧(일반/BFM 공통) 사용기한. 모든 가입 경로
+// (이메일/카카오/구글/토스)에서 공통으로 사용 — signupBonusExpiresAt() 참고.
+const SIGNUP_BONUS_EXPIRY_DAYS = 14
+function signupBonusExpiresAt(): string {
+  return new Date(Date.now() + SIGNUP_BONUS_EXPIRY_DAYS * 24 * 60 * 60 * 1000).toISOString()
+}
 const REFERRER_DISCOUNT_RATE: Record<string, number> = { 'BFM회원': 0.2 } // 유료 결제 시 20% 할인
 
 // 어필리에이트 링크 코드 → 추천인 표시값 매핑. "aifashion.co.kr/?ref=bfm"로 들어와서
@@ -4100,10 +4131,11 @@ app.post('/api/auth/signup', async (c) => {
     const hash = await hashPassword(password)
     const marketingFlag = agreeMarketing ? 1 : 0
     const initialCredits = referrer === 'BFM회원' ? REFERRER_SIGNUP_BONUS_CREDITS : 4000
+    const bonusExpiresAt = signupBonusExpiresAt()
     await db.prepare(`
-      INSERT INTO users (id, email, name, password_hash, provider, status, credits, role, agree_marketing, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path)
-      VALUES (?, ?, ?, ?, 'email', 'active', ?, 'user', ?, ?, ?, ?, ?, ?, ?)
-    `).bind(id, email.toLowerCase(), name, hash, initialCredits, marketingFlag, referrer, utmSource, utmMedium, utmCampaign, referrerDomain, landingPath).run()
+      INSERT INTO users (id, email, name, password_hash, provider, status, credits, role, agree_marketing, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path, signup_bonus_credits, signup_bonus_expires_at)
+      VALUES (?, ?, ?, ?, 'email', 'active', ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).bind(id, email.toLowerCase(), name, hash, initialCredits, marketingFlag, referrer, utmSource, utmMedium, utmCampaign, referrerDomain, landingPath, initialCredits, bonusExpiresAt).run()
     await db.prepare(
       `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
        VALUES (?, 'grant', ?, ?, 'signup_bonus', ?)`
@@ -4111,7 +4143,7 @@ app.post('/api/auth/signup', async (c) => {
 
     const token = await createSession(db, id)
     setSessionCookie(c, token)
-    const user = { id, name, email: email.toLowerCase(), role: 'user', credits: initialCredits, avatar_url: null, provider: 'email', referrer }
+    const user = { id, name, email: email.toLowerCase(), role: 'user', credits: initialCredits, avatar_url: null, provider: 'email', referrer, signupBonusExpiresAt: bonusExpiresAt }
     return c.json({ success: true, user, token })
   } catch (err: any) {
     console.error('signup error:', err)
@@ -15559,7 +15591,7 @@ app.get('/api/auth/kakao/callback', async (c) => {
       } else {
         const id = genUserId()
         const initialCredits = linkReferrer === 'BFM회원' ? REFERRER_SIGNUP_BONUS_CREDITS : 4000
-        await db.prepare(`INSERT INTO users (id, email, name, provider, provider_id, avatar_url, phone_number, status, credits, role, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path) VALUES (?, ?, ?, 'kakao', ?, ?, ?, 'active', ?, 'user', ?, ?, ?, ?, ?, ?)`).bind(id, kakaoEmail, kakaoName, providerId, kakaoAvatar, kakaoPhone, initialCredits, linkReferrer, sanitizeAcquisitionField(utmSource), sanitizeAcquisitionField(utmMedium), sanitizeAcquisitionField(utmCampaign), sanitizeAcquisitionField(referrerDomain), sanitizeAcquisitionField(landingPath)).run()
+        await db.prepare(`INSERT INTO users (id, email, name, provider, provider_id, avatar_url, phone_number, status, credits, role, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path, signup_bonus_credits, signup_bonus_expires_at) VALUES (?, ?, ?, 'kakao', ?, ?, ?, 'active', ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, kakaoEmail, kakaoName, providerId, kakaoAvatar, kakaoPhone, initialCredits, linkReferrer, sanitizeAcquisitionField(utmSource), sanitizeAcquisitionField(utmMedium), sanitizeAcquisitionField(utmCampaign), sanitizeAcquisitionField(referrerDomain), sanitizeAcquisitionField(landingPath), initialCredits, signupBonusExpiresAt()).run()
         await db.prepare(
           `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
            VALUES (?, 'grant', ?, ?, 'signup_bonus', ?)`
@@ -15733,7 +15765,7 @@ app.get('/api/auth/google/callback', async (c) => {
       } else {
         const id = genUserId()
         const initialCredits = linkReferrer === 'BFM회원' ? REFERRER_SIGNUP_BONUS_CREDITS : 4000
-        await db.prepare(`INSERT INTO users (id, email, name, provider, provider_id, avatar_url, status, credits, role, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path) VALUES (?, ?, ?, 'google', ?, ?, 'active', ?, 'user', ?, ?, ?, ?, ?, ?)`).bind(id, googleEmail, googleName, providerId, googleAvatar, initialCredits, linkReferrer, sanitizeAcquisitionField(utmSource), sanitizeAcquisitionField(utmMedium), sanitizeAcquisitionField(utmCampaign), sanitizeAcquisitionField(referrerDomain), sanitizeAcquisitionField(landingPath)).run()
+        await db.prepare(`INSERT INTO users (id, email, name, provider, provider_id, avatar_url, status, credits, role, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path, signup_bonus_credits, signup_bonus_expires_at) VALUES (?, ?, ?, 'google', ?, ?, 'active', ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, googleEmail, googleName, providerId, googleAvatar, initialCredits, linkReferrer, sanitizeAcquisitionField(utmSource), sanitizeAcquisitionField(utmMedium), sanitizeAcquisitionField(utmCampaign), sanitizeAcquisitionField(referrerDomain), sanitizeAcquisitionField(landingPath), initialCredits, signupBonusExpiresAt()).run()
         await db.prepare(
           `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
            VALUES (?, 'grant', ?, ?, 'signup_bonus', ?)`
@@ -15907,9 +15939,9 @@ app.post('/api/auth/toss', async (c) => {
       } else {
         const id = genUserId()
         await db.prepare(
-          `INSERT INTO users (id, email, name, provider, provider_id, phone_number, status, credits, role)
-           VALUES (?, ?, ?, 'toss', ?, ?, 'active', 4000, 'user')`
-        ).bind(id, tossEmail, tossName, providerId, phone).run()
+          `INSERT INTO users (id, email, name, provider, provider_id, phone_number, status, credits, role, signup_bonus_credits, signup_bonus_expires_at)
+           VALUES (?, ?, ?, 'toss', ?, ?, 'active', 4000, 'user', 4000, ?)`
+        ).bind(id, tossEmail, tossName, providerId, phone, signupBonusExpiresAt()).run()
         await db.prepare(
           `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
            VALUES (?, 'grant', 4000, 4000, 'signup_bonus', ?)`
