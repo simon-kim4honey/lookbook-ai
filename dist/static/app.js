@@ -1102,6 +1102,58 @@ function closeModal(id) {
   }
 }
 
+// ─────────────────────────────────────────────────────────
+// 가입 축하 크레딧 안내 팝업 — 2026-12-16 사용자 지시. 신규 가입 직후에만 호출
+// (handleSignup/handleOAuthSuccess/checkOAuthRedirectResult의 isNewUser 분기).
+// 모든 페이지 템플릿에 중복으로 넣지 않도록, 모달 DOM 자체를 여기서 동적으로
+// 만들어 body에 붙인다 — 기존 .modal-overlay/.modal-box 스타일을 그대로 재사용.
+// ─────────────────────────────────────────────────────────
+function showSignupGiftModal(user) {
+  try {
+    if (!user) return;
+    const isBfm = user.referrer === 'BFM회원';
+    const credits = Number(user.credits || 0);
+
+    let modal = document.getElementById('signupGiftModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'signupGiftModal';
+      modal.className = 'modal-overlay';
+      modal.style.zIndex = '10200';
+      modal.innerHTML =
+        '<div class="modal-box" style="max-width:360px;text-align:center;padding:40px 28px 28px;">' +
+          '<button class="modal-close" onclick="closeModal(\'signupGiftModal\')"><i class="fas fa-times"></i></button>' +
+          '<div style="font-size:44px;line-height:1;margin-bottom:12px;">🎁</div>' +
+          '<div class="modal-title" id="signupGiftTitle" style="margin-bottom:10px;"></div>' +
+          '<div id="signupGiftBadge" style="margin-bottom:14px;"></div>' +
+          '<div style="font-size:34px;font-weight:800;color:#3182F6;margin:4px 0 10px;" id="signupGiftAmount"></div>' +
+          '<div class="modal-subtitle" style="margin-bottom:28px;" id="signupGiftExpiry"></div>' +
+          '<button type="button" class="btn btn-primary btn-full btn-lg" onclick="closeModal(\'signupGiftModal\')">확인하고 시작하기</button>' +
+        '</div>';
+      document.body.appendChild(modal);
+    }
+
+    document.getElementById('signupGiftTitle').textContent = isBfm ? 'BFM회원 특별 가입 선물' : '가입을 환영해요!';
+    document.getElementById('signupGiftBadge').innerHTML = isBfm
+      ? '<span style="display:inline-block;font-size:12px;font-weight:700;color:#fff;background:#3182F6;padding:4px 12px;border-radius:999px;">BFM 추천 가입 혜택</span>'
+      : '';
+    document.getElementById('signupGiftAmount').textContent = credits.toLocaleString() + ' 크레딧 지급';
+
+    const expiresAt = user.signupBonusExpiresAt ? new Date(user.signupBonusExpiresAt) : null;
+    const expiryEl = document.getElementById('signupGiftExpiry');
+    if (expiresAt && !isNaN(expiresAt.getTime())) {
+      const y = expiresAt.getFullYear();
+      const m = String(expiresAt.getMonth() + 1).padStart(2, '0');
+      const d = String(expiresAt.getDate()).padStart(2, '0');
+      expiryEl.textContent = y + '.' + m + '.' + d + '까지 사용 가능 (가입일로부터 14일, 미사용분은 이후 소멸돼요)';
+    } else {
+      expiryEl.textContent = '가입을 축하하는 크레딧이에요';
+    }
+
+    openModal('signupGiftModal');
+  } catch (e) {}
+}
+
 function switchModal(from, to) {
   closeModal(from);
   setTimeout(() => openModal(to), 150);
@@ -1452,6 +1504,7 @@ function oauthLogin(provider, btn) {
     showToast(t('welcome', user.name), 'success');
     if (data.isNewUser) {
       gaEvent('sign_up', Object.assign({ method: data.provider || 'oauth' }, getStoredUtm()));
+      showSignupGiftModal(user);
     }
     if (AppState.pendingGeneration) {
       AppState.pendingGeneration = false;
@@ -1538,6 +1591,7 @@ function checkOAuthRedirectResult() {
       showToast(t('welcome', user.name), 'success');
       if (data.isNewUser) {
         gaEvent('sign_up', Object.assign({ method: data.provider || 'oauth' }, getStoredUtm()));
+        showSignupGiftModal(user);
       }
       if (pending.pendingGeneration) {
         AppState.pendingGeneration = false;
@@ -1742,6 +1796,7 @@ async function handleSignup(e) {
       closeModal('loginModal');
       showToast(t('signupDone'), 'success');
       gaEvent('sign_up', Object.assign({ method: 'email' }, getStoredUtm()));
+      showSignupGiftModal(data.user);
       // 가입 후 생성 재개
       if (AppState.pendingGeneration) {
         AppState.pendingGeneration = false;
