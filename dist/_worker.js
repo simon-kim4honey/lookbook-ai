@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=[`yebi`,`choi`,`standard`],Ty=`mxpy5j6k`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
+`,wy=[`yebi`,`choi`,`standard`],Ty=`mxr42qq5`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -15386,18 +15386,18 @@ async function wsDeleteAdmin(id, name) {
       <!-- 회원 목록 테이블 -->
       <div class="section-card" style="padding:0;overflow:hidden;">
         <div style="overflow-x:auto;">
-        <table style="width:100%;border-collapse:collapse;min-width:640px;">
+        <table style="width:100%;border-collapse:collapse;min-width:960px;">
           <thead>
             <tr style="background:#0f0f1a;border-bottom:1px solid #2e2e50;">
-              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">회원</th>
-              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">가입경로</th>
-              <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">추천인</th>
-              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">유입경로</th>
-              <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">유입횟수</th>
-              <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">크레딧</th>
-              <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">상태</th>
-              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">가입일</th>
-              <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;">관리</th>
+              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;white-space:nowrap;">회원</th>
+              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;white-space:nowrap;">가입경로</th>
+              <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;white-space:nowrap;">추천인</th>
+              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;white-space:nowrap;">유입경로</th>
+              <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;white-space:nowrap;">유입횟수</th>
+              <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;white-space:nowrap;">크레딧</th>
+              <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;white-space:nowrap;">상태</th>
+              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;white-space:nowrap;">가입일</th>
+              <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;white-space:nowrap;">관리</th>
             </tr>
           </thead>
           <tbody id="userTableBody">
@@ -16746,23 +16746,23 @@ function renderUserTable(users) {
       +     '</div>'
       +   '</div>'
       + '</td>'
-      + '<td style="padding:12px 16px;">' + (providerBadge[u.provider] || u.provider) + '</td>'
-      + '<td style="padding:12px 16px;text-align:center;font-size:12px;color:' + (u.referrer ? '#5B9DF7;font-weight:600;' : '#8b8ba0;') + '">' + (u.referrer ? escHtml(u.referrer) : '-') + '</td>'
-      + '<td style="padding:12px 16px;font-size:12px;color:#c0c0d8;" title="' + escHtml(acqTitle) + '">' + acqLabel + '</td>'
-      + '<td style="padding:12px 16px;text-align:center;font-size:13px;font-weight:600;color:#c0c0d8;">' + visitCount + '회</td>'
-      + '<td style="padding:12px 16px;text-align:center;">'
+      + '<td style="padding:12px 16px;white-space:nowrap;">' + (providerBadge[u.provider] || u.provider) + '</td>'
+      + '<td style="padding:12px 16px;text-align:center;font-size:12px;white-space:nowrap;color:' + (u.referrer ? '#5B9DF7;font-weight:600;' : '#8b8ba0;') + '">' + (u.referrer ? escHtml(u.referrer) : '-') + '</td>'
+      + '<td style="padding:12px 16px;font-size:12px;color:#c0c0d8;white-space:nowrap;" title="' + escHtml(acqTitle) + '">' + acqLabel + '</td>'
+      + '<td style="padding:12px 16px;text-align:center;font-size:13px;font-weight:600;color:#c0c0d8;white-space:nowrap;">' + visitCount + '회</td>'
+      + '<td style="padding:12px 16px;text-align:center;white-space:nowrap;">'
       +   '<span style="font-size:14px;font-weight:700;color:#5B9DF7;">' + credits + '</span>'
       +   '<span style="font-size:10px;color:#8b8ba0;"> 크레딧</span>'
       +   '<div style="margin-top:4px;display:flex;gap:4px;justify-content:center;">'
-      +     '<button data-uid="' + uid + '" data-credits="' + credits + '" data-action="grant" style="font-size:13.5px;padding:2px 8px;background:#3182F633;border:1px solid #3182F666;border-radius:6px;color:#5B9DF7;cursor:pointer;font-weight:600;">지급</button>'
-      +     '<button data-uid="' + uid + '" data-credits="' + credits + '" data-action="credits" style="font-size:13.5px;padding:2px 8px;background:none;border:1px solid #3a3a60;border-radius:6px;color:#8b8ba0;cursor:pointer;">설정</button>'
+      +     '<button data-uid="' + uid + '" data-credits="' + credits + '" data-action="grant" style="font-size:13.5px;padding:2px 8px;background:#3182F633;border:1px solid #3182F666;border-radius:6px;color:#5B9DF7;cursor:pointer;font-weight:600;white-space:nowrap;">지급</button>'
+      +     '<button data-uid="' + uid + '" data-credits="' + credits + '" data-action="credits" style="font-size:13.5px;padding:2px 8px;background:none;border:1px solid #3a3a60;border-radius:6px;color:#8b8ba0;cursor:pointer;white-space:nowrap;">설정</button>'
       +   '</div>'
       + '</td>'
-      + '<td style="padding:12px 16px;text-align:center;">' + (statusBadge[u.status] || u.status) + '</td>'
-      + '<td style="padding:12px 16px;font-size:12px;color:#8b8ba0;">' + joined + '</td>'
-      + '<td style="padding:12px 16px;text-align:center;">'
+      + '<td style="padding:12px 16px;text-align:center;white-space:nowrap;">' + (statusBadge[u.status] || u.status) + '</td>'
+      + '<td style="padding:12px 16px;font-size:12px;color:#8b8ba0;white-space:nowrap;">' + joined + '</td>'
+      + '<td style="padding:12px 16px;text-align:center;white-space:nowrap;">'
       +   '<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">'
-      +     '<button data-uid="' + uid + '" data-name="' + escHtml(u.name||u.email||'') + '" data-action="detail" class="btn-sm" style="font-size:14.85px;padding:4px 10px;">상세보기</button>'
+      +     '<button data-uid="' + uid + '" data-name="' + escHtml(u.name||u.email||'') + '" data-action="detail" class="btn-sm" style="font-size:14.85px;padding:4px 10px;white-space:nowrap;">상세보기</button>'
       +     statusBtn + bfmBtn + pwBtn + deleteBtn
       +   '</div>'
       + '</td>'
