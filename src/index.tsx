@@ -26151,10 +26151,21 @@ app.get('/admin02', (c) => {
       <!-- 회원 목록 테이블 -->
       <div class="section-card" style="padding:0;overflow:hidden;">
         <div style="overflow-x:auto;">
-        <table style="width:100%;border-collapse:collapse;min-width:960px;">
+        <table style="width:100%;border-collapse:collapse;min-width:960px;table-layout:fixed;" id="userMgmtTable">
+          <colgroup>
+            <col id="userColMember" style="width:240px;">
+            <col style="width:80px;">
+            <col style="width:80px;">
+            <col style="width:110px;">
+            <col style="width:70px;">
+            <col style="width:130px;">
+            <col style="width:70px;">
+            <col style="width:90px;">
+            <col style="width:220px;">
+          </colgroup>
           <thead>
             <tr style="background:#0f0f1a;border-bottom:1px solid #2e2e50;">
-              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;white-space:nowrap;">회원</th>
+              <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;white-space:nowrap;position:relative;">회원<span id="userColResizeHandle" title="드래그해서 폭 조절" style="position:absolute;top:0;right:-3px;bottom:0;width:7px;cursor:col-resize;z-index:2;"></span></th>
               <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;white-space:nowrap;">가입경로</th>
               <th style="text-align:center;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;white-space:nowrap;">추천인</th>
               <th style="text-align:left;padding:12px 16px;font-size:12px;color:#8b8ba0;font-weight:600;white-space:nowrap;">유입경로</th>
@@ -27440,6 +27451,40 @@ function filterUsers() {
   loadUsers()
 }
 
+// 회원 관리 테이블 "회원" 컬럼 폭 드래그 조절 — 좁히면 가로 스크롤 없이
+// 오른쪽 컬럼들이 더 많이 보이도록. 마지막 조절값은 localStorage에 저장.
+const USER_COL_MEMBER_MIN = 90
+const USER_COL_MEMBER_MAX = 420
+function initUserColResize() {
+  const col = document.getElementById('userColMember')
+  const handle = document.getElementById('userColResizeHandle')
+  if (!col || !handle) return
+  const saved = parseInt(localStorage.getItem('adminUserMemberColWidth') || '', 10)
+  if (saved && saved >= USER_COL_MEMBER_MIN && saved <= USER_COL_MEMBER_MAX) {
+    col.style.width = saved + 'px'
+  }
+  let startX = 0, startWidth = 0, dragging = false
+  handle.addEventListener('mousedown', function(e) {
+    dragging = true
+    startX = e.clientX
+    startWidth = col.getBoundingClientRect().width
+    document.body.style.userSelect = 'none'
+    e.preventDefault()
+  })
+  document.addEventListener('mousemove', function(e) {
+    if (!dragging) return
+    const next = Math.min(USER_COL_MEMBER_MAX, Math.max(USER_COL_MEMBER_MIN, startWidth + (e.clientX - startX)))
+    col.style.width = next + 'px'
+  })
+  document.addEventListener('mouseup', function() {
+    if (!dragging) return
+    dragging = false
+    document.body.style.userSelect = ''
+    localStorage.setItem('adminUserMemberColWidth', String(Math.round(col.getBoundingClientRect().width)))
+  })
+}
+document.addEventListener('DOMContentLoaded', initUserColResize)
+
 // BFM 관리자로 지정 가능한 후보 이메일 — 이 목록 외 회원에게는 "BFM 관리자 지정"/
 // "비밀번호 설정" 메뉴를 표시하지 않는다(오클릭 방지 목적의 UI 노출 제한일 뿐,
 // 서버(adminAuth)는 공유 관리자 비밀번호를 아는 운영자에게만 열려있음)
@@ -27502,18 +27547,18 @@ function renderUserTable(users) {
     ].filter(Boolean).join(' · ')
     var visitCount = u.visit_count != null ? u.visit_count : 1
     return '<tr style="border-bottom:1px solid #1e1e3a;">'
-      + '<td style="padding:12px 16px;">'
-      +   '<div style="display:flex;align-items:center;gap:10px;">'
+      + '<td style="padding:12px 16px;overflow:hidden;">'
+      +   '<div style="display:flex;align-items:center;gap:10px;min-width:0;">'
       +     avatar
-      +     '<div>'
-      +       '<div style="font-size:13px;font-weight:600;">' + (u.name || '(이름 없음)') + adminBadge + '</div>'
-      +       '<div style="font-size:11px;color:#8b8ba0;">' + u.email + '</div>'
+      +     '<div style="min-width:0;overflow:hidden;">'
+      +       '<div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + (u.name || '(이름 없음)') + adminBadge + '</div>'
+      +       '<div style="font-size:11px;color:#8b8ba0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' + escHtml(u.email||'') + '">' + u.email + '</div>'
       +     '</div>'
       +   '</div>'
       + '</td>'
       + '<td style="padding:12px 16px;white-space:nowrap;">' + (providerBadge[u.provider] || u.provider) + '</td>'
       + '<td style="padding:12px 16px;text-align:center;font-size:12px;white-space:nowrap;color:' + (u.referrer ? '#5B9DF7;font-weight:600;' : '#8b8ba0;') + '">' + (u.referrer ? escHtml(u.referrer) : '-') + '</td>'
-      + '<td style="padding:12px 16px;font-size:12px;color:#c0c0d8;white-space:nowrap;" title="' + escHtml(acqTitle) + '">' + acqLabel + '</td>'
+      + '<td style="padding:12px 16px;font-size:12px;color:#c0c0d8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' + escHtml(acqTitle) + '">' + acqLabel + '</td>'
       + '<td style="padding:12px 16px;text-align:center;font-size:13px;font-weight:600;color:#c0c0d8;white-space:nowrap;">' + visitCount + '회</td>'
       + '<td style="padding:12px 16px;text-align:center;white-space:nowrap;">'
       +   '<span style="font-size:14px;font-weight:700;color:#5B9DF7;">' + credits + '</span>'
