@@ -1263,6 +1263,155 @@ function switchModal(from, to) {
 }
 
 // ─────────────────────────────────────────────────────────
+// 리뷰 작성 후 20% 크레딧 환급 — 2026-12-23 사용자 지시. 사이트 전체 결제(payment_logs
+// status='paid') 중 아직 리뷰 보상을 받지 않은 가장 최근 결제가 있으면, 상단 유저
+// 아바타(#navUserAvatar) 앞에 현금 아이콘을 띄운다. 모든 페이지 헤더에 #navUserArea/
+// #navUserAvatar가 공통 id로 중복돼 있어(admin 링크 주입과 동일한 패턴), 페이지마다
+// 손대지 않고 verifySession() 이후 한 번만 호출하면 어디서든 동작한다.
+// ─────────────────────────────────────────────────────────
+let _reviewRewardState = null; // { orderId, amount, rewardCredits }
+
+function _ensureReviewRewardStyle() {
+  if (document.getElementById('reviewRewardStyle')) return;
+  const style = document.createElement('style');
+  style.id = 'reviewRewardStyle';
+  style.textContent =
+    '@keyframes reviewRewardPop { 0%{transform:scale(0);opacity:0;} 60%{transform:scale(1.2);opacity:1;} 100%{transform:scale(1);opacity:1;} }' +
+    '@keyframes reviewRewardPulse { 0%{box-shadow:0 0 0 0 rgba(255,167,38,.55);} 70%{box-shadow:0 0 0 9px rgba(255,167,38,0);} 100%{box-shadow:0 0 0 0 rgba(255,167,38,0);} }' +
+    '#reviewRewardIcon{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#FFD66B,#FFA726);display:flex;align-items:center;justify-content:center;font-size:15px;cursor:pointer;margin-right:6px;flex-shrink:0;user-select:none;' +
+      'animation:reviewRewardPop .4s cubic-bezier(.34,1.56,.64,1) both, reviewRewardPulse 1.4s ease-out .4s 2;}' +
+    '#reviewRewardIcon:hover{filter:brightness(1.06);}';
+  document.head.appendChild(style);
+}
+
+async function checkReviewReward() {
+  try {
+    const token = localStorage.getItem('lookbook_token');
+    if (!token) { _removeReviewRewardIcon(); return; }
+    const res = await fetch('/api/review-reward/pending', { headers: { 'X-Session-Token': token } });
+    const data = await res.json();
+    if (data && data.success && data.pending) {
+      _reviewRewardState = { orderId: data.orderId, amount: data.amount, rewardCredits: data.rewardCredits };
+      _showReviewRewardIcon();
+    } else {
+      _reviewRewardState = null;
+      _removeReviewRewardIcon();
+    }
+  } catch (e) { /* ignore */ }
+}
+
+function _removeReviewRewardIcon() {
+  const el = document.getElementById('reviewRewardIcon');
+  if (el) el.remove();
+}
+
+function _showReviewRewardIcon() {
+  const area = document.getElementById('navUserArea');
+  const avatar = document.getElementById('navUserAvatar');
+  if (!area || !avatar) return;
+  const existing = document.getElementById('reviewRewardIcon');
+  if (existing) existing.remove(); // 다시 만들어서 등장 애니메이션을 재생
+  _ensureReviewRewardStyle();
+  const icon = document.createElement('div');
+  icon.id = 'reviewRewardIcon';
+  icon.title = '리뷰 작성하고 20% 크레딧 받기';
+  icon.textContent = '💰';
+  icon.onclick = openReviewRewardModal;
+  area.insertBefore(icon, avatar);
+}
+
+function _ensureReviewRewardModal() {
+  if (document.getElementById('reviewRewardModal')) return;
+  const modal = document.createElement('div');
+  modal.id = 'reviewRewardModal';
+  modal.className = 'modal-overlay';
+  modal.style.zIndex = '10200';
+  modal.innerHTML =
+    '<div class="modal-box" style="max-width:420px;">' +
+      '<button class="modal-close" onclick="closeModal(\'reviewRewardModal\')"><i class="fas fa-times"></i></button>' +
+      '<div id="reviewRewardFormWrap">' +
+        '<div style="font-size:32px;text-align:center;margin-bottom:6px;">💰</div>' +
+        '<div class="modal-title" style="text-align:center;margin-bottom:6px;">리뷰 작성하고 크레딧 받기</div>' +
+        '<div style="text-align:center;font-size:13px;color:var(--text-muted);margin-bottom:18px;line-height:1.6;">' +
+          'EZlook을 사용한 후기를 블로그·SNS에 작성하고 URL을 남겨주시면,<br/>AI 확인 후 이번 결제 금액의 20%를 크레딧으로 바로 적립해드려요.' +
+        '</div>' +
+        '<div style="background:var(--primary-bg,#E8F3FF);border-radius:12px;padding:12px 16px;margin-bottom:16px;text-align:center;">' +
+          '<span style="font-size:12px;color:var(--text-muted);">적립 예정 크레딧</span><br/>' +
+          '<span id="reviewRewardAmount" style="font-size:20px;font-weight:800;color:#3182F6;"></span>' +
+        '</div>' +
+        '<div class="form-group">' +
+          '<input type="url" class="form-input" id="reviewRewardUrl" placeholder="리뷰가 작성된 글 URL (https://...)" />' +
+        '</div>' +
+        '<div id="reviewRewardError" class="auth-message error" role="alert" style="display:none;"><span class="auth-msg-icon">❌</span><span id="reviewRewardErrorText"></span></div>' +
+        '<button type="button" class="btn btn-primary btn-full btn-lg" id="reviewRewardSubmitBtn" onclick="submitReviewReward()" style="margin-top:4px;">확인</button>' +
+      '</div>' +
+      '<div id="reviewRewardDoneWrap" style="display:none;text-align:center;padding:20px 0 4px;">' +
+        '<div style="font-size:40px;margin-bottom:10px;">🎉</div>' +
+        '<div class="modal-title" style="margin-bottom:8px;">리뷰 감사합니다!</div>' +
+        '<div id="reviewRewardDoneText" style="font-size:14px;color:var(--text-secondary);margin-bottom:22px;"></div>' +
+        '<button type="button" class="btn btn-primary btn-full btn-lg" onclick="closeModal(\'reviewRewardModal\')">확인</button>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(modal);
+}
+
+function openReviewRewardModal() {
+  if (!_reviewRewardState) return;
+  _ensureReviewRewardModal();
+  const reward = _reviewRewardState.rewardCredits || 0;
+  document.getElementById('reviewRewardAmount').textContent = reward.toLocaleString() + ' 크레딧';
+  document.getElementById('reviewRewardUrl').value = '';
+  clearAuthError('reviewRewardError');
+  document.getElementById('reviewRewardFormWrap').style.display = '';
+  document.getElementById('reviewRewardDoneWrap').style.display = 'none';
+  const btn = document.getElementById('reviewRewardSubmitBtn');
+  btn.disabled = false;
+  btn.textContent = '확인';
+  openModal('reviewRewardModal');
+}
+
+async function submitReviewReward() {
+  if (!_reviewRewardState) { closeModal('reviewRewardModal'); return; }
+  const urlInput = document.getElementById('reviewRewardUrl');
+  const btn = document.getElementById('reviewRewardSubmitBtn');
+  const url = (urlInput.value || '').trim();
+  clearAuthError('reviewRewardError');
+  if (!url) {
+    showAuthError('reviewRewardError', 'reviewRewardErrorText', '리뷰 URL을 입력해주세요.');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'AI가 확인 중이에요...';
+  try {
+    const token = localStorage.getItem('lookbook_token');
+    const res = await fetch('/api/review-reward/claim', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Session-Token': token || '' },
+      body: JSON.stringify({ orderId: _reviewRewardState.orderId, reviewUrl: url }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      document.getElementById('reviewRewardFormWrap').style.display = 'none';
+      document.getElementById('reviewRewardDoneWrap').style.display = '';
+      document.getElementById('reviewRewardDoneText').textContent =
+        '최근 결제금액의 20%(' + Number(data.rewardCredits).toLocaleString() + '크레딧)이 적립되었습니다.';
+      _reviewRewardState = null;
+      _removeReviewRewardIcon();
+      updateUserUI({ credits: data.newBalance });
+    } else {
+      showAuthError('reviewRewardError', 'reviewRewardErrorText', data.message || '확인 중 문제가 발생했어요. 다시 시도해주세요.');
+      btn.disabled = false;
+      btn.textContent = '확인';
+    }
+  } catch (e) {
+    showAuthError('reviewRewardError', 'reviewRewardErrorText', '네트워크 오류가 발생했어요. 다시 시도해주세요.');
+    btn.disabled = false;
+    btn.textContent = '확인';
+  }
+}
+
+// ─────────────────────────────────────────────────────────
 // ACTION PROGRESS MODAL (다운로드 / 재생성 진행 + 완료 팝업)
 // ─────────────────────────────────────────────────────────
 let _shareCtx = { jobId: null, idx: null, imageUrl: null };
@@ -2216,6 +2365,7 @@ async function verifySession() {
     console.log('Session verify network error, using cached user');
   }
   updateUserUI();
+  if (AppState.user) checkReviewReward();
 }
 
 /** 유저 메뉴 드롭다운 토글 */
