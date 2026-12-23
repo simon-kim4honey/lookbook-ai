@@ -17463,6 +17463,230 @@ app.get('/api/payments/history', async (c) => {
 })
 
 // ────────────────────────────────────────────────────
+// 리뷰 작성 후 20% 크레딧 환급 — 2026-12-23 사용자 지시. 사이트 전체 결제(payment_logs,
+// status='paid', 실결제 금액>0)가 대상. 사용자가 블로그/SNS에 올린 리뷰 URL을 제출하면
+// 서버가 해당 페이지 본문을 가져와 Claude에게 "실제 EZlook 사용 후기인지" 판단시키고,
+// 맞으면 해당 결제 금액의 20%를 크레딧으로 즉시 지급한다. 결제 1건당 승인은 1회뿐
+// (review_rewards의 부분 유니크 인덱스로 DB 레벨에서도 보장).
+// ────────────────────────────────────────────────────
+const REVIEW_REWARD_RATE_LIMIT_MAX = 8
+const REVIEW_REWARD_RATE_LIMIT_WINDOW = 60 * 60 // 1시간
+
+async function checkReviewRewardRateLimit(c: any, userId: string): Promise<boolean> {
+  const kv: KVNamespace | undefined = (c.env as any)?.LOOKBOOK_KV
+  if (!kv) return true
+  const key = `review_reward_attempts:${userId}`
+  const raw = await kv.get(key)
+  const count = raw ? Number(raw) : 0
+  if (count >= REVIEW_REWARD_RATE_LIMIT_MAX) return false
+  await kv.put(key, String(count + 1), { expirationTtl: REVIEW_REWARD_RATE_LIMIT_WINDOW })
+  return true
+}
+
+// http(s)만 허용 + 명백한 자작자연(EZlook 자체 도메인)·내부망 URL 차단. SSRF 방어라기보다는
+// "외부 블로그/SNS 글"이라는 취지에 안 맞는 뻔한 우회를 걸러내는 1차 필터일 뿐이다.
+function isValidReviewUrl(raw: string): URL | null {
+  try {
+    const u = new URL(raw)
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
+    const host = u.hostname.toLowerCase()
+    if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.local')) return null
+    if (host.includes('aifashion.co.kr') || host.includes('lookbook-ai.pages.dev')) return null
+    return u
+  } catch {
+    return null
+  }
+}
+
+// 리뷰 URL의 HTML을 가져와 태그를 걷어낸 본문 텍스트만 추출 — 완벽한 파싱이 아니라
+// AI가 "EZlook 사용 후기인지" 판단할 수 있을 정도의 본문 확보가 목적.
+async function fetchReviewPageText(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; EZlookReviewBot/1.0; +https://www.aifashion.co.kr)' },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(10000),
+    })
+    if (!res.ok) return null
+    const html = await res.text()
+    return html
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/\s+/g, ' ')
+      .trim()
+  } catch (e) {
+    console.error('리뷰 URL fetch 실패:', e)
+    return null
+  }
+}
+
+// gsCallClaudeWithSchema와 동일한 relay 우회 로직(Cloudflare→Cloudflare 간헐적 403 회피)을
+// 그대로 따르되, gov-support 전용 로깅/스키마에 엮이지 않도록 독립된 경량 헬퍼로 분리.
+async function verifyEzlookReviewWithClaude(
+  apiKey: string, pageText: string, reviewUrl: string,
+  env: { ANTHROPIC_RELAY_URL?: string; ANTHROPIC_RELAY_SECRET?: string } | undefined
+): Promise<{ isGenuine: boolean; reason: string } | null> {
+  const schema = {
+    type: 'object',
+    properties: { isGenuine: { type: 'boolean' }, reason: { type: 'string' } },
+    required: ['isGenuine', 'reason'],
+    additionalProperties: false,
+  }
+  const prompt = `다음은 사용자가 제출한 글(URL: ${reviewUrl})에서 추출한 본문 텍스트입니다.
+이 글이 "EZlook"(AI로 패션 모델컷/누끼컷 이미지를 생성해주는 서비스, 사이트: aifashion.co.kr)을
+실제로 사용해보고 작성한 사용 후기인지 판단해주세요.
+- 다른 서비스/제품에 대한 글이거나 EZlook과 무관하면 isGenuine:false
+- 본문이 거의 없거나(광고 문구만 복사 등) 실제 사용 경험이 드러나지 않으면 isGenuine:false
+- EZlook을 사용해본 경험(장단점, 사용 과정, 결과물에 대한 소감 등)이 어느 정도 드러나면 isGenuine:true
+
+--- 글 본문(최대 6000자) ---
+${pageText.slice(0, 6000)}
+--- 끝 ---
+
+JSON으로만 응답하세요.`
+  try {
+    const useRelay = !!(env?.ANTHROPIC_RELAY_URL && env?.ANTHROPIC_RELAY_SECRET)
+    const targetUrl = useRelay ? env!.ANTHROPIC_RELAY_URL! : 'https://api.anthropic.com/v1/messages'
+    const extraHeaders = useRelay ? { 'X-Relay-Secret': env!.ANTHROPIC_RELAY_SECRET! } : {}
+    const res = await fetch(targetUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2026-10-21',
+        'User-Agent': 'EZlook-review-reward/1.0 (+https://www.aifashion.co.kr)', ...extraHeaders,
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-5',
+        thinking: { type: 'disabled' },
+        max_tokens: 500,
+        messages: [{ role: 'user', content: prompt }],
+        output_config: { format: { type: 'json_schema', schema } },
+      }),
+      signal: AbortSignal.timeout(20000),
+    })
+    if (!res.ok) {
+      console.error('리뷰 검증 Claude 호출 실패:', res.status, await res.text().catch(() => ''))
+      return null
+    }
+    const data = await res.json<any>()
+    const textBlock = (data?.content || []).find((b: any) => b.type === 'text')
+    const parsed = JSON.parse((textBlock?.text || '{}').trim())
+    if (typeof parsed.isGenuine !== 'boolean') return null
+    return { isGenuine: parsed.isGenuine, reason: String(parsed.reason || '') }
+  } catch (e) {
+    console.error('리뷰 검증 실패:', e)
+    return null
+  }
+}
+
+// GET /api/review-reward/pending — 아직 리뷰 보상을 받지 않은 가장 최근 결제가 있으면
+// 알려준다. 클라이언트는 이 응답으로 상단 아바타 옆 현금 아이콘 노출 여부를 결정한다.
+app.get('/api/review-reward/pending', async (c) => {
+  try {
+    const db: D1Database = c.env.LOOKBOOK_DB
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    if (!sessionToken) return c.json({ success: true, pending: false })
+    const sess = await db.prepare(
+      `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: true, pending: false })
+
+    const row = await db.prepare(
+      `SELECT pl.order_id as orderId, pl.amount as amount
+       FROM payment_logs pl
+       WHERE pl.user_id = ? AND pl.status = 'paid' AND pl.amount > 0
+         AND NOT EXISTS (SELECT 1 FROM review_rewards rr WHERE rr.order_id = pl.order_id AND rr.status = 'approved')
+       ORDER BY pl.paid_at DESC LIMIT 1`
+    ).bind(sess.user_id).first() as any
+
+    if (!row) return c.json({ success: true, pending: false })
+    return c.json({ success: true, pending: true, orderId: row.orderId, amount: row.amount, rewardCredits: Math.floor(row.amount * 0.2) })
+  } catch (e: any) {
+    return c.json({ success: true, pending: false })
+  }
+})
+
+// POST /api/review-reward/claim — { orderId, reviewUrl } → AI 판정 후 승인 시 크레딧 지급
+app.post('/api/review-reward/claim', async (c) => {
+  try {
+    const db: D1Database = c.env.LOOKBOOK_DB
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    if (!sessionToken) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+    const sess = await db.prepare(
+      `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: false, message: '세션이 만료되었습니다.' }, 401)
+
+    const allowed = await checkReviewRewardRateLimit(c, sess.user_id)
+    if (!allowed) return c.json({ success: false, message: '시도 횟수를 초과했어요. 잠시 후 다시 시도해주세요.' }, 429)
+
+    const body = await c.req.json().catch(() => ({} as any))
+    const orderId = String(body.orderId || '').trim()
+    const reviewUrlRaw = String(body.reviewUrl || '').trim()
+    if (!orderId || !reviewUrlRaw) return c.json({ success: false, message: 'orderId/reviewUrl이 필요합니다.' }, 400)
+
+    const url = isValidReviewUrl(reviewUrlRaw)
+    if (!url) return c.json({ success: false, message: '올바른 리뷰 URL을 입력해주세요.' })
+
+    const payment = await db.prepare(
+      `SELECT order_id, amount FROM payment_logs WHERE order_id = ? AND user_id = ? AND status = 'paid' AND amount > 0`
+    ).bind(orderId, sess.user_id).first() as any
+    if (!payment) return c.json({ success: false, message: '결제 내역을 찾을 수 없습니다.' }, 404)
+
+    const already = await db.prepare(
+      `SELECT 1 FROM review_rewards WHERE order_id = ? AND status = 'approved'`
+    ).bind(orderId).first()
+    if (already) return c.json({ success: false, message: '이미 해당 결제에 대한 크레딧을 받으셨어요.' })
+
+    const apiKey = c.env.ANTHROPIC_API_KEY
+    if (!apiKey) return c.json({ success: false, message: '서버 설정 오류: ANTHROPIC_API_KEY 미설정' }, 500)
+
+    const rewardCredits = Math.floor(payment.amount * 0.2)
+    const pageText = await fetchReviewPageText(url.toString())
+    if (!pageText || pageText.length < 30) {
+      await db.prepare(
+        `INSERT INTO review_rewards (user_id, order_id, payment_amount, reward_credits, review_url, status, ai_reason, reviewed_at)
+         VALUES (?, ?, ?, ?, ?, 'rejected', ?, datetime('now'))`
+      ).bind(sess.user_id, orderId, payment.amount, rewardCredits, reviewUrlRaw, '페이지 내용을 불러올 수 없음').run()
+      return c.json({ success: false, message: '리뷰 페이지 내용을 확인할 수 없어요. URL을 다시 확인해주세요.' })
+    }
+
+    const verdict = await verifyEzlookReviewWithClaude(apiKey, pageText, url.toString(), c.env)
+    if (!verdict) return c.json({ success: false, message: 'AI 확인 중 오류가 발생했어요. 잠시 후 다시 시도해주세요.' }, 500)
+
+    if (!verdict.isGenuine) {
+      await db.prepare(
+        `INSERT INTO review_rewards (user_id, order_id, payment_amount, reward_credits, review_url, status, ai_reason, reviewed_at)
+         VALUES (?, ?, ?, ?, ?, 'rejected', ?, datetime('now'))`
+      ).bind(sess.user_id, orderId, payment.amount, rewardCredits, reviewUrlRaw, verdict.reason).run()
+      return c.json({ success: false, message: 'EZlook 사용 후기로 확인되지 않았어요. 리뷰 내용을 다시 확인해주세요.' })
+    }
+
+    await db.prepare(
+      `INSERT INTO review_rewards (user_id, order_id, payment_amount, reward_credits, review_url, status, ai_reason, reviewed_at)
+       VALUES (?, ?, ?, ?, ?, 'approved', ?, datetime('now'))`
+    ).bind(sess.user_id, orderId, payment.amount, rewardCredits, reviewUrlRaw, verdict.reason).run()
+
+    const userRow = await db.prepare(`SELECT credits FROM users WHERE id=?`).bind(sess.user_id).first() as any
+    const newBalance = (userRow?.credits || 0) + rewardCredits
+    await db.prepare(`UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`).bind(newBalance, sess.user_id).run()
+    await db.prepare(
+      `INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id) VALUES (?, 'grant', ?, ?, 'review_reward', ?)`
+    ).bind(sess.user_id, rewardCredits, newBalance, orderId).run()
+
+    return c.json({ success: true, rewardCredits, newBalance })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message || '오류가 발생했습니다.' }, 500)
+  }
+})
+
+// ────────────────────────────────────────────────────
 // 주간 트렌드 분석 — 크레딧 기반 구독(현금 정기결제 아님, PG 무관)
 // 콘텐츠(기사/검색어트렌드/쇼핑인사이트) 자체는 /api/admin/content-digest에서
 // 생성·검토하며, 여기서는 "누가 구독 중인지"와 열람 권한만 다룬다.
@@ -19532,6 +19756,9 @@ ${bodyContent}
           </div>
         </div>
       </div>
+    </div>
+    <div style="background:linear-gradient(135deg,#FFF7E0,#FFE9B3);border:1px solid #F5C542;border-radius:12px;padding:10px 16px;margin-bottom:16px;text-align:center;font-size:12.5px;font-weight:600;color:#7A5B00;">
+      💰 사용 리뷰를 작성해주시면 결제 금액의 20%를 크레딧으로 되돌려드려요!
     </div>
     <button id="chargeCta" onclick="startPayment()"
             style="width:100%;padding:16px;background:#3182F6;border:none;border-radius:16px;color:white;font-size:21.6px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;opacity:0.5;pointer-events:none;transition:all 0.2s;">
