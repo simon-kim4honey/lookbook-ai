@@ -1269,7 +1269,7 @@ function switchModal(from, to) {
 // #navUserAvatar가 공통 id로 중복돼 있어(admin 링크 주입과 동일한 패턴), 페이지마다
 // 손대지 않고 verifySession() 이후 한 번만 호출하면 어디서든 동작한다.
 // ─────────────────────────────────────────────────────────
-let _reviewRewardState = null; // { orderId, amount, rewardCredits }
+let _reviewRewardState = null; // { orderId, amount, rewardCredits, daysLeft }
 
 function _ensureReviewRewardStyle() {
   if (document.getElementById('reviewRewardStyle')) return;
@@ -1278,9 +1278,10 @@ function _ensureReviewRewardStyle() {
   style.textContent =
     '@keyframes reviewRewardPop { 0%{transform:scale(0);opacity:0;} 60%{transform:scale(1.2);opacity:1;} 100%{transform:scale(1);opacity:1;} }' +
     '@keyframes reviewRewardPulse { 0%{box-shadow:0 0 0 0 rgba(255,167,38,.55);} 70%{box-shadow:0 0 0 9px rgba(255,167,38,0);} 100%{box-shadow:0 0 0 0 rgba(255,167,38,0);} }' +
-    '#reviewRewardIcon{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#FFD66B,#FFA726);display:flex;align-items:center;justify-content:center;font-size:15px;cursor:pointer;margin-right:6px;flex-shrink:0;user-select:none;' +
+    '#reviewRewardIcon{position:relative;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#FFD66B,#FFA726);display:flex;align-items:center;justify-content:center;font-size:15px;cursor:pointer;margin-right:6px;flex-shrink:0;user-select:none;' +
       'animation:reviewRewardPop .4s cubic-bezier(.34,1.56,.64,1) both, reviewRewardPulse 1.4s ease-out .4s 2;}' +
-    '#reviewRewardIcon:hover{filter:brightness(1.06);}';
+    '#reviewRewardIcon:hover{filter:brightness(1.06);}' +
+    '#reviewRewardBadge{position:absolute;top:-5px;right:-6px;min-width:17px;height:15px;padding:0 3px;border-radius:999px;background:#FF4D4F;border:2px solid #fff;color:#fff;font-size:9px;font-weight:800;line-height:11px;text-align:center;box-sizing:border-box;}';
   document.head.appendChild(style);
 }
 
@@ -1291,8 +1292,9 @@ async function checkReviewReward() {
     const res = await fetch('/api/review-reward/pending', { headers: { 'X-Session-Token': token } });
     const data = await res.json();
     if (data && data.success && data.pending) {
-      _reviewRewardState = { orderId: data.orderId, amount: data.amount, rewardCredits: data.rewardCredits };
+      _reviewRewardState = { orderId: data.orderId, amount: data.amount, rewardCredits: data.rewardCredits, daysLeft: data.daysLeft };
       _showReviewRewardIcon();
+      showToast('💰 20% 적립 가능 기간이 ' + data.daysLeft + '일 남았어요', 'info', 4000);
     } else {
       _reviewRewardState = null;
       _removeReviewRewardIcon();
@@ -1312,11 +1314,18 @@ function _showReviewRewardIcon() {
   const existing = document.getElementById('reviewRewardIcon');
   if (existing) existing.remove(); // 다시 만들어서 등장 애니메이션을 재생
   _ensureReviewRewardStyle();
+  const daysLeft = _reviewRewardState ? _reviewRewardState.daysLeft : null;
   const icon = document.createElement('div');
   icon.id = 'reviewRewardIcon';
-  icon.title = '리뷰 작성하고 20% 크레딧 받기';
+  icon.title = (daysLeft != null ? '20% 적립 가능 기간이 ' + daysLeft + '일 남았어요 · ' : '') + '리뷰 작성하고 20% 크레딧 받기';
   icon.textContent = '💰';
   icon.onclick = openReviewRewardModal;
+  if (daysLeft != null) {
+    const badge = document.createElement('span');
+    badge.id = 'reviewRewardBadge';
+    badge.textContent = 'D-' + daysLeft;
+    icon.appendChild(badge);
+  }
   area.insertBefore(icon, avatar);
 }
 

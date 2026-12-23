@@ -17471,6 +17471,7 @@ app.get('/api/payments/history', async (c) => {
 // ────────────────────────────────────────────────────
 const REVIEW_REWARD_RATE_LIMIT_MAX = 8
 const REVIEW_REWARD_RATE_LIMIT_WINDOW = 60 * 60 // 1시간
+const REVIEW_REWARD_WINDOW_DAYS = 14 // 결제 후 리뷰 크레딧 환급 신청 가능 기간
 
 async function checkReviewRewardRateLimit(c: any, userId: string): Promise<boolean> {
   const kv: KVNamespace | undefined = (c.env as any)?.LOOKBOOK_KV
@@ -17598,15 +17599,20 @@ app.get('/api/review-reward/pending', async (c) => {
     if (!sess) return c.json({ success: true, pending: false })
 
     const row = await db.prepare(
-      `SELECT pl.order_id as orderId, pl.amount as amount
+      `SELECT pl.order_id as orderId, pl.amount as amount,
+              CAST(${REVIEW_REWARD_WINDOW_DAYS} - (julianday('now') - julianday(pl.paid_at)) AS INTEGER) as daysLeft
        FROM payment_logs pl
        WHERE pl.user_id = ? AND pl.status = 'paid' AND pl.amount > 0
+         AND julianday(pl.paid_at) >= julianday('now', '-${REVIEW_REWARD_WINDOW_DAYS} days')
          AND NOT EXISTS (SELECT 1 FROM review_rewards rr WHERE rr.order_id = pl.order_id AND rr.status = 'approved')
        ORDER BY pl.paid_at DESC LIMIT 1`
     ).bind(sess.user_id).first() as any
 
     if (!row) return c.json({ success: true, pending: false })
-    return c.json({ success: true, pending: true, orderId: row.orderId, amount: row.amount, rewardCredits: Math.floor(row.amount * 0.2) })
+    return c.json({
+      success: true, pending: true, orderId: row.orderId, amount: row.amount,
+      rewardCredits: Math.floor(row.amount * 0.2), daysLeft: Math.max(0, row.daysLeft),
+    })
   } catch (e: any) {
     return c.json({ success: true, pending: false })
   }
@@ -17638,6 +17644,11 @@ app.post('/api/review-reward/claim', async (c) => {
       `SELECT order_id, amount FROM payment_logs WHERE order_id = ? AND user_id = ? AND status = 'paid' AND amount > 0`
     ).bind(orderId, sess.user_id).first() as any
     if (!payment) return c.json({ success: false, message: '결제 내역을 찾을 수 없습니다.' }, 404)
+
+    const withinWindow = await db.prepare(
+      `SELECT 1 FROM payment_logs WHERE order_id = ? AND julianday(paid_at) >= julianday('now', '-${REVIEW_REWARD_WINDOW_DAYS} days')`
+    ).bind(orderId).first()
+    if (!withinWindow) return c.json({ success: false, message: `크레딧 환급 가능 기간(결제 후 ${REVIEW_REWARD_WINDOW_DAYS}일)이 지났어요.` })
 
     const already = await db.prepare(
       `SELECT 1 FROM review_rewards WHERE order_id = ? AND status = 'approved'`
