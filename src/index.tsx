@@ -6803,6 +6803,86 @@ app.get('/api/unlock-pass/status', async (c) => {
   }
 })
 
+// GET /api/my/cart — 마이페이지 "장바구니". 별도 장바구니 테이블 없이, 생성은
+// 끝났지만(status='generated') 아직 구매(unlocked_at)하지 않은 사업계획서
+// 프로젝트를 그대로 "담아둔 상품"으로 보여준다. 결제 자체는 각 프로젝트의
+// 결과 페이지(/gov-support/result/:id)에 이미 있는 장바구니·주문서 모달을
+// 그대로 재사용한다(?cart=1 쿼리로 바로 연다).
+app.get('/api/my/cart', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    if (!sessionToken) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+    const sess = await db.prepare(
+      `SELECT user_id, referrer FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: false, message: '세션이 만료되었습니다.' }, 401)
+
+    const rows = await db.prepare(
+      `SELECT id, program_name, created_at FROM gov_support_projects
+       WHERE user_id = ? AND status = 'generated' AND unlocked_at IS NULL
+       ORDER BY created_at DESC`
+    ).bind(sess.user_id).all()
+
+    const unlockPrice = gsUnlockPriceFor(sess.referrer).amount
+    const items = (rows.results || []).map((r: any) => ({
+      id: r.id,
+      programName: r.program_name,
+      price: unlockPrice,
+      createdAt: r.created_at,
+    }))
+
+    return c.json({ success: true, items, unlockPrice })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
+// GET /api/my/orders — 마이페이지 "구매내역". payment_logs의 결제완료(status='paid')
+// 건만 최신순으로 내려준다. product별로 화면에 보여줄 상품명을 함께 계산한다.
+app.get('/api/my/orders', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  try {
+    const sessionToken = c.req.header('X-Session-Token') || ''
+    if (!sessionToken) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+    const sess = await db.prepare(
+      `SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`
+    ).bind(sessionToken).first() as any
+    if (!sess) return c.json({ success: false, message: '세션이 만료되었습니다.' }, 401)
+
+    const rows = await db.prepare(
+      `SELECT p.order_id, p.amount, p.credits, p.credits_applied, p.pg_provider, p.product, p.ref_id, p.paid_at, p.created_at,
+              g.program_name
+       FROM payment_logs p
+       LEFT JOIN gov_support_projects g ON p.product = 'gov_support_unlock' AND p.ref_id = g.id
+       WHERE p.user_id = ? AND p.status = 'paid'
+       ORDER BY p.paid_at DESC, p.id DESC
+       LIMIT 100`
+    ).bind(sess.user_id).all()
+
+    const orders = (rows.results || []).map((r: any) => {
+      let name = '크레딧 충전'
+      if (r.product === 'gov_support_unlock') name = r.program_name ? `사업계획서 — ${r.program_name}` : '사업계획서 전체보기'
+      else if (r.product === 'video_course_unlock') name = '작성 팁 동영상 강의'
+      else if (r.product === 'unlock_pass_bundle') name = '세트구매 (사업계획서 + 동영상강의)'
+      return {
+        orderId: r.order_id,
+        name,
+        amount: r.amount,
+        creditsApplied: r.credits_applied || 0,
+        pgProvider: r.pg_provider,
+        product: r.product,
+        refId: r.ref_id,
+        paidAt: r.paid_at || r.created_at,
+      }
+    })
+
+    return c.json({ success: true, orders })
+  } catch (err: any) {
+    return c.json({ success: false, message: err.message }, 500)
+  }
+})
+
 app.patch('/api/gov-support/projects/:id/answers', async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
   try {
@@ -15482,6 +15562,12 @@ app.get('/gov-support/result/:id', (c) => {
           showToast('결제가 완료됐어요! 전체 내용을 확인해보세요.', 'success');
           history.replaceState(null, '', location.pathname);
         }
+        // 마이페이지 "장바구니" 목록의 [주문하기]에서 ?cart=1을 붙여 들어온
+        // 경우 — 이미 담아둔 상품이므로 장바구니 모달을 바로 열어준다.
+        if (new URLSearchParams(location.search).get('cart') === '1' && !data.unlocked) {
+          history.replaceState(null, '', location.pathname);
+          rsOpenCartModal();
+        }
       } catch (e) {
         // 2026-10-27: 여기서 뭔가 던지면(네트워크 오류든 예상 못한 데이터 모양이든)
         // catch가 토스트만 띄우고 끝나서, rsLoading이 'none'으로 안 바뀌어 "불러오는
@@ -21376,6 +21462,18 @@ app.get('/dashboard', (c) => {
         <span class="db-menu-arrow">›</span>
       </a>
 
+      <!-- 장바구니 -->
+      <a href="/cart" class="db-menu-item">
+        <span class="db-menu-label">장바구니</span>
+        <span class="db-menu-arrow">›</span>
+      </a>
+
+      <!-- 구매내역 -->
+      <a href="/orders" class="db-menu-item">
+        <span class="db-menu-label">구매내역</span>
+        <span class="db-menu-arrow">›</span>
+      </a>
+
       <!-- 크레딧 상세 -->
       <a href="/credits" class="db-menu-item">
         <span class="db-menu-label">크레딧 상세</span>
@@ -21451,6 +21549,8 @@ app.get('/dashboard', (c) => {
               <a href="/model" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">모델컷 만들기</a>
               <a href="/ghostcut" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">누끼컷 만들기</a>
               ${isTechpackMenuVisible(c) ? `<a href="/techpack" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">도식화 만들기</a>` : ''}
+              <a href="/cart" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">장바구니</a>
+              <a href="/orders" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">구매내역</a>
               <a href="http://pf.kakao.com/_wFyCX/chat" target="_blank" onclick="gaEvent('kakao_channel_add_click', Object.assign({source:'user_menu'}, getStoredUtm())); document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">카톡 문의</a>
               <a href="/trend-weekly" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">주간 트렌드 분석</a>
               <a href="/gov-support" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">지원사업 도우미</a>
@@ -22147,6 +22247,106 @@ app.get('/credits', (c) => {
     });
   </script>
   `, '', '내 크레딧 충전/사용 내역과 잔여 크레딧을 확인하세요.', c.env.GA4_MEASUREMENT_ID))
+})
+
+// ─── 구매내역 ───
+app.get('/orders', (c) => {
+  return c.html(htmlShell('구매내역', `
+  <div class="toast-container" id="toastContainer"></div>
+
+  <style>
+    body { background: #FFFFFF; }
+    .cr-wrap { min-height: 100vh; padding: 48px 16px 80px; background: #FFFFFF; }
+    .cr-inner { max-width: 480px; margin: 0 auto; }
+    .cr-logo { display: flex; align-items: center; gap: 8px; margin-bottom: 32px; text-decoration: none; }
+    .cr-logo-icon { width: 36px; height: 36px; background: #3182F6; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .cr-logo-text { font-size: 17px; font-weight: 800; color: #191F28; }
+    .cr-back { width: 36px; height: 36px; border: none; background: #F2F4F6; border-radius: 50%; color: #4E5968; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; text-decoration: none; }
+  </style>
+
+  <div class="cr-wrap">
+    <div class="cr-inner">
+      <a href="/" class="cr-logo">
+        <div class="cr-logo-icon">✨</div>
+        <span class="cr-logo-text">EZlook</span>
+      </a>
+
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
+        <a href="/dashboard" class="cr-back">‹</a>
+        <h1 style="font-size:18px;font-weight:700;color:#191F28;margin:0;">구매내역</h1>
+      </div>
+
+      <div id="ordersList" style="display:flex;flex-direction:column;gap:10px;">
+        <div style="text-align:center;padding:60px 20px;color:#8B95A1;font-size:14px;">
+          <div style="font-size:40px;margin-bottom:12px;">🧾</div>
+          구매내역을 불러오는 중...
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      await verifySession();
+      if (!AppState.user) { window.location.href = '/model'; return; }
+      loadOrdersHistory();
+    });
+  </script>
+  `, '', '내 구매내역(사업계획서·동영상강의 등 결제 완료 내역)을 확인하세요.', c.env.GA4_MEASUREMENT_ID))
+})
+
+// ─── 장바구니 ───
+// 별도 장바구니 테이블 없이, 생성은 끝났지만 아직 구매하지 않은 사업계획서
+// 프로젝트를 "담아둔 상품"으로 보여준다. [주문하기]는 해당 프로젝트의 결과
+// 페이지(이미 있는 장바구니·주문서 모달)로 ?cart=1과 함께 이동한다.
+app.get('/cart', (c) => {
+  return c.html(htmlShell('장바구니', `
+  <div class="toast-container" id="toastContainer"></div>
+
+  <style>
+    body { background: #FFFFFF; }
+    .cr-wrap { min-height: 100vh; padding: 48px 16px 80px; background: #FFFFFF; }
+    .cr-inner { max-width: 480px; margin: 0 auto; }
+    .cr-logo { display: flex; align-items: center; gap: 8px; margin-bottom: 32px; text-decoration: none; }
+    .cr-logo-icon { width: 36px; height: 36px; background: #3182F6; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .cr-logo-text { font-size: 17px; font-weight: 800; color: #191F28; }
+    .cr-back { width: 36px; height: 36px; border: none; background: #F2F4F6; border-radius: 50%; color: #4E5968; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; text-decoration: none; }
+  </style>
+
+  <div class="cr-wrap">
+    <div class="cr-inner">
+      <a href="/" class="cr-logo">
+        <div class="cr-logo-icon">✨</div>
+        <span class="cr-logo-text">EZlook</span>
+      </a>
+
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
+        <a href="/dashboard" class="cr-back">‹</a>
+        <h1 style="font-size:18px;font-weight:700;color:#191F28;margin:0;">장바구니</h1>
+      </div>
+
+      <div id="cartList" style="display:flex;flex-direction:column;gap:10px;">
+        <div style="text-align:center;padding:60px 20px;color:#8B95A1;font-size:14px;">
+          <div style="font-size:40px;margin-bottom:12px;">🛒</div>
+          장바구니를 불러오는 중...
+        </div>
+      </div>
+
+      <div id="cartSummary" style="display:none;margin-top:16px;padding:16px 18px;background:#F2F4F6;border-radius:14px;display:flex;align-items:center;justify-content:space-between;">
+        <span style="font-size:13px;color:#4E5968;">선택 상품 <strong id="cartSummaryCount">0</strong>개</span>
+        <span style="font-size:17px;font-weight:800;color:#191F28;" id="cartSummaryTotal">0원</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      await verifySession();
+      if (!AppState.user) { window.location.href = '/model'; return; }
+      loadCartItems();
+    });
+  </script>
+  `, '', '장바구니에 담아둔 사업계획서를 확인하고 주문해 보세요.', c.env.GA4_MEASUREMENT_ID))
 })
 
 
