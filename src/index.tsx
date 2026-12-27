@@ -3879,7 +3879,7 @@ async function getUserFromToken(db: D1Database, token: string | null) {
   const now = new Date().toISOString()
   const row = await db.prepare(`
     SELECT u.id, u.name, u.email, u.role, u.status, u.credits, u.avatar_url, u.provider, u.referrer,
-           u.signup_bonus_credits, u.signup_bonus_expires_at, u.signup_bonus_expired
+           u.signup_bonus_credits, u.signup_bonus_expires_at, u.signup_bonus_expired, u.phone_number
     FROM user_sessions s JOIN users u ON s.user_id = u.id
     WHERE s.token = ? AND s.expires_at > ? AND u.status = 'active'
   `).bind(token, now).first()
@@ -3943,7 +3943,7 @@ function setSessionCookie(c: any, token: string) {
 
 // ── 공개 사용자 정보 (민감 정보 제외)
 function publicUser(u: any) {
-  return { id: u.id, name: u.name, email: u.email, role: u.role, credits: u.credits, avatar_url: u.avatar_url, provider: u.provider, referrer: u.referrer ?? null, signupBonusExpiresAt: u.signup_bonus_expires_at ?? null, noSignupBonus: u.noSignupBonus ?? false }
+  return { id: u.id, name: u.name, email: u.email, role: u.role, credits: u.credits, avatar_url: u.avatar_url, provider: u.provider, referrer: u.referrer ?? null, signupBonusExpiresAt: u.signup_bonus_expires_at ?? null, noSignupBonus: u.noSignupBonus ?? false, phoneNumber: u.phone_number ?? null }
 }
 
 // 가입 축하 크레딧(signup_bonus_credits) 2주 사용기한 — 기한이 지나면 "아직 안 쓴 만큼만"
@@ -13637,6 +13637,12 @@ app.get('/gov-support/result/:id', (c) => {
     .buy-split-btn-primary { background: #3182F6; color: #fff; flex-direction: row; gap: 6px; }
     .buy-split-btn-bundle.gs-unlock-pass-row-btn { background: #EAF2FF; color: #1B64DA; white-space: normal; }
     .buy-split-btn-bundle .buy-split-price { white-space: normal; text-align: center; }
+    /* 2026-12-27 사용자 지시 — "결제하기" 버튼 옆에 장바구니 아이콘 버튼(쿠폰 버튼과
+       동일한 정사각형 아이콘 버튼 스타일)을 추가. 눌러도 장바구니 뒤로 이동하지 않고
+       이 페이지 안에서 바로 옵션 선택+주문서 확인까지 끝내는 모달(rsOrderModal)을 연다. */
+    .rs-cart-btn { flex: 0 0 52px; width: 52px; border: none; border-radius: 14px; background: #333D4B; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .rs-cart-btn svg { width: 24px; height: 24px; color: #fff; }
+    .rs-cart-btn:active { transform: scale(.96); }
     .buy-split-btn-bundle .gs-unlock-pass-rate { color: #1B64DA; }
     .gs-unlock-pass-rate { font-weight: 800; }
     @media print {
@@ -14853,6 +14859,7 @@ app.get('/gov-support/result/:id', (c) => {
     function rsPaywallHtml(data) {
       var price = data.unlockPrice || { amount: 0, isPromo: false };
       window.RS_UNLOCK_PRICE = price;
+      window.RS_PROGRAM_NAME = data.programName || '';
       var credits = window.RS_USER_CREDITS || 0;
       var creditsToggle = credits > 0
         ? '<label class="rs-paywall-credit-toggle"><input type="checkbox" id="rsUseCredits" onchange="rsRecalcUnlockPrice()"/>보유 크레딧 ' + credits.toLocaleString() + '개 사용</label>'
@@ -14893,6 +14900,9 @@ app.get('/gov-support/result/:id', (c) => {
               '</span>' +
             '</button>' +
             bundleBtn +
+            '<button type="button" class="rs-cart-btn" onclick="rsOpenOrderModal()" aria-label="장바구니에 담아 주문서 확인">' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>' +
+            '</button>' +
           '</div>' +
         '</div>' +
         '</div>';
@@ -15018,6 +15028,202 @@ app.get('/gov-support/result/:id', (c) => {
       }
     }
 
+    // ────────────────────────────────────────────────────
+    // 2026-12-27 사용자 지시 — "결제하기" 옆 장바구니 아이콘 버튼을 누르면, 별도
+    // 장바구니 페이지로 이동하는 대신 이 페이지 안에서 바로 (1) 세트 상품 등 옵션
+    // 선택 (2) 주문자 정보 확인 (3) 주문 요약까지 보여주는 모달(주문서)을 띄우고,
+    // 그 안의 "결제하기"에서 바로 결제를 진행한다. 상품이 프로젝트당 1개뿐이라
+    // 장바구니에 여러 상품이 쌓이는 구조는 필요 없다 — "담긴 상품 1개 + 옵션" 모달로
+    // 장바구니/주문서 역할을 함께 한다.
+    // ────────────────────────────────────────────────────
+    function _rsEnsureOrderModal() {
+      if (document.getElementById('rsOrderModal')) return;
+      var modal = document.createElement('div');
+      modal.id = 'rsOrderModal';
+      modal.className = 'modal-overlay';
+      modal.innerHTML =
+        '<div class="modal-box" style="max-width:440px;max-height:88vh;overflow-y:auto;">' +
+          '<button class="modal-close" onclick="closeModal(' + "'rsOrderModal'" + ')" aria-label="닫기"><i class="fas fa-times"></i></button>' +
+          '<div class="modal-title" style="margin-bottom:16px;">주문서</div>' +
+
+          '<div style="font-size:13px;font-weight:700;color:#8B95A1;margin-bottom:6px;">상품 정보</div>' +
+          '<div style="display:flex;justify-content:space-between;align-items:flex-start;padding:10px 0;border-bottom:1px solid #E5E8EB;margin-bottom:10px;">' +
+            '<div>' +
+              '<div style="font-weight:700;font-size:14px;color:#191F28;" id="rsOrderItemName"></div>' +
+              '<div style="font-size:12px;color:#8B95A1;margin-top:2px;">수량 1개</div>' +
+            '</div>' +
+            '<div style="font-weight:700;font-size:14px;white-space:nowrap;" id="rsOrderItemPrice"></div>' +
+          '</div>' +
+          '<div id="rsOrderOptionsWrap" style="margin-bottom:16px;"></div>' +
+
+          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">' +
+            '<div style="font-size:13px;font-weight:700;color:#8B95A1;">주문자 정보</div>' +
+            '<button type="button" id="rsOrderEditBtn" onclick="rsOrderToggleEdit()" style="font-size:12px;font-weight:600;color:#3182F6;background:none;border:none;cursor:pointer;padding:0;">수정</button>' +
+          '</div>' +
+          '<div id="rsOrderBuyerView" style="background:#F9FAFB;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:13px;color:#333D4B;line-height:1.8;"></div>' +
+          '<div id="rsOrderBuyerEdit" style="display:none;margin-bottom:16px;">' +
+            '<div class="form-group" style="margin-bottom:10px;"><input type="text" class="form-input" id="rsOrderNameInput" placeholder="이름" maxlength="40" /></div>' +
+            '<div class="form-group" style="margin-bottom:10px;"><input type="tel" class="form-input" id="rsOrderPhoneInput" placeholder="전화번호 (예: 010-1234-5678)" maxlength="20" /></div>' +
+            '<button type="button" class="btn btn-secondary btn-full" id="rsOrderSaveBtn" onclick="rsOrderSaveBuyer()">저장</button>' +
+          '</div>' +
+
+          '<div style="font-size:13px;font-weight:700;color:#8B95A1;margin-bottom:6px;">서비스 제공 안내</div>' +
+          '<div style="background:#F9FAFB;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:12.5px;color:#4E5968;line-height:1.6;">' +
+            '💻 결제 완료 즉시 온라인에서 사업계획서 초안이 제공돼요. 실물 배송은 없어요.' +
+          '</div>' +
+
+          '<div style="font-size:13px;font-weight:700;color:#8B95A1;margin-bottom:6px;">주문 요약</div>' +
+          '<div style="background:#F9FAFB;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:13px;color:#333D4B;">' +
+            '<div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>상품금액</span><span id="rsOrderSubtotal"></span></div>' +
+            '<div style="display:flex;justify-content:space-between;margin-bottom:4px;color:#8B95A1;font-size:12px;" id="rsOrderCreditRow"></div>' +
+            '<div style="display:flex;justify-content:space-between;font-weight:800;font-size:14.5px;border-top:1px solid #E5E8EB;margin-top:6px;padding-top:6px;"><span>총 결제금액</span><span id="rsOrderTotal" style="color:#3182F6;"></span></div>' +
+          '</div>' +
+
+          '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#4E5968;margin-bottom:14px;cursor:pointer;">' +
+            '<input type="checkbox" id="rsOrderAgree" onchange="rsOrderRecalc()"/>' +
+            '주문 내용을 확인했으며 결제에 동의해요' +
+          '</label>' +
+
+          '<button type="button" class="btn btn-primary btn-full btn-lg" id="rsOrderPayBtn" onclick="rsOrderCheckout()" disabled>결제하기</button>' +
+        '</div>';
+      document.body.appendChild(modal);
+    }
+
+    function rsOrderRenderOptions() {
+      var passStatus = window.RS_UNLOCK_PASS_STATUS || {};
+      var credits = window.RS_USER_CREDITS || 0;
+      var html = '';
+      if (passStatus.showOffer) {
+        html += '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#4E5968;margin-bottom:8px;cursor:pointer;">' +
+          '<input type="checkbox" id="rsOrderBundle" onchange="rsOrderRecalc()"/>' +
+          '세트로 담기 (+ 작성 팁 동영상 강의, ' + passStatus.discountRatePercent + '%↓)' +
+        '</label>';
+      }
+      if (credits > 0) {
+        html += '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#4E5968;cursor:pointer;">' +
+          '<input type="checkbox" id="rsOrderUseCredits" onchange="rsOrderRecalc()"/>' +
+          '보유 크레딧 ' + credits.toLocaleString() + '개 사용' +
+        '</label>';
+      }
+      document.getElementById('rsOrderOptionsWrap').innerHTML = html;
+    }
+
+    function rsOrderRenderBuyer() {
+      var name = window.RS_USER_NAME || '';
+      var phone = window.RS_USER_PHONE || '';
+      document.getElementById('rsOrderBuyerView').innerHTML =
+        '<div>' + (name ? rsEsc(name) : '<span style="color:#B0B8C1;">이름 미입력</span>') + '</div>' +
+        '<div>' + (phone ? rsEsc(phone) : '<span style="color:#B0B8C1;">전화번호 미입력</span>') + '</div>' +
+        '<div style="color:#8B95A1;">' + rsEsc(window.RS_USER_EMAIL || '') + '</div>';
+      document.getElementById('rsOrderNameInput').value = name;
+      document.getElementById('rsOrderPhoneInput').value = phone;
+    }
+
+    function rsOrderToggleEdit() {
+      var editing = document.getElementById('rsOrderBuyerEdit').style.display !== 'none';
+      document.getElementById('rsOrderBuyerView').style.display = editing ? '' : 'none';
+      document.getElementById('rsOrderBuyerEdit').style.display = editing ? 'none' : '';
+      document.getElementById('rsOrderEditBtn').textContent = editing ? '수정' : '취소';
+    }
+
+    async function rsOrderSaveBuyer() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      var name = (document.getElementById('rsOrderNameInput').value || '').trim();
+      var phone = (document.getElementById('rsOrderPhoneInput').value || '').trim();
+      if (!name) { showToast('이름을 입력해주세요.', 'error'); return; }
+      var btn = document.getElementById('rsOrderSaveBtn');
+      try {
+        btn.disabled = true; btn.textContent = '저장 중...';
+        var res = await fetch('/api/auth/profile', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
+          body: JSON.stringify({ name: name, phoneNumber: phone }),
+        });
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '저장 실패');
+        window.RS_USER_NAME = name;
+        window.RS_USER_PHONE = phone;
+        rsOrderRenderBuyer();
+        rsOrderToggleEdit();
+        showToast('주문자 정보가 저장됐어요.', 'success');
+      } catch (e) {
+        showToast('저장하지 못했어요: ' + ((e && e.message) || ''), 'error');
+      } finally {
+        btn.disabled = false; btn.textContent = '저장';
+      }
+    }
+
+    function rsOrderRecalc() {
+      var price = window.RS_UNLOCK_PRICE || { amount: 0 };
+      var passStatus = window.RS_UNLOCK_PASS_STATUS || {};
+      var credits = window.RS_USER_CREDITS || 0;
+      var bundleEl = document.getElementById('rsOrderBundle');
+      var useCreditsEl = document.getElementById('rsOrderUseCredits');
+      var isBundle = bundleEl && bundleEl.checked;
+      var base = isBundle ? Number(passStatus.price || 0) : Number(price.amount || 0);
+      var applied = (useCreditsEl && useCreditsEl.checked) ? Math.min(credits, base) : 0;
+      var remaining = Math.max(0, base - applied);
+
+      document.getElementById('rsOrderItemName').textContent =
+        (window.RS_PROGRAM_NAME || '지원사업') + (isBundle ? ' 사업계획서 생성 + 작성 팁 동영상 강의 (세트)' : ' 사업계획서 생성');
+      document.getElementById('rsOrderItemPrice').textContent = base.toLocaleString() + '원';
+      document.getElementById('rsOrderSubtotal').textContent = base.toLocaleString() + '원';
+      document.getElementById('rsOrderCreditRow').innerHTML = applied > 0
+        ? '<span>크레딧 사용</span><span>-' + applied.toLocaleString() + '원</span>' : '';
+      document.getElementById('rsOrderTotal').textContent = remaining.toLocaleString() + '원';
+
+      var agreeEl = document.getElementById('rsOrderAgree');
+      var payBtn = document.getElementById('rsOrderPayBtn');
+      if (payBtn) payBtn.disabled = !(agreeEl && agreeEl.checked);
+    }
+
+    function rsOpenOrderModal() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); return; }
+      _rsEnsureOrderModal();
+      rsOrderRenderOptions();
+      rsOrderRenderBuyer();
+      rsOrderRecalc();
+      openModal('rsOrderModal');
+    }
+
+    async function rsOrderCheckout() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); return; }
+      var agreeEl = document.getElementById('rsOrderAgree');
+      if (!agreeEl || !agreeEl.checked) { showToast('주문 내용 확인 및 결제 동의가 필요해요.', 'error'); return; }
+      var bundleEl = document.getElementById('rsOrderBundle');
+      var useCreditsEl = document.getElementById('rsOrderUseCredits');
+      var isBundle = bundleEl && bundleEl.checked;
+      var credits = window.RS_USER_CREDITS || 0;
+      var creditsToApply = (useCreditsEl && useCreditsEl.checked) ? credits : 0;
+      var endpoint = isBundle ? '/api/unlock-pass/prepare' : ('/api/gov-support/projects/' + RS_PROJECT_ID + '/unlock/prepare');
+      var btn = document.getElementById('rsOrderPayBtn');
+      try {
+        btn.disabled = true; btn.textContent = '처리 중...';
+        var res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
+          body: JSON.stringify({ creditsToApply: creditsToApply }),
+        });
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '결제 준비 실패');
+        if (data.fullyCoveredByCredits) {
+          showToast('보유 크레딧으로 결제가 완료됐어요!', 'success');
+          location.href = location.pathname + '?paid=1';
+          return;
+        }
+        closeModal('rsOrderModal');
+        if (data.pg === 'nicepay') { await startNicepayPayment(data, btn); }
+        else { await startTossPayment(data, btn); }
+      } catch (e) {
+        btn.disabled = false; btn.textContent = '결제하기';
+        if (e && e.code !== 'USER_CANCEL') {
+          showToast('결제 준비 중 오류가 발생했어요: ' + ((e && e.message) || ''), 'error');
+        }
+      }
+    }
+
     async function rsLoad() {
       var token = localStorage.getItem('lookbook_token') || '';
       if (!token && !RS_IS_EXAMPLE) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
@@ -15049,7 +15255,13 @@ app.get('/gov-support/result/:id', (c) => {
           try {
             var meRes = await fetch('/api/auth/me', { headers: { 'X-Session-Token': token } });
             var meData = await meRes.json();
-            if (meData.success) window.RS_USER_CREDITS = Math.max(0, Math.floor(Number(meData.user.credits) || 0));
+            if (meData.success) {
+              window.RS_USER_CREDITS = Math.max(0, Math.floor(Number(meData.user.credits) || 0));
+              // 2026-12-27 — 주문서 모달(rsOrder*)의 주문자 정보 칸을 채우기 위해 보관.
+              window.RS_USER_NAME = meData.user.name || '';
+              window.RS_USER_PHONE = meData.user.phoneNumber || '';
+              window.RS_USER_EMAIL = meData.user.email || '';
+            }
           } catch (e) { /* 크레딧 사용 옵션만 숨겨지고 카드 결제는 영향 없음 */ }
           // 2026-12-04 사용자 지시 — 세트 상품(사업계획서 생성+동영상강의) 안내를
           // 이 결과 페이지의 결제바에도 똑같이 보여준다.
@@ -15363,6 +15575,32 @@ app.get('/api/auth/me', async (c) => {
     const user = await getUserFromToken(db, token || null)
     if (!user) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
     return c.json({ success: true, user: publicUser(user) })
+  } catch (err: any) {
+    return c.json({ success: false, message: '서버 오류' }, 500)
+  }
+})
+
+// ────────────────────────────────────────────────────
+// PATCH /api/auth/profile — 주문서 화면(rsOrder*, /gov-support/result/:id)의
+// "주문자 정보 수정"에서 이름/전화번호를 저장한다. 배송지 개념이 없는 디지털
+// 서비스라 주소는 받지 않는다.
+// ────────────────────────────────────────────────────
+app.patch('/api/auth/profile', async (c) => {
+  try {
+    const db = c.env.LOOKBOOK_DB
+    const token = c.req.header('X-Session-Token') || ''
+    const user = await getUserFromToken(db, token || null)
+    if (!user) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
+    const body = await c.req.json().catch(() => ({} as any))
+    const name = String(body.name || '').trim()
+    const phoneNumber = String(body.phoneNumber || '').trim()
+    if (!name) return c.json({ success: false, message: '이름을 입력해주세요.' }, 400)
+    if (phoneNumber && !/^[0-9+\-\s]{8,20}$/.test(phoneNumber)) {
+      return c.json({ success: false, message: '올바른 전화번호를 입력해주세요.' }, 400)
+    }
+    await db.prepare(`UPDATE users SET name = ?, phone_number = ? WHERE id = ?`)
+      .bind(name, phoneNumber || null, user.id).run()
+    return c.json({ success: true })
   } catch (err: any) {
     return c.json({ success: false, message: '서버 오류' }, 500)
   }

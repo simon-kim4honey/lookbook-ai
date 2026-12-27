@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=[`yebi`,`choi`,`standard`],Ty=`my56a3p5`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
+`,wy=[`yebi`,`choi`,`standard`],Ty=`my57pnqr`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -2349,7 +2349,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
           </div>
         `})});if(!e.ok){let t=await e.text().catch(()=>``);console.error(`[Resend] 비밀번호 재설정 메일 발송 실패:`,e.status,t)}}catch(e){console.error(`[Resend] 비밀번호 재설정 메일 발송 오류:`,e.message)}}async function px(e,t){if(!t)return null;let n=new Date().toISOString(),r=await e.prepare(`
     SELECT u.id, u.name, u.email, u.role, u.status, u.credits, u.avatar_url, u.provider, u.referrer,
-           u.signup_bonus_credits, u.signup_bonus_expires_at, u.signup_bonus_expired
+           u.signup_bonus_credits, u.signup_bonus_expires_at, u.signup_bonus_expired, u.phone_number
     FROM user_sessions s JOIN users u ON s.user_id = u.id
     WHERE s.token = ? AND s.expires_at > ? AND u.status = 'active'
   `).bind(t,n).first();return r?yx(e,r):null}async function mx(e,t){let n=rx(),r=new Date(Date.now()+720*60*60*1e3).toISOString();return await e.prepare(`DELETE FROM user_sessions WHERE user_id = ? AND token NOT IN (
@@ -2360,7 +2360,7 @@ Return ONLY the JSON, no explanation.`);if(t===null)return e.json({success:!1,me
     SELECT a.id, a.email, a.name, a.role
     FROM workspace_admin_sessions s JOIN workspace_admins a ON a.id = s.admin_id
     WHERE s.token = ? AND s.expires_at > ? AND a.is_active = 1
-  `).bind(t,n).first()||null}function _x(e,t){We(e,`ezlook_session`,t,{path:`/`,maxAge:3600*24*30,sameSite:`Lax`,secure:!0})}function vx(e){return{id:e.id,name:e.name,email:e.email,role:e.role,credits:e.credits,avatar_url:e.avatar_url,provider:e.provider,referrer:e.referrer??null,signupBonusExpiresAt:e.signup_bonus_expires_at??null,noSignupBonus:e.noSignupBonus??!1}}async function yx(e,t){if(!t||t.signup_bonus_expired||!t.signup_bonus_expires_at||new Date(t.signup_bonus_expires_at).getTime()>Date.now())return t;let n=t.signup_bonus_credits||0,r=Math.min(n,t.credits||0);if(r>0){let n=(t.credits||0)-r;await e.prepare(`UPDATE users SET credits = ?, signup_bonus_expired = 1 WHERE id = ?`).bind(n,t.id).run(),await e.prepare(`INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id) VALUES (?, 'deduct', ?, ?, 'signup_bonus_expired', ?)`).bind(t.id,-r,n,`signup_bonus_expiry_${t.id}`).run(),t.credits=n}else await e.prepare(`UPDATE users SET signup_bonus_expired = 1 WHERE id = ?`).bind(t.id).run();return t.signup_bonus_expired=1,t}function bx(e){let t=e instanceof Uint8Array?e:new Uint8Array(e),n=``;for(let e of t)n+=String.fromCharCode(e);return btoa(n).replace(/\+/g,`-`).replace(/\//g,`_`).replace(/=+$/,``)}async function xx(e,t){let n={alg:`HS256`,typ:`JWT`},r=Math.floor(Date.now()/1e3),i={...t,iat:r,exp:r+60},a=new TextEncoder,o=`${bx(a.encode(JSON.stringify(n)))}.${bx(a.encode(JSON.stringify(i)))}`,s=await crypto.subtle.importKey(`raw`,a.encode(e),{name:`HMAC`,hash:`SHA-256`},!1,[`sign`]);return`${o}.${bx(await crypto.subtle.sign(`HMAC`,s,a.encode(o)))}`}function Sx(e){let t=e.replace(/-/g,`+`).replace(/_/g,`/`)+`=`.repeat((4-e.length%4)%4),n=atob(t),r=new Uint8Array(n.length);for(let e=0;e<n.length;e++)r[e]=n.charCodeAt(e);return r}async function Cx(e,t){let n=t.split(`.`);if(n.length!==3)return null;let[r,i,a]=n,o=new TextEncoder;try{let t=await crypto.subtle.importKey(`raw`,o.encode(e),{name:`HMAC`,hash:`SHA-256`},!1,[`verify`]);if(!await crypto.subtle.verify(`HMAC`,t,Sx(a),o.encode(`${r}.${i}`)))return null;let n=JSON.parse(new TextDecoder().decode(Sx(i)));return!n?.sub||typeof n.exp!=`number`||n.exp<Math.floor(Date.now()/1e3)?null:{sub:String(n.sub)}}catch{return null}}var wx=[`BFM회원`,`코오롱 FnC`,`한섬`],Tx=1e4,Ex=14;function Dx(){return new Date(Date.now()+Ex*24*60*60*1e3).toISOString()}var Ox=[`simon@rabbiteye.co.kr`];async function kx(e,t){let n=t.toLowerCase();return!Ox.includes(n)&&!!await e.prepare(`SELECT 1 FROM deleted_email_history WHERE email = ? LIMIT 1`).bind(n).first()}var Ax={BFM회원:.2},jx={bfm:`BFM회원`};function Mx(e){let t=typeof e==`string`?e.trim():``;return t?t.slice(0,150):null}var Nx=61e3,Px=41e3,Fx=Date.parse(`2026-12-01T00:00:00+09:00`),Ix=Date.parse(`2027-01-01T00:00:00+09:00`);function Lx(e){if(e===`BFM회원`){let e=Date.now();if(e>=Fx&&e<Ix)return{amount:Px,isPromo:!0}}return{amount:Nx,isPromo:!1}}function Rx(e,t){return t===`BFM회원`?e.price_bfm:e.price_regular}var zx=.3;function Bx(e,t){return Math.round((e+t)*(1-zx))}Q.post(`/api/auth/signup`,async e=>{try{let t=e.env.LOOKBOOK_DB,n=await e.req.json(),{name:r,email:i,password:a,agreeMarketing:o}=n,s=wx.includes(n?.referrer)?n.referrer:null,l=Mx(n?.utm_source),u=Mx(n?.utm_medium),d=Mx(n?.utm_campaign),f=Mx(n?.referrerDomain),p=Mx(n?.landingPath);if(!r||!i||!a)return e.json({success:!1,message:`모든 항목을 입력해주세요.`},400);if(a.length<8)return e.json({success:!1,message:`비밀번호는 8자 이상이어야 합니다.`},400);if(await t.prepare(`SELECT id FROM users WHERE email = ?`).bind(i).first())return e.json({success:!1,message:`이미 가입된 이메일입니다.`},409);let m=ix(),h=await cx(a),g=+!!o,_=await kx(t,i),v=_?0:s===`BFM회원`?Tx:4e3,y=_?null:Dx();await t.prepare(`
+  `).bind(t,n).first()||null}function _x(e,t){We(e,`ezlook_session`,t,{path:`/`,maxAge:3600*24*30,sameSite:`Lax`,secure:!0})}function vx(e){return{id:e.id,name:e.name,email:e.email,role:e.role,credits:e.credits,avatar_url:e.avatar_url,provider:e.provider,referrer:e.referrer??null,signupBonusExpiresAt:e.signup_bonus_expires_at??null,noSignupBonus:e.noSignupBonus??!1,phoneNumber:e.phone_number??null}}async function yx(e,t){if(!t||t.signup_bonus_expired||!t.signup_bonus_expires_at||new Date(t.signup_bonus_expires_at).getTime()>Date.now())return t;let n=t.signup_bonus_credits||0,r=Math.min(n,t.credits||0);if(r>0){let n=(t.credits||0)-r;await e.prepare(`UPDATE users SET credits = ?, signup_bonus_expired = 1 WHERE id = ?`).bind(n,t.id).run(),await e.prepare(`INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id) VALUES (?, 'deduct', ?, ?, 'signup_bonus_expired', ?)`).bind(t.id,-r,n,`signup_bonus_expiry_${t.id}`).run(),t.credits=n}else await e.prepare(`UPDATE users SET signup_bonus_expired = 1 WHERE id = ?`).bind(t.id).run();return t.signup_bonus_expired=1,t}function bx(e){let t=e instanceof Uint8Array?e:new Uint8Array(e),n=``;for(let e of t)n+=String.fromCharCode(e);return btoa(n).replace(/\+/g,`-`).replace(/\//g,`_`).replace(/=+$/,``)}async function xx(e,t){let n={alg:`HS256`,typ:`JWT`},r=Math.floor(Date.now()/1e3),i={...t,iat:r,exp:r+60},a=new TextEncoder,o=`${bx(a.encode(JSON.stringify(n)))}.${bx(a.encode(JSON.stringify(i)))}`,s=await crypto.subtle.importKey(`raw`,a.encode(e),{name:`HMAC`,hash:`SHA-256`},!1,[`sign`]);return`${o}.${bx(await crypto.subtle.sign(`HMAC`,s,a.encode(o)))}`}function Sx(e){let t=e.replace(/-/g,`+`).replace(/_/g,`/`)+`=`.repeat((4-e.length%4)%4),n=atob(t),r=new Uint8Array(n.length);for(let e=0;e<n.length;e++)r[e]=n.charCodeAt(e);return r}async function Cx(e,t){let n=t.split(`.`);if(n.length!==3)return null;let[r,i,a]=n,o=new TextEncoder;try{let t=await crypto.subtle.importKey(`raw`,o.encode(e),{name:`HMAC`,hash:`SHA-256`},!1,[`verify`]);if(!await crypto.subtle.verify(`HMAC`,t,Sx(a),o.encode(`${r}.${i}`)))return null;let n=JSON.parse(new TextDecoder().decode(Sx(i)));return!n?.sub||typeof n.exp!=`number`||n.exp<Math.floor(Date.now()/1e3)?null:{sub:String(n.sub)}}catch{return null}}var wx=[`BFM회원`,`코오롱 FnC`,`한섬`],Tx=1e4,Ex=14;function Dx(){return new Date(Date.now()+Ex*24*60*60*1e3).toISOString()}var Ox=[`simon@rabbiteye.co.kr`];async function kx(e,t){let n=t.toLowerCase();return!Ox.includes(n)&&!!await e.prepare(`SELECT 1 FROM deleted_email_history WHERE email = ? LIMIT 1`).bind(n).first()}var Ax={BFM회원:.2},jx={bfm:`BFM회원`};function Mx(e){let t=typeof e==`string`?e.trim():``;return t?t.slice(0,150):null}var Nx=61e3,Px=41e3,Fx=Date.parse(`2026-12-01T00:00:00+09:00`),Ix=Date.parse(`2027-01-01T00:00:00+09:00`);function Lx(e){if(e===`BFM회원`){let e=Date.now();if(e>=Fx&&e<Ix)return{amount:Px,isPromo:!0}}return{amount:Nx,isPromo:!1}}function Rx(e,t){return t===`BFM회원`?e.price_bfm:e.price_regular}var zx=.3;function Bx(e,t){return Math.round((e+t)*(1-zx))}Q.post(`/api/auth/signup`,async e=>{try{let t=e.env.LOOKBOOK_DB,n=await e.req.json(),{name:r,email:i,password:a,agreeMarketing:o}=n,s=wx.includes(n?.referrer)?n.referrer:null,l=Mx(n?.utm_source),u=Mx(n?.utm_medium),d=Mx(n?.utm_campaign),f=Mx(n?.referrerDomain),p=Mx(n?.landingPath);if(!r||!i||!a)return e.json({success:!1,message:`모든 항목을 입력해주세요.`},400);if(a.length<8)return e.json({success:!1,message:`비밀번호는 8자 이상이어야 합니다.`},400);if(await t.prepare(`SELECT id FROM users WHERE email = ?`).bind(i).first())return e.json({success:!1,message:`이미 가입된 이메일입니다.`},409);let m=ix(),h=await cx(a),g=+!!o,_=await kx(t,i),v=_?0:s===`BFM회원`?Tx:4e3,y=_?null:Dx();await t.prepare(`
       INSERT INTO users (id, email, name, password_hash, provider, status, credits, role, agree_marketing, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path, signup_bonus_credits, signup_bonus_expires_at)
       VALUES (?, ?, ?, ?, 'email', 'active', ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(m,i.toLowerCase(),r,h,v,g,s,l,u,d,f,p,v,y).run(),await t.prepare(`INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
@@ -8156,6 +8156,12 @@ ${JSON.stringify(f)}
     .buy-split-btn-primary { background: #3182F6; color: #fff; flex-direction: row; gap: 6px; }
     .buy-split-btn-bundle.gs-unlock-pass-row-btn { background: #EAF2FF; color: #1B64DA; white-space: normal; }
     .buy-split-btn-bundle .buy-split-price { white-space: normal; text-align: center; }
+    /* 2026-12-27 사용자 지시 — "결제하기" 버튼 옆에 장바구니 아이콘 버튼(쿠폰 버튼과
+       동일한 정사각형 아이콘 버튼 스타일)을 추가. 눌러도 장바구니 뒤로 이동하지 않고
+       이 페이지 안에서 바로 옵션 선택+주문서 확인까지 끝내는 모달(rsOrderModal)을 연다. */
+    .rs-cart-btn { flex: 0 0 52px; width: 52px; border: none; border-radius: 14px; background: #333D4B; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .rs-cart-btn svg { width: 24px; height: 24px; color: #fff; }
+    .rs-cart-btn:active { transform: scale(.96); }
     .buy-split-btn-bundle .gs-unlock-pass-rate { color: #1B64DA; }
     .gs-unlock-pass-rate { font-weight: 800; }
     @media print {
@@ -9370,6 +9376,7 @@ ${JSON.stringify(f)}
     function rsPaywallHtml(data) {
       var price = data.unlockPrice || { amount: 0, isPromo: false };
       window.RS_UNLOCK_PRICE = price;
+      window.RS_PROGRAM_NAME = data.programName || '';
       var credits = window.RS_USER_CREDITS || 0;
       var creditsToggle = credits > 0
         ? '<label class="rs-paywall-credit-toggle"><input type="checkbox" id="rsUseCredits" onchange="rsRecalcUnlockPrice()"/>보유 크레딧 ' + credits.toLocaleString() + '개 사용</label>'
@@ -9410,6 +9417,9 @@ ${JSON.stringify(f)}
               '</span>' +
             '</button>' +
             bundleBtn +
+            '<button type="button" class="rs-cart-btn" onclick="rsOpenOrderModal()" aria-label="장바구니에 담아 주문서 확인">' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>' +
+            '</button>' +
           '</div>' +
         '</div>' +
         '</div>';
@@ -9535,6 +9545,202 @@ ${JSON.stringify(f)}
       }
     }
 
+    // ────────────────────────────────────────────────────
+    // 2026-12-27 사용자 지시 — "결제하기" 옆 장바구니 아이콘 버튼을 누르면, 별도
+    // 장바구니 페이지로 이동하는 대신 이 페이지 안에서 바로 (1) 세트 상품 등 옵션
+    // 선택 (2) 주문자 정보 확인 (3) 주문 요약까지 보여주는 모달(주문서)을 띄우고,
+    // 그 안의 "결제하기"에서 바로 결제를 진행한다. 상품이 프로젝트당 1개뿐이라
+    // 장바구니에 여러 상품이 쌓이는 구조는 필요 없다 — "담긴 상품 1개 + 옵션" 모달로
+    // 장바구니/주문서 역할을 함께 한다.
+    // ────────────────────────────────────────────────────
+    function _rsEnsureOrderModal() {
+      if (document.getElementById('rsOrderModal')) return;
+      var modal = document.createElement('div');
+      modal.id = 'rsOrderModal';
+      modal.className = 'modal-overlay';
+      modal.innerHTML =
+        '<div class="modal-box" style="max-width:440px;max-height:88vh;overflow-y:auto;">' +
+          '<button class="modal-close" onclick="closeModal(' + "'rsOrderModal'" + ')" aria-label="닫기"><i class="fas fa-times"></i></button>' +
+          '<div class="modal-title" style="margin-bottom:16px;">주문서</div>' +
+
+          '<div style="font-size:13px;font-weight:700;color:#8B95A1;margin-bottom:6px;">상품 정보</div>' +
+          '<div style="display:flex;justify-content:space-between;align-items:flex-start;padding:10px 0;border-bottom:1px solid #E5E8EB;margin-bottom:10px;">' +
+            '<div>' +
+              '<div style="font-weight:700;font-size:14px;color:#191F28;" id="rsOrderItemName"></div>' +
+              '<div style="font-size:12px;color:#8B95A1;margin-top:2px;">수량 1개</div>' +
+            '</div>' +
+            '<div style="font-weight:700;font-size:14px;white-space:nowrap;" id="rsOrderItemPrice"></div>' +
+          '</div>' +
+          '<div id="rsOrderOptionsWrap" style="margin-bottom:16px;"></div>' +
+
+          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">' +
+            '<div style="font-size:13px;font-weight:700;color:#8B95A1;">주문자 정보</div>' +
+            '<button type="button" id="rsOrderEditBtn" onclick="rsOrderToggleEdit()" style="font-size:12px;font-weight:600;color:#3182F6;background:none;border:none;cursor:pointer;padding:0;">수정</button>' +
+          '</div>' +
+          '<div id="rsOrderBuyerView" style="background:#F9FAFB;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:13px;color:#333D4B;line-height:1.8;"></div>' +
+          '<div id="rsOrderBuyerEdit" style="display:none;margin-bottom:16px;">' +
+            '<div class="form-group" style="margin-bottom:10px;"><input type="text" class="form-input" id="rsOrderNameInput" placeholder="이름" maxlength="40" /></div>' +
+            '<div class="form-group" style="margin-bottom:10px;"><input type="tel" class="form-input" id="rsOrderPhoneInput" placeholder="전화번호 (예: 010-1234-5678)" maxlength="20" /></div>' +
+            '<button type="button" class="btn btn-secondary btn-full" id="rsOrderSaveBtn" onclick="rsOrderSaveBuyer()">저장</button>' +
+          '</div>' +
+
+          '<div style="font-size:13px;font-weight:700;color:#8B95A1;margin-bottom:6px;">서비스 제공 안내</div>' +
+          '<div style="background:#F9FAFB;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:12.5px;color:#4E5968;line-height:1.6;">' +
+            '💻 결제 완료 즉시 온라인에서 사업계획서 초안이 제공돼요. 실물 배송은 없어요.' +
+          '</div>' +
+
+          '<div style="font-size:13px;font-weight:700;color:#8B95A1;margin-bottom:6px;">주문 요약</div>' +
+          '<div style="background:#F9FAFB;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:13px;color:#333D4B;">' +
+            '<div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>상품금액</span><span id="rsOrderSubtotal"></span></div>' +
+            '<div style="display:flex;justify-content:space-between;margin-bottom:4px;color:#8B95A1;font-size:12px;" id="rsOrderCreditRow"></div>' +
+            '<div style="display:flex;justify-content:space-between;font-weight:800;font-size:14.5px;border-top:1px solid #E5E8EB;margin-top:6px;padding-top:6px;"><span>총 결제금액</span><span id="rsOrderTotal" style="color:#3182F6;"></span></div>' +
+          '</div>' +
+
+          '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#4E5968;margin-bottom:14px;cursor:pointer;">' +
+            '<input type="checkbox" id="rsOrderAgree" onchange="rsOrderRecalc()"/>' +
+            '주문 내용을 확인했으며 결제에 동의해요' +
+          '</label>' +
+
+          '<button type="button" class="btn btn-primary btn-full btn-lg" id="rsOrderPayBtn" onclick="rsOrderCheckout()" disabled>결제하기</button>' +
+        '</div>';
+      document.body.appendChild(modal);
+    }
+
+    function rsOrderRenderOptions() {
+      var passStatus = window.RS_UNLOCK_PASS_STATUS || {};
+      var credits = window.RS_USER_CREDITS || 0;
+      var html = '';
+      if (passStatus.showOffer) {
+        html += '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#4E5968;margin-bottom:8px;cursor:pointer;">' +
+          '<input type="checkbox" id="rsOrderBundle" onchange="rsOrderRecalc()"/>' +
+          '세트로 담기 (+ 작성 팁 동영상 강의, ' + passStatus.discountRatePercent + '%↓)' +
+        '</label>';
+      }
+      if (credits > 0) {
+        html += '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#4E5968;cursor:pointer;">' +
+          '<input type="checkbox" id="rsOrderUseCredits" onchange="rsOrderRecalc()"/>' +
+          '보유 크레딧 ' + credits.toLocaleString() + '개 사용' +
+        '</label>';
+      }
+      document.getElementById('rsOrderOptionsWrap').innerHTML = html;
+    }
+
+    function rsOrderRenderBuyer() {
+      var name = window.RS_USER_NAME || '';
+      var phone = window.RS_USER_PHONE || '';
+      document.getElementById('rsOrderBuyerView').innerHTML =
+        '<div>' + (name ? rsEsc(name) : '<span style="color:#B0B8C1;">이름 미입력</span>') + '</div>' +
+        '<div>' + (phone ? rsEsc(phone) : '<span style="color:#B0B8C1;">전화번호 미입력</span>') + '</div>' +
+        '<div style="color:#8B95A1;">' + rsEsc(window.RS_USER_EMAIL || '') + '</div>';
+      document.getElementById('rsOrderNameInput').value = name;
+      document.getElementById('rsOrderPhoneInput').value = phone;
+    }
+
+    function rsOrderToggleEdit() {
+      var editing = document.getElementById('rsOrderBuyerEdit').style.display !== 'none';
+      document.getElementById('rsOrderBuyerView').style.display = editing ? '' : 'none';
+      document.getElementById('rsOrderBuyerEdit').style.display = editing ? 'none' : '';
+      document.getElementById('rsOrderEditBtn').textContent = editing ? '수정' : '취소';
+    }
+
+    async function rsOrderSaveBuyer() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      var name = (document.getElementById('rsOrderNameInput').value || '').trim();
+      var phone = (document.getElementById('rsOrderPhoneInput').value || '').trim();
+      if (!name) { showToast('이름을 입력해주세요.', 'error'); return; }
+      var btn = document.getElementById('rsOrderSaveBtn');
+      try {
+        btn.disabled = true; btn.textContent = '저장 중...';
+        var res = await fetch('/api/auth/profile', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
+          body: JSON.stringify({ name: name, phoneNumber: phone }),
+        });
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '저장 실패');
+        window.RS_USER_NAME = name;
+        window.RS_USER_PHONE = phone;
+        rsOrderRenderBuyer();
+        rsOrderToggleEdit();
+        showToast('주문자 정보가 저장됐어요.', 'success');
+      } catch (e) {
+        showToast('저장하지 못했어요: ' + ((e && e.message) || ''), 'error');
+      } finally {
+        btn.disabled = false; btn.textContent = '저장';
+      }
+    }
+
+    function rsOrderRecalc() {
+      var price = window.RS_UNLOCK_PRICE || { amount: 0 };
+      var passStatus = window.RS_UNLOCK_PASS_STATUS || {};
+      var credits = window.RS_USER_CREDITS || 0;
+      var bundleEl = document.getElementById('rsOrderBundle');
+      var useCreditsEl = document.getElementById('rsOrderUseCredits');
+      var isBundle = bundleEl && bundleEl.checked;
+      var base = isBundle ? Number(passStatus.price || 0) : Number(price.amount || 0);
+      var applied = (useCreditsEl && useCreditsEl.checked) ? Math.min(credits, base) : 0;
+      var remaining = Math.max(0, base - applied);
+
+      document.getElementById('rsOrderItemName').textContent =
+        (window.RS_PROGRAM_NAME || '지원사업') + (isBundle ? ' 사업계획서 생성 + 작성 팁 동영상 강의 (세트)' : ' 사업계획서 생성');
+      document.getElementById('rsOrderItemPrice').textContent = base.toLocaleString() + '원';
+      document.getElementById('rsOrderSubtotal').textContent = base.toLocaleString() + '원';
+      document.getElementById('rsOrderCreditRow').innerHTML = applied > 0
+        ? '<span>크레딧 사용</span><span>-' + applied.toLocaleString() + '원</span>' : '';
+      document.getElementById('rsOrderTotal').textContent = remaining.toLocaleString() + '원';
+
+      var agreeEl = document.getElementById('rsOrderAgree');
+      var payBtn = document.getElementById('rsOrderPayBtn');
+      if (payBtn) payBtn.disabled = !(agreeEl && agreeEl.checked);
+    }
+
+    function rsOpenOrderModal() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); return; }
+      _rsEnsureOrderModal();
+      rsOrderRenderOptions();
+      rsOrderRenderBuyer();
+      rsOrderRecalc();
+      openModal('rsOrderModal');
+    }
+
+    async function rsOrderCheckout() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); return; }
+      var agreeEl = document.getElementById('rsOrderAgree');
+      if (!agreeEl || !agreeEl.checked) { showToast('주문 내용 확인 및 결제 동의가 필요해요.', 'error'); return; }
+      var bundleEl = document.getElementById('rsOrderBundle');
+      var useCreditsEl = document.getElementById('rsOrderUseCredits');
+      var isBundle = bundleEl && bundleEl.checked;
+      var credits = window.RS_USER_CREDITS || 0;
+      var creditsToApply = (useCreditsEl && useCreditsEl.checked) ? credits : 0;
+      var endpoint = isBundle ? '/api/unlock-pass/prepare' : ('/api/gov-support/projects/' + RS_PROJECT_ID + '/unlock/prepare');
+      var btn = document.getElementById('rsOrderPayBtn');
+      try {
+        btn.disabled = true; btn.textContent = '처리 중...';
+        var res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
+          body: JSON.stringify({ creditsToApply: creditsToApply }),
+        });
+        var data = await res.json();
+        if (!data.success) throw new Error(data.message || '결제 준비 실패');
+        if (data.fullyCoveredByCredits) {
+          showToast('보유 크레딧으로 결제가 완료됐어요!', 'success');
+          location.href = location.pathname + '?paid=1';
+          return;
+        }
+        closeModal('rsOrderModal');
+        if (data.pg === 'nicepay') { await startNicepayPayment(data, btn); }
+        else { await startTossPayment(data, btn); }
+      } catch (e) {
+        btn.disabled = false; btn.textContent = '결제하기';
+        if (e && e.code !== 'USER_CANCEL') {
+          showToast('결제 준비 중 오류가 발생했어요: ' + ((e && e.message) || ''), 'error');
+        }
+      }
+    }
+
     async function rsLoad() {
       var token = localStorage.getItem('lookbook_token') || '';
       if (!token && !RS_IS_EXAMPLE) { showToast('로그인 후 이용할 수 있어요.', 'error'); location.href = '/gov-support'; return; }
@@ -9566,7 +9772,13 @@ ${JSON.stringify(f)}
           try {
             var meRes = await fetch('/api/auth/me', { headers: { 'X-Session-Token': token } });
             var meData = await meRes.json();
-            if (meData.success) window.RS_USER_CREDITS = Math.max(0, Math.floor(Number(meData.user.credits) || 0));
+            if (meData.success) {
+              window.RS_USER_CREDITS = Math.max(0, Math.floor(Number(meData.user.credits) || 0));
+              // 2026-12-27 — 주문서 모달(rsOrder*)의 주문자 정보 칸을 채우기 위해 보관.
+              window.RS_USER_NAME = meData.user.name || '';
+              window.RS_USER_PHONE = meData.user.phoneNumber || '';
+              window.RS_USER_EMAIL = meData.user.email || '';
+            }
           } catch (e) { /* 크레딧 사용 옵션만 숨겨지고 카드 결제는 영향 없음 */ }
           // 2026-12-04 사용자 지시 — 세트 상품(사업계획서 생성+동영상강의) 안내를
           // 이 결과 페이지의 결제바에도 똑같이 보여준다.
@@ -9853,7 +10065,7 @@ ${JSON.stringify(f)}
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') vcwSaveProgress(); });
     window.addEventListener('pagehide', vcwSaveProgress);
   <\/script>
-  `,``,`구매한 작성팁 동영상 강의 시청`,e.env.GA4_MEASUREMENT_ID))),Q.get(`/api/auth/me`,async e=>{try{let t=e.env.LOOKBOOK_DB,n=await px(t,e.req.header(`X-Session-Token`)||e.req.query(`token`)||null);return n?e.json({success:!0,user:vx(n)}):e.json({success:!1,message:`로그인이 필요합니다.`},401)}catch{return e.json({success:!1,message:`서버 오류`},500)}}),Q.get(`/api/techpack/handoff-token`,async e=>{try{let t=e.env.LOOKBOOK_DB,n=await px(t,e.req.header(`X-Session-Token`)||e.req.query(`token`)||null);if(!n)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let r=await xx(e.env.TECHPACK_HANDOFF_SECRET,{sub:n.id,email:n.email,name:n.name});return e.json({success:!0,token:r})}catch{return e.json({success:!1,message:`서버 오류`},500)}}),Q.get(`/api/techpack/upload-history`,async e=>{try{let t=e.req.header(`authorization`)||``,n=t.startsWith(`Bearer `)?t.slice(7):null,r=n?await Cx(e.env.TECHPACK_HANDOFF_SECRET,n):null;if(!r)return e.json({success:!1,message:`인증에 실패했습니다.`},401);let i=e.env.LOOKBOOK_DB,a=e.env?.LOOKBOOK_KV,o=QS(e),s=await i.prepare(`SELECT job_id, model_name, created_at FROM generation_logs
+  `,``,`구매한 작성팁 동영상 강의 시청`,e.env.GA4_MEASUREMENT_ID))),Q.get(`/api/auth/me`,async e=>{try{let t=e.env.LOOKBOOK_DB,n=await px(t,e.req.header(`X-Session-Token`)||e.req.query(`token`)||null);return n?e.json({success:!0,user:vx(n)}):e.json({success:!1,message:`로그인이 필요합니다.`},401)}catch{return e.json({success:!1,message:`서버 오류`},500)}}),Q.patch(`/api/auth/profile`,async e=>{try{let t=e.env.LOOKBOOK_DB,n=await px(t,e.req.header(`X-Session-Token`)||null);if(!n)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let r=await e.req.json().catch(()=>({})),i=String(r.name||``).trim(),a=String(r.phoneNumber||``).trim();return i?a&&!/^[0-9+\-\s]{8,20}$/.test(a)?e.json({success:!1,message:`올바른 전화번호를 입력해주세요.`},400):(await t.prepare(`UPDATE users SET name = ?, phone_number = ? WHERE id = ?`).bind(i,a||null,n.id).run(),e.json({success:!0})):e.json({success:!1,message:`이름을 입력해주세요.`},400)}catch{return e.json({success:!1,message:`서버 오류`},500)}}),Q.get(`/api/techpack/handoff-token`,async e=>{try{let t=e.env.LOOKBOOK_DB,n=await px(t,e.req.header(`X-Session-Token`)||e.req.query(`token`)||null);if(!n)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let r=await xx(e.env.TECHPACK_HANDOFF_SECRET,{sub:n.id,email:n.email,name:n.name});return e.json({success:!0,token:r})}catch{return e.json({success:!1,message:`서버 오류`},500)}}),Q.get(`/api/techpack/upload-history`,async e=>{try{let t=e.req.header(`authorization`)||``,n=t.startsWith(`Bearer `)?t.slice(7):null,r=n?await Cx(e.env.TECHPACK_HANDOFF_SECRET,n):null;if(!r)return e.json({success:!1,message:`인증에 실패했습니다.`},401);let i=e.env.LOOKBOOK_DB,a=e.env?.LOOKBOOK_KV,o=QS(e),s=await i.prepare(`SELECT job_id, model_name, created_at FROM generation_logs
        WHERE user_id = ? AND (kind IS NULL OR kind != 'video') ORDER BY created_at DESC LIMIT 30`).bind(r.sub).all(),l=[];if(a)for(let e of s.results||[])try{let t=await a.get(`clothing_img:${e.job_id}`);if(!t)continue;let n=JSON.parse(t);if(!Array.isArray(n)||n.length===0)continue;let r=!!(e.model_name&&String(e.model_name).startsWith(`고스트컷`));l.push({job_id:e.job_id,created_at:e.created_at,label:r?`누끼컷`:`모델컷`,images:n.map((t,n)=>`${o}/api/proxy/clothing/${encodeURIComponent(e.job_id)}/${n}`)})}catch{}return e.json({success:!0,uploads:l})}catch(t){return console.error(`techpack/upload-history error:`,t),e.json({success:!1,message:`서버 오류`},500)}}),Q.get(`/api/techpack/account-summary`,async e=>{try{let t=e.req.header(`authorization`)||``,n=t.startsWith(`Bearer `)?t.slice(7):null,r=n?await Cx(e.env.TECHPACK_HANDOFF_SECRET,n):null;if(!r)return e.json({success:!1,message:`인증에 실패했습니다.`},401);let i=await e.env.LOOKBOOK_DB.prepare(`SELECT name, email, credits FROM users WHERE id = ?`).bind(r.sub).first();return i?e.json({success:!0,name:i.name,email:i.email,credits:i.credits}):e.json({success:!1,message:`사용자를 찾을 수 없습니다.`},404)}catch(t){return console.error(`techpack/account-summary error:`,t),e.json({success:!1,message:`서버 오류`},500)}}),Q.post(`/api/auth/logout`,async e=>{try{let t=e.env.LOOKBOOK_DB,n=e.req.header(`X-Session-Token`);return n&&await t.prepare(`DELETE FROM user_sessions WHERE token = ?`).bind(n).run(),e.json({success:!0})}catch{return e.json({success:!0})}}),Q.post(`/api/visit/ping`,async e=>{try{let t=e.env.LOOKBOOK_DB,n=e.req.header(`X-Session-Token`);if(!n)return e.json({success:!0});let r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();return r&&await t.prepare(`UPDATE users SET visit_count = visit_count + 1, last_visit_at = datetime('now') WHERE id = ?`).bind(r.user_id).run(),e.json({success:!0})}catch{return e.json({success:!0})}});function QS(e){let t=e.req.header(`host`)||e.req.header(`x-forwarded-host`)||``;return`${t.startsWith(`localhost`)?`http`:`https`}://${t}`}Q.get(`/api/auth/kakao`,e=>{let t=QS(e),n=e.req.query(`mode`)||`popup`,r=e.req.query(`ref`)||``,i=`${t}/api/auth/kakao/callback`,a=e.env.KAKAO_CLIENT_ID||``;if(!a)return n===`redirect`?e.redirect(`/?oauth_error=kakao_no_key`):e.html(`<script>window.opener?.postMessage({type:'oauth_error',provider:'kakao',error:'카카오 앱 키가 설정되지 않았습니다.'},'*');window.close();<\/script>`);let o=[n,r,e.req.query(`utm_source`)||``,e.req.query(`utm_medium`)||``,e.req.query(`utm_campaign`)||``,e.req.query(`referrerDomain`)||``,e.req.query(`landingPath`)||``].map(e=>encodeURIComponent(e)).join(`|`),s=`https://kauth.kakao.com/oauth/authorize?client_id=${a}&redirect_uri=${encodeURIComponent(i)}&response_type=code&state=${o}&scope=profile_nickname,account_email,plusfriends`;return e.redirect(s)}),Q.get(`/api/auth/kakao/callback`,async e=>{let t=e.env.LOOKBOOK_DB,n=QS(e),r=e.req.query(`code`),i=e.req.query(`error`),[a,o,s,l,u,d,f]=String(e.req.query(`state`)||`popup`).split(`|`).map(e=>decodeURIComponent(e)),p=jx[o]||null;function m(t){return a===`redirect`?e.redirect(`/?oauth_error=${encodeURIComponent(t)}`):e.html(`<script>window.opener?.postMessage({type:'oauth_error',provider:'kakao',error:'${t}'},'*');window.close();<\/script>`)}if(i||!r)return m(i||`cancelled`);try{let i=`${n}/api/auth/kakao/callback`,o=await(await fetch(`https://kauth.kakao.com/oauth/token`,{method:`POST`,headers:{"Content-Type":`application/x-www-form-urlencoded`},body:new URLSearchParams({grant_type:`authorization_code`,code:r,client_id:e.env.KAKAO_CLIENT_ID||``,client_secret:e.env.KAKAO_CLIENT_SECRET||``,redirect_uri:i})})).json();if(!o.access_token)throw Error(`카카오 토큰 발급 실패`);let m=await(await fetch(`https://kapi.kakao.com/v2/user/me`,{headers:{Authorization:`Bearer ${o.access_token}`}})).json(),h=String(m.id),g=m.kakao_account?.email||`kakao_${h}@kakao.local`,_=m.kakao_account?.profile?.nickname||`카카오 사용자`,v=m.kakao_account?.profile?.profile_image_url||null,y=m.kakao_account?.phone_number||null,b=!1,x=await t.prepare(`SELECT * FROM users WHERE provider = 'kakao' AND provider_id = ?`).bind(h).first();if(x){let e=[],n=[];y&&x.phone_number!==y&&(e.push(`phone_number = ?`),n.push(y),x.phone_number=y),x.name===`카카오 사용자`&&_!==`카카오 사용자`&&(e.push(`name = ?`),n.push(_),x.name=_),!x.avatar_url&&v&&(e.push(`avatar_url = ?`),n.push(v),x.avatar_url=v),e.length&&(n.push(x.id),await t.prepare(`UPDATE users SET ${e.join(`, `)} WHERE id = ?`).bind(...n).run())}else if(x=await t.prepare(`SELECT * FROM users WHERE email = ?`).bind(g).first(),x)await t.prepare(`UPDATE users SET provider_id = ?, avatar_url = ?, phone_number = COALESCE(?, phone_number) WHERE id = ?`).bind(h,v,y,x.id).run();else{let e=ix(),n=await kx(t,g),r=n?0:p===`BFM회원`?Tx:4e3,i=n?null:Dx();await t.prepare(`INSERT INTO users (id, email, name, provider, provider_id, avatar_url, phone_number, status, credits, role, referrer, utm_source, utm_medium, utm_campaign, referrer_domain, landing_path, signup_bonus_credits, signup_bonus_expires_at) VALUES (?, ?, ?, 'kakao', ?, ?, ?, 'active', ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?)`).bind(e,g,_,h,v,y,r,p,Mx(s),Mx(l),Mx(u),Mx(d),Mx(f),r,i).run(),await t.prepare(`INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id)
            VALUES (?, 'grant', ?, ?, ?, ?)`).bind(e,r,r,n?`signup_bonus_blocked_resignup`:`signup_bonus`,`signup_${e}`).run(),x=await t.prepare(`SELECT * FROM users WHERE id = ?`).bind(e).first(),x.noSignupBonus=n,b=!0}if(!x||x.status!==`active`)throw Error(`계정이 정지 상태입니다.`);await t.prepare(`UPDATE users SET last_login_at = datetime('now') WHERE id = ?`).bind(x.id).run();let S=await mx(t,x.id);_x(e,S);let C=JSON.stringify(vx(x));return a===`redirect`?e.html(`<!DOCTYPE html>
 <html lang="ko">
