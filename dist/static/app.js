@@ -2314,6 +2314,91 @@ async function loadCreditHistory() {
   }
 }
 
+async function loadOrdersHistory() {
+  const listEl = document.getElementById('ordersList');
+  if (!listEl) return;
+  try {
+    const token = localStorage.getItem('lookbook_token') || '';
+    const res = await fetch('/api/my/orders', { headers: { 'X-Session-Token': token } });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.message || '조회 실패');
+
+    const orders = data.orders || [];
+    if (orders.length === 0) {
+      listEl.innerHTML = '<div style="text-align:center;padding:60px 20px;color:#8B95A1;font-size:14px;">구매내역이 없습니다.</div>';
+      return;
+    }
+
+    listEl.innerHTML = orders.map(row => {
+      const dateStr = (row.paidAt || '').replace('T', ' ').slice(0, 16);
+      const creditLine = row.creditsApplied > 0
+        ? '<div style="font-size:11px;color:#8B95A1;margin-top:2px;">크레딧 ' + row.creditsApplied.toLocaleString() + ' 사용</div>'
+        : '';
+      return (
+        '<div style="background:#F2F4F6;border-radius:14px;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
+          '<div style="min-width:0;">' +
+            '<div style="font-size:14px;font-weight:600;color:#191F28;">' + row.name + '</div>' +
+            '<div style="font-size:11px;color:#8B95A1;margin-top:2px;">' + dateStr + ' · 결제완료</div>' +
+            creditLine +
+          '</div>' +
+          '<div style="text-align:right;flex-shrink:0;">' +
+            '<div style="font-size:15px;font-weight:800;color:#191F28;">' + Number(row.amount || 0).toLocaleString() + '원</div>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+  } catch (err) {
+    console.error('구매내역 조회 실패:', err);
+    listEl.innerHTML = '<div style="text-align:center;padding:60px 20px;color:#8B95A1;font-size:14px;">구매내역을 불러오지 못했습니다.</div>';
+  }
+}
+
+async function loadCartItems() {
+  const listEl = document.getElementById('cartList');
+  const summaryEl = document.getElementById('cartSummary');
+  if (!listEl) return;
+  try {
+    const token = localStorage.getItem('lookbook_token') || '';
+    const res = await fetch('/api/my/cart', { headers: { 'X-Session-Token': token } });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.message || '조회 실패');
+
+    const items = data.items || [];
+    if (items.length === 0) {
+      listEl.innerHTML = '<div style="text-align:center;padding:60px 20px;color:#8B95A1;font-size:14px;">장바구니가 비어있습니다.<br/>사업계획서를 만들면 여기서 바로 주문할 수 있어요.</div>' +
+        '<a href="/gov-support" style="display:block;text-align:center;margin-top:16px;padding:13px;background:#3182F6;color:#fff;border-radius:12px;font-size:14px;font-weight:700;text-decoration:none;">지원사업 도우미 시작하기</a>';
+      if (summaryEl) summaryEl.style.display = 'none';
+      return;
+    }
+
+    listEl.innerHTML = items.map(item => {
+      const dateStr = (item.createdAt || '').replace('T', ' ').slice(0, 10);
+      return (
+        '<div style="background:#F2F4F6;border-radius:14px;padding:14px 16px;display:flex;align-items:center;gap:12px;">' +
+          '<input type="checkbox" checked disabled style="width:18px;height:18px;accent-color:#3182F6;flex-shrink:0;" />' +
+          '<div style="width:40px;height:40px;border-radius:10px;background:#E8F3FF;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">📄</div>' +
+          '<div style="flex:1;min-width:0;">' +
+            '<div style="font-size:14px;font-weight:600;color:#191F28;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + (item.programName || '사업계획서') + '</div>' +
+            '<div style="font-size:11px;color:#8B95A1;margin-top:2px;">생성일 ' + dateStr + '</div>' +
+            '<div style="font-size:14px;font-weight:800;color:#191F28;margin-top:4px;">' + Number(item.price || 0).toLocaleString() + '원</div>' +
+          '</div>' +
+          '<a href="/gov-support/result/' + item.id + '?cart=1" style="flex-shrink:0;padding:9px 14px;background:#333D4B;color:#fff;border-radius:10px;font-size:13px;font-weight:700;text-decoration:none;">주문하기</a>' +
+        '</div>'
+      );
+    }).join('');
+
+    if (summaryEl) {
+      summaryEl.style.display = 'flex';
+      const total = items.reduce((sum, it) => sum + Number(it.price || 0), 0);
+      document.getElementById('cartSummaryCount').textContent = items.length;
+      document.getElementById('cartSummaryTotal').textContent = total.toLocaleString() + '원';
+    }
+  } catch (err) {
+    console.error('장바구니 조회 실패:', err);
+    listEl.innerHTML = '<div style="text-align:center;padding:60px 20px;color:#8B95A1;font-size:14px;">장바구니를 불러오지 못했습니다.</div>';
+  }
+}
+
 /** 모바일 사파리는 다른 앱(카톡 등)에서 링크로 들어온 사이트의 localStorage를
  *  ITP 정책으로 7일 뒤 비운다 — 로그인했는데도 자꾸 로그아웃되는 원인.
  *  서버가 로그인 시 함께 내려준 쿠키(ezlook_session)는 이 제약을 받지 않으므로,

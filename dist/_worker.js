@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=[`yebi`,`choi`,`standard`],My=`my58szq1`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
+`,jy=[`yebi`,`choi`,`standard`],My=`my5aiknj`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -3863,7 +3863,15 @@ ${JSON.stringify(f)}
        WHERE user_id = ? AND product = 'unlock_pass_bundle' AND status = 'pending'
          AND created_at > datetime('now', '-5 minutes')
        ORDER BY created_at DESC LIMIT 1`).bind(r.user_id).first(),m={success:!0,orderName:`세트 상품(사업계획서 생성 + 작성팁 동영상강의 이용권)`,customerName:r.name,customerEmail:r.email,userId:r.user_id,pg:s,clientKey:s===`toss`&&e.env.TOSS_CLIENT_KEY||``,clientId:s===`nicepay`&&e.env.NICEPAY_CLIENT_ID||``};if(p?.order_id)return e.json({...m,amount:p.amount,creditsApplied:p.credits_applied,orderId:p.order_id});let h=`lookbook-pass-${r.user_id.slice(0,6)}-${Date.now()}-${Math.random().toString(36).slice(2,6).toUpperCase()}`,g=u;return d>0&&(g=u-d,await t.prepare(`UPDATE users SET credits=?, updated_at=datetime('now') WHERE id=?`).bind(g,r.user_id).run(),await t.prepare(`INSERT INTO credit_logs (user_id, type, amount, balance, reason, ref_id) VALUES (?, 'spend', ?, ?, 'unlock_pass_bundle_pending', ?)`).bind(r.user_id,-d,g,h).run()),await t.prepare(`INSERT INTO payment_logs (user_id, order_id, amount, credits, credits_applied, status, pg_provider, currency, product)
-       VALUES (?, ?, ?, 0, ?, 'pending', ?, 'KRW', 'unlock_pass_bundle')`).bind(r.user_id,h,f,d,s).run(),e.json({...m,amount:f,creditsApplied:d,orderId:h})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/unlock-pass/status`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``;if(!n)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let r=await t.prepare(`SELECT user_id, referrer FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`세션이 만료되었습니다.`},401);let[i,a,o,s]=await Promise.all([t.prepare(`SELECT COUNT(*) as cnt FROM unlock_vouchers WHERE user_id = ? AND product = 'gov_support_unlock' AND status = 'unused'`).bind(r.user_id).first(),t.prepare(`SELECT COUNT(*) as cnt FROM unlock_vouchers WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'unused'`).bind(r.user_id).first(),t.prepare(`SELECT 1 FROM payment_logs WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'paid' LIMIT 1`).bind(r.user_id).first(),t.prepare(`SELECT price_regular, price_bfm FROM video_course WHERE id = 'main'`).first()]),l=Number(i?.cnt||0),u=Number(a?.cnt||0),d=Wx(r.referrer).amount,f=Gx(s||{price_regular:0,price_bfm:0},r.referrer);return e.json({success:!0,govVoucherCount:l,videoVoucherCount:u,govAmount:d,videoAmount:f,price:qx(d,f),discountRatePercent:Math.round(Kx*100),showOffer:!o&&u===0})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.patch(`/api/gov-support/projects/:id/answers`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``,r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let i=await t.prepare(`SELECT answers FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(e.req.param(`id`),r.user_id).first();if(!i)return e.json({success:!1,message:`프로젝트를 찾을 수 없습니다.`},404);let a=(await e.req.json()).answers||{},o={...JSON.parse(i.answers||`{}`),...a},s=JSON.stringify(o);return s.length>2e5?e.json({success:!1,message:`입력 내용이 너무 많습니다.`},400):(await t.prepare(`UPDATE gov_support_projects SET answers = ?, updated_at = datetime('now') WHERE id = ?`).bind(s,e.req.param(`id`)).run(),e.json({success:!0}))}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.post(`/api/gov-support/projects/:id/wizard-hint`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``,r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let i=await t.prepare(`SELECT program_name FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(e.req.param(`id`),r.user_id).first();if(!i)return e.json({success:!1,message:`프로젝트를 찾을 수 없습니다.`},404);let a=await e.req.json(),o=String(a.question||``).trim();if(!o)return e.json({success:!1,message:`질문 정보가 없습니다.`},400);let s=String(a.placeholder||``).slice(0,500),l=Number(a.maxlength)||0,u=a.currentAnswers&&typeof a.currentAnswers==`object`?a.currentAnswers:{};if(JSON.stringify(u).length>2e5)return e.json({success:!1,message:`입력 내용이 너무 많습니다.`},400);let d=e.env.ANTHROPIC_API_KEY;if(!d)return e.json({success:!1,message:`서버 설정 오류: ANTHROPIC_API_KEY 미설정`},500);let f=await PS(d,NS(i.program_name||`정부지원사업`,o,s,l,u),OS(),2,1200,2e4,e.env,`위저드 힌트`,void 0,`examples`);return f?e.json({success:!0,examples:f.slice(0,2)}):e.json({success:!1,message:`힌트를 생성하지 못했어요. 잠시 후 다시 시도해주세요.`},502)}catch(t){return e.json({success:!1,message:t.message},500)}});function $x(){return`
+       VALUES (?, ?, ?, 0, ?, 'pending', ?, 'KRW', 'unlock_pass_bundle')`).bind(r.user_id,h,f,d,s).run(),e.json({...m,amount:f,creditsApplied:d,orderId:h})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/unlock-pass/status`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``;if(!n)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let r=await t.prepare(`SELECT user_id, referrer FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`세션이 만료되었습니다.`},401);let[i,a,o,s]=await Promise.all([t.prepare(`SELECT COUNT(*) as cnt FROM unlock_vouchers WHERE user_id = ? AND product = 'gov_support_unlock' AND status = 'unused'`).bind(r.user_id).first(),t.prepare(`SELECT COUNT(*) as cnt FROM unlock_vouchers WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'unused'`).bind(r.user_id).first(),t.prepare(`SELECT 1 FROM payment_logs WHERE user_id = ? AND product = 'video_course_unlock' AND status = 'paid' LIMIT 1`).bind(r.user_id).first(),t.prepare(`SELECT price_regular, price_bfm FROM video_course WHERE id = 'main'`).first()]),l=Number(i?.cnt||0),u=Number(a?.cnt||0),d=Wx(r.referrer).amount,f=Gx(s||{price_regular:0,price_bfm:0},r.referrer);return e.json({success:!0,govVoucherCount:l,videoVoucherCount:u,govAmount:d,videoAmount:f,price:qx(d,f),discountRatePercent:Math.round(Kx*100),showOffer:!o&&u===0})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/my/cart`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``;if(!n)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let r=await t.prepare(`SELECT user_id, referrer FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`세션이 만료되었습니다.`},401);let i=await t.prepare(`SELECT id, program_name, created_at FROM gov_support_projects
+       WHERE user_id = ? AND status = 'generated' AND unlocked_at IS NULL
+       ORDER BY created_at DESC`).bind(r.user_id).all(),a=Wx(r.referrer).amount,o=(i.results||[]).map(e=>({id:e.id,programName:e.program_name,price:a,createdAt:e.created_at}));return e.json({success:!0,items:o,unlockPrice:a})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.get(`/api/my/orders`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``;if(!n)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`세션이 만료되었습니다.`},401);let i=((await t.prepare(`SELECT p.order_id, p.amount, p.credits, p.credits_applied, p.pg_provider, p.product, p.ref_id, p.paid_at, p.created_at,
+              g.program_name
+       FROM payment_logs p
+       LEFT JOIN gov_support_projects g ON p.product = 'gov_support_unlock' AND p.ref_id = g.id
+       WHERE p.user_id = ? AND p.status = 'paid'
+       ORDER BY p.paid_at DESC, p.id DESC
+       LIMIT 100`).bind(r.user_id).all()).results||[]).map(e=>{let t=`크레딧 충전`;return e.product===`gov_support_unlock`?t=e.program_name?`사업계획서 — ${e.program_name}`:`사업계획서 전체보기`:e.product===`video_course_unlock`?t=`작성 팁 동영상 강의`:e.product===`unlock_pass_bundle`&&(t=`세트구매 (사업계획서 + 동영상강의)`),{orderId:e.order_id,name:t,amount:e.amount,creditsApplied:e.credits_applied||0,pgProvider:e.pg_provider,product:e.product,refId:e.ref_id,paidAt:e.paid_at||e.created_at}});return e.json({success:!0,orders:i})}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.patch(`/api/gov-support/projects/:id/answers`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``,r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let i=await t.prepare(`SELECT answers FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(e.req.param(`id`),r.user_id).first();if(!i)return e.json({success:!1,message:`프로젝트를 찾을 수 없습니다.`},404);let a=(await e.req.json()).answers||{},o={...JSON.parse(i.answers||`{}`),...a},s=JSON.stringify(o);return s.length>2e5?e.json({success:!1,message:`입력 내용이 너무 많습니다.`},400):(await t.prepare(`UPDATE gov_support_projects SET answers = ?, updated_at = datetime('now') WHERE id = ?`).bind(s,e.req.param(`id`)).run(),e.json({success:!0}))}catch(t){return e.json({success:!1,message:t.message},500)}}),Q.post(`/api/gov-support/projects/:id/wizard-hint`,async e=>{let t=e.env.LOOKBOOK_DB;try{let n=e.req.header(`X-Session-Token`)||``,r=await t.prepare(`SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > datetime('now')`).bind(n).first();if(!r)return e.json({success:!1,message:`로그인이 필요합니다.`},401);let i=await t.prepare(`SELECT program_name FROM gov_support_projects WHERE id = ? AND user_id = ?`).bind(e.req.param(`id`),r.user_id).first();if(!i)return e.json({success:!1,message:`프로젝트를 찾을 수 없습니다.`},404);let a=await e.req.json(),o=String(a.question||``).trim();if(!o)return e.json({success:!1,message:`질문 정보가 없습니다.`},400);let s=String(a.placeholder||``).slice(0,500),l=Number(a.maxlength)||0,u=a.currentAnswers&&typeof a.currentAnswers==`object`?a.currentAnswers:{};if(JSON.stringify(u).length>2e5)return e.json({success:!1,message:`입력 내용이 너무 많습니다.`},400);let d=e.env.ANTHROPIC_API_KEY;if(!d)return e.json({success:!1,message:`서버 설정 오류: ANTHROPIC_API_KEY 미설정`},500);let f=await PS(d,NS(i.program_name||`정부지원사업`,o,s,l,u),OS(),2,1200,2e4,e.env,`위저드 힌트`,void 0,`examples`);return f?e.json({success:!0,examples:f.slice(0,2)}):e.json({success:!1,message:`힌트를 생성하지 못했어요. 잠시 후 다시 시도해주세요.`},502)}catch(t){return e.json({success:!1,message:t.message},500)}});function $x(){return`
     function wzInitHintButtons() {
       document.querySelectorAll('.wz-field textarea.wz-textarea[id^="f_"]').forEach(function (ta) {
         if (ta.dataset.wzHintInit) return;
@@ -10007,6 +10015,12 @@ ${JSON.stringify(f)}
           showToast('결제가 완료됐어요! 전체 내용을 확인해보세요.', 'success');
           history.replaceState(null, '', location.pathname);
         }
+        // 마이페이지 "장바구니" 목록의 [주문하기]에서 ?cart=1을 붙여 들어온
+        // 경우 — 이미 담아둔 상품이므로 장바구니 모달을 바로 열어준다.
+        if (new URLSearchParams(location.search).get('cart') === '1' && !data.unlocked) {
+          history.replaceState(null, '', location.pathname);
+          rsOpenCartModal();
+        }
       } catch (e) {
         // 2026-10-27: 여기서 뭔가 던지면(네트워크 오류든 예상 못한 데이터 모양이든)
         // catch가 토스트만 띄우고 끝나서, rsLoading이 'none'으로 안 바뀌어 "불러오는
@@ -11544,6 +11558,18 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
         <span class="db-menu-arrow">›</span>
       </a>
 
+      <!-- 장바구니 -->
+      <a href="/cart" class="db-menu-item">
+        <span class="db-menu-label">장바구니</span>
+        <span class="db-menu-arrow">›</span>
+      </a>
+
+      <!-- 구매내역 -->
+      <a href="/orders" class="db-menu-item">
+        <span class="db-menu-label">구매내역</span>
+        <span class="db-menu-arrow">›</span>
+      </a>
+
       <!-- 크레딧 상세 -->
       <a href="/credits" class="db-menu-item">
         <span class="db-menu-label">크레딧 상세</span>
@@ -11619,6 +11645,8 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
               <a href="/model" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">모델컷 만들기</a>
               <a href="/ghostcut" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">누끼컷 만들기</a>
               ${Ny(e)?`<a href="/techpack" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">도식화 만들기</a>`:``}
+              <a href="/cart" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">장바구니</a>
+              <a href="/orders" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">구매내역</a>
               <a href="http://pf.kakao.com/_wFyCX/chat" target="_blank" onclick="gaEvent('kakao_channel_add_click', Object.assign({source:'user_menu'}, getStoredUtm())); document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">카톡 문의</a>
               <a href="/trend-weekly" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">주간 트렌드 분석</a>
               <a href="/gov-support" onclick="document.getElementById('userDropdownMenu').style.display='none';" style="display:block;padding:9px 12px;font-size:13px;color:#333D4B;text-decoration:none;border-radius:10px;" onmouseover="this.style.background='#F2F4F6'" onmouseout="this.style.background=''">지원사업 도우미</a>
@@ -12308,7 +12336,94 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
       loadCreditHistory();
     });
   <\/script>
-  `,``,`내 크레딧 충전/사용 내역과 잔여 크레딧을 확인하세요.`,e.env.GA4_MEASUREMENT_ID)));var ow=(e,t=`model`)=>{let n=t===`ghostcut`?`상품(옷) 이미지 한 장만 업로드하면 AI가 카테고리를 자동 인식해 고스트 마네킹(투명 마네킹) 스타일의 상품컷으로 변환해드립니다.`:`옷 사진을 업로드하고 AI 모델과 배경을 선택하면 평균 30초 만에 온모델 피팅컷이 완성됩니다. 신용카드 없이 무료로 체험해보세요.`,r=t===`ghostcut`?`무료 AI 누끼컷 생성기`:`무료 AI 룩북 생성기`,i=t===`ghostcut`?`/ghostcut`:`/model`,a=`<script>window.__EZLOOK_MODE__=${JSON.stringify(t)};window.__TECHPACK_APP_ORIGIN__=${JSON.stringify(new URL(Ry).origin)};if(new URLSearchParams(location.search).get('techpack_popup')==='1'){document.write('<style>#gapp{display:none!important}</style>')}<\/script>\n  <link rel="canonical" href="${Ly}${i}" />\n  <meta property="og:url" content="${Ly}${i}" />`;return e.html(rw(r,`
+  `,``,`내 크레딧 충전/사용 내역과 잔여 크레딧을 확인하세요.`,e.env.GA4_MEASUREMENT_ID))),Q.get(`/orders`,e=>e.html(rw(`구매내역`,`
+  <div class="toast-container" id="toastContainer"></div>
+
+  <style>
+    body { background: #FFFFFF; }
+    .cr-wrap { min-height: 100vh; padding: 48px 16px 80px; background: #FFFFFF; }
+    .cr-inner { max-width: 480px; margin: 0 auto; }
+    .cr-logo { display: flex; align-items: center; gap: 8px; margin-bottom: 32px; text-decoration: none; }
+    .cr-logo-icon { width: 36px; height: 36px; background: #3182F6; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .cr-logo-text { font-size: 17px; font-weight: 800; color: #191F28; }
+    .cr-back { width: 36px; height: 36px; border: none; background: #F2F4F6; border-radius: 50%; color: #4E5968; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; text-decoration: none; }
+  </style>
+
+  <div class="cr-wrap">
+    <div class="cr-inner">
+      <a href="/" class="cr-logo">
+        <div class="cr-logo-icon">✨</div>
+        <span class="cr-logo-text">EZlook</span>
+      </a>
+
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
+        <a href="/dashboard" class="cr-back">‹</a>
+        <h1 style="font-size:18px;font-weight:700;color:#191F28;margin:0;">구매내역</h1>
+      </div>
+
+      <div id="ordersList" style="display:flex;flex-direction:column;gap:10px;">
+        <div style="text-align:center;padding:60px 20px;color:#8B95A1;font-size:14px;">
+          <div style="font-size:40px;margin-bottom:12px;">🧾</div>
+          구매내역을 불러오는 중...
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      await verifySession();
+      if (!AppState.user) { window.location.href = '/model'; return; }
+      loadOrdersHistory();
+    });
+  <\/script>
+  `,``,`내 구매내역(사업계획서·동영상강의 등 결제 완료 내역)을 확인하세요.`,e.env.GA4_MEASUREMENT_ID))),Q.get(`/cart`,e=>e.html(rw(`장바구니`,`
+  <div class="toast-container" id="toastContainer"></div>
+
+  <style>
+    body { background: #FFFFFF; }
+    .cr-wrap { min-height: 100vh; padding: 48px 16px 80px; background: #FFFFFF; }
+    .cr-inner { max-width: 480px; margin: 0 auto; }
+    .cr-logo { display: flex; align-items: center; gap: 8px; margin-bottom: 32px; text-decoration: none; }
+    .cr-logo-icon { width: 36px; height: 36px; background: #3182F6; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .cr-logo-text { font-size: 17px; font-weight: 800; color: #191F28; }
+    .cr-back { width: 36px; height: 36px; border: none; background: #F2F4F6; border-radius: 50%; color: #4E5968; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; text-decoration: none; }
+  </style>
+
+  <div class="cr-wrap">
+    <div class="cr-inner">
+      <a href="/" class="cr-logo">
+        <div class="cr-logo-icon">✨</div>
+        <span class="cr-logo-text">EZlook</span>
+      </a>
+
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
+        <a href="/dashboard" class="cr-back">‹</a>
+        <h1 style="font-size:18px;font-weight:700;color:#191F28;margin:0;">장바구니</h1>
+      </div>
+
+      <div id="cartList" style="display:flex;flex-direction:column;gap:10px;">
+        <div style="text-align:center;padding:60px 20px;color:#8B95A1;font-size:14px;">
+          <div style="font-size:40px;margin-bottom:12px;">🛒</div>
+          장바구니를 불러오는 중...
+        </div>
+      </div>
+
+      <div id="cartSummary" style="display:none;margin-top:16px;padding:16px 18px;background:#F2F4F6;border-radius:14px;display:flex;align-items:center;justify-content:space-between;">
+        <span style="font-size:13px;color:#4E5968;">선택 상품 <strong id="cartSummaryCount">0</strong>개</span>
+        <span style="font-size:17px;font-weight:800;color:#191F28;" id="cartSummaryTotal">0원</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      await verifySession();
+      if (!AppState.user) { window.location.href = '/model'; return; }
+      loadCartItems();
+    });
+  <\/script>
+  `,``,`장바구니에 담아둔 사업계획서를 확인하고 주문해 보세요.`,e.env.GA4_MEASUREMENT_ID)));var ow=(e,t=`model`)=>{let n=t===`ghostcut`?`상품(옷) 이미지 한 장만 업로드하면 AI가 카테고리를 자동 인식해 고스트 마네킹(투명 마네킹) 스타일의 상품컷으로 변환해드립니다.`:`옷 사진을 업로드하고 AI 모델과 배경을 선택하면 평균 30초 만에 온모델 피팅컷이 완성됩니다. 신용카드 없이 무료로 체험해보세요.`,r=t===`ghostcut`?`무료 AI 누끼컷 생성기`:`무료 AI 룩북 생성기`,i=t===`ghostcut`?`/ghostcut`:`/model`,a=`<script>window.__EZLOOK_MODE__=${JSON.stringify(t)};window.__TECHPACK_APP_ORIGIN__=${JSON.stringify(new URL(Ry).origin)};if(new URLSearchParams(location.search).get('techpack_popup')==='1'){document.write('<style>#gapp{display:none!important}</style>')}<\/script>\n  <link rel="canonical" href="${Ly}${i}" />\n  <meta property="og:url" content="${Ly}${i}" />`;return e.html(rw(r,`
   <div class="toast-container" id="toastContainer"></div>
   <h1 class="sr-only">AI 룩북 생성기 — 옷 사진 한 장으로 온모델 피팅컷 무료 제작</h1>
 
