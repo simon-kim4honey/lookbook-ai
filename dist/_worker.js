@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=[`yebi`,`choi`,`standard`],My=`my5aqi0b`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
+`,jy=[`yebi`,`choi`,`standard`],My=`my5azhvw`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -12960,6 +12960,8 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
     .hub-slot-desc { font-size: 13.5px; color: #9199A6; line-height: 1.5; margin: 0; }
     .hub-footer { text-align: center; padding: 20px 16px 32px; font-size: 12px; color: #6B7280; }
     .hub-footer a { color: #9199A6; text-decoration: underline; }
+    .hub-footer-biz { margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.08); font-size: 11.5px; line-height: 1.7; color: #6B7280; }
+    .hub-footer-biz strong { color: #9199A6; }
   </style>
   <div class="hub-wrap">
     <header class="hub-header">
@@ -12983,6 +12985,12 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
     </main>
     <footer class="hub-footer">
       <a href="/about">서비스소개</a> · <a href="/terms" target="_blank">이용약관</a> · <a href="/privacy" target="_blank">개인정보처리방침</a>
+      <div class="hub-footer-biz">
+        <strong>벌거벗은호랑이</strong> 대표자 : 김사헌 · 사업자등록번호 : 204-29-48306 · 통신판매업신고번호 : 2025-충북청주-1463<br />
+        사업장주소 : 충청북도 청주시 서원구 무심서로 377-3 · 전화번호 : 070-4581-8166<br />
+        모든 거래에 대한 책임과 환불, 민원 등은 벌거벗은호랑이에서 진행합니다. 민원 담당자 : 박민호 · 담당자 연락처 : 070-4581-8166<br />
+        © 2026 벌거벗은호랑이 / NakedTiger. All rights reserved.
+      </div>
     </footer>
   </div>
   `,t,`EZlook에서 모델컷 생성, 누끼컷 생성, 정부지원사업 서류 작성까지 한 곳에서 시작하세요.`,e.env.GA4_MEASUREMENT_ID))}),Q.get(`/model`,e=>ow(e,`model`)),Q.get(`/generator`,e=>e.redirect(`/model`,301)),Q.get(`/ghostcut`,e=>ow(e,`ghostcut`)),Q.get(`/api/toss/generator-html`,e=>ow(e,`model`)),Q.get(`/techpack`,e=>{let t=`<link rel="canonical" href="${Ly}/techpack" />`;return e.html(rw(`AI 도식화 만들기`,`
