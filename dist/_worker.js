@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,wy=[`yebi`,`choi`,`standard`],Ty=`mxzt2wq2`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
+`,wy=[`yebi`,`choi`,`standard`],Ty=`my56a3p5`;function Ey(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Dy=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -10489,6 +10489,13 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
     #cta-section { background: linear-gradient(135deg, #000 0%, #111 100%) !important; }
     #cta-section::before { background: radial-gradient(circle, rgba(255,255,255,0.06) 0%, transparent 70%) !important; }
     #cta-section .cta-title .highlight { background: none !important; -webkit-text-fill-color: #fff !important; color: #fff !important; }
+
+    /* Gov Support */
+    #gov-support-intro { padding: 100px 0; background: var(--white); }
+    #gov-support-intro .section-tag { background: #f0f0f0 !important; color: #000 !important; }
+    #gov-support-intro .feature-card:hover { border-color: #000 !important; }
+    #gov-support-intro .btn-primary { background: #000 !important; box-shadow: none !important; }
+    #gov-support-intro .btn-primary:hover { background: #222 !important; }
   </style>
 
   <!-- Navbar -->
@@ -10501,6 +10508,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
         <a href="#features" onclick="closeMobileNav()">기능</a>
         <a href="#how-it-works" onclick="closeMobileNav()">이용방법</a>
         <a href="#pricing" onclick="closeMobileNav()">요금제</a>
+        <a href="#gov-support-intro" onclick="closeMobileNav()">사업계획서</a>
       </div>
       <div class="navbar-actions" style="position:relative;">
         <div class="locale-switcher" id="localeSwitcher">
@@ -10744,6 +10752,37 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
     </div>
   </section>
 
+  <!-- Gov Support -->
+  <section id="gov-support-intro">
+    <div class="container">
+      <div class="section-header">
+        <div class="section-tag"><i class="fas fa-file-signature"></i> 정부지원사업 도우미</div>
+        <h2 class="section-title">사업계획서 작성도<br />AI가 도와드립니다</h2>
+        <p class="section-desc">예비창업패키지, 초기창업패키지, 청년창업사관학교, 수출바우처 등 주요 정부지원사업의 사업계획서 초안을 AI가 자동으로 작성해드려요.</p>
+      </div>
+      <div class="features-grid">
+        <div class="feature-card">
+          <h3 class="feature-title">사업 선택 후 몇 가지 질문만</h3>
+          <p class="feature-desc">신청하려는 지원사업을 고르고 간단한 설문에 답하면 끝. 업로드나 복잡한 입력 없이 몇 분이면 충분합니다.</p>
+        </div>
+        <div class="feature-card">
+          <h3 class="feature-title">사업별 맞춤 평가 기준 반영</h3>
+          <p class="feature-desc">문제인식·실현가능성·성장전략 등 사업마다 다른 심사 배점 기준(PSST 등)에 맞춰 구성된 초안을 받아보세요.</p>
+        </div>
+        <div class="feature-card">
+          <h3 class="feature-title">작성 팁 동영상 강의</h3>
+          <p class="feature-desc">사업계획서를 처음 써보는 분들을 위한 작성 팁 동영상 강의도 함께 제공합니다.</p>
+        </div>
+      </div>
+      <div style="text-align:center;margin-top:40px;">
+        <a href="/gov-support" class="btn btn-primary btn-lg">
+          <i class="fas fa-file-signature"></i>
+          지원사업 도우미 시작하기
+        </a>
+      </div>
+    </div>
+  </section>
+
   <!-- FAQ -->
   <section id="faq">
     <div class="container">
@@ -10794,6 +10833,7 @@ EZlook은 의류 이미지를 업로드하면 AI가 그 옷을 입은 모델의 
             <li><a href="#how-it-works">이용 방법</a></li>
             <li><a href="#pricing">요금제</a></li>
             <li><a href="/model">데모</a></li>
+            <li><a href="/gov-support">정부지원사업 도우미</a></li>
           </ul>
         </div>
         <div class="footer-col">
