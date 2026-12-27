@@ -1384,7 +1384,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,jy=[`yebi`,`choi`,`standard`],My=`my580ogz`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
+`,jy=[`yebi`,`choi`,`standard`],My=`my58szq1`;function Ny(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Py=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -9425,7 +9425,7 @@ ${JSON.stringify(f)}
               '</span>' +
             '</button>' +
             bundleBtn +
-            '<button type="button" class="rs-cart-btn" onclick="rsOpenOrderModal()" aria-label="장바구니에 담아 주문서 확인">' +
+            '<button type="button" class="rs-cart-btn" onclick="rsOpenCartModal()" aria-label="장바구니에 담아 주문서 확인">' +
               '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>' +
             '</button>' +
           '</div>' +
@@ -9554,32 +9554,112 @@ ${JSON.stringify(f)}
     }
 
     // ────────────────────────────────────────────────────
-    // 2026-12-27 사용자 지시 — "결제하기" 옆 장바구니 아이콘 버튼을 누르면, 별도
-    // 장바구니 페이지로 이동하는 대신 이 페이지 안에서 바로 (1) 세트 상품 등 옵션
-    // 선택 (2) 주문자 정보 확인 (3) 주문 요약까지 보여주는 모달(주문서)을 띄우고,
-    // 그 안의 "결제하기"에서 바로 결제를 진행한다. 상품이 프로젝트당 1개뿐이라
-    // 장바구니에 여러 상품이 쌓이는 구조는 필요 없다 — "담긴 상품 1개 + 옵션" 모달로
-    // 장바구니/주문서 역할을 함께 한다.
+    // 2026-12-27 사용자 지시 — "결제하기" 옆 장바구니 아이콘 버튼을 누르면, 참고로
+    // 보내준 토스페이먼츠 심사 예시 화면(장바구니 ①→주문서, 2단계 화면)과 같은
+    // 구조로: (1) 장바구니 화면(상품/옵션 담긴 목록 + 합계 + "주문하기") →
+    // (2) 주문서 화면(주문 상품 정보 / 주문자 정보 / 결제수단 / 전체동의·개별동의 +
+    // "결제하기") 2단계로 분리한다. 상품이 프로젝트당 1개뿐이라 실제 장바구니
+    // DB 테이블은 두지 않고, 화면 흐름만 그대로 재현한다.
     // ────────────────────────────────────────────────────
+    function _rsEnsureCartModal() {
+      if (document.getElementById('rsCartModal')) return;
+      var modal = document.createElement('div');
+      modal.id = 'rsCartModal';
+      modal.className = 'modal-overlay';
+      modal.innerHTML =
+        '<div class="modal-box" style="max-width:460px;max-height:88vh;overflow-y:auto;">' +
+          '<button class="modal-close" onclick="closeModal(' + "'rsCartModal'" + ')" aria-label="닫기"><i class="fas fa-times"></i></button>' +
+          '<div class="modal-title" style="margin-bottom:4px;">장바구니</div>' +
+          '<div style="font-size:13px;color:#8B95A1;margin-bottom:16px;">담긴 상품 1개</div>' +
+
+          '<div style="border:1px solid #E5E8EB;border-radius:14px;padding:16px;margin-bottom:16px;">' +
+            '<label style="display:flex;align-items:flex-start;gap:12px;">' +
+              '<input type="checkbox" checked disabled style="margin-top:4px;width:16px;height:16px;" />' +
+              '<div style="width:44px;height:44px;border-radius:10px;background:#EAF2FF;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">📄</div>' +
+              '<div style="flex:1;min-width:0;">' +
+                '<div style="font-weight:700;font-size:14px;color:#191F28;" id="rsCartItemName"></div>' +
+                '<div style="font-size:12px;color:#8B95A1;margin-top:2px;">수량 1개</div>' +
+              '</div>' +
+              '<div style="font-weight:700;font-size:14px;white-space:nowrap;" id="rsCartItemPrice"></div>' +
+            '</label>' +
+            '<div id="rsCartBundleWrap" style="margin-top:10px;"></div>' +
+            '<div style="background:#F9FAFB;border-radius:10px;padding:8px 12px;margin-top:10px;font-size:12px;color:#8B95A1;">온라인 즉시 제공 · 배송비 0원</div>' +
+          '</div>' +
+
+          '<div style="display:flex;justify-content:center;align-items:center;gap:8px;font-size:13px;color:#4E5968;margin-bottom:20px;">' +
+            '<span id="rsCartSubtotal"></span><span>+ 배송비 0원</span><span>=</span>' +
+            '<span style="font-weight:800;font-size:15px;color:#191F28;" id="rsCartTotal"></span>' +
+          '</div>' +
+
+          '<button type="button" class="btn btn-primary btn-full btn-lg" onclick="rsCartProceed()">주문하기</button>' +
+        '</div>';
+      document.body.appendChild(modal);
+    }
+
+    function rsCartRenderBundleToggle() {
+      var passStatus = window.RS_UNLOCK_PASS_STATUS || {};
+      var wrap = document.getElementById('rsCartBundleWrap');
+      if (!passStatus.showOffer) { wrap.innerHTML = ''; return; }
+      var isBundle = !!window.RS_CART_BUNDLE;
+      wrap.innerHTML = '<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#1B64DA;cursor:pointer;">' +
+        '<input type="checkbox" id="rsCartBundle" onchange="rsCartToggleBundle(this.checked)" ' + (isBundle ? 'checked' : '') + '/>' +
+        '세트로 담기 (+ 작성 팁 동영상 강의, ' + passStatus.discountRatePercent + '%↓)' +
+      '</label>';
+    }
+
+    function rsCartToggleBundle(checked) {
+      window.RS_CART_BUNDLE = !!checked;
+      rsCartRecalc();
+    }
+
+    function rsCartRecalc() {
+      var price = window.RS_UNLOCK_PRICE || { amount: 0 };
+      var passStatus = window.RS_UNLOCK_PASS_STATUS || {};
+      var isBundle = !!window.RS_CART_BUNDLE;
+      var base = isBundle ? Number(passStatus.price || 0) : Number(price.amount || 0);
+      document.getElementById('rsCartItemName').textContent =
+        (window.RS_PROGRAM_NAME || '지원사업') + (isBundle ? ' 사업계획서 생성 + 작성 팁 동영상 강의 (세트)' : ' 사업계획서 생성');
+      document.getElementById('rsCartItemPrice').textContent = base.toLocaleString() + '원';
+      document.getElementById('rsCartSubtotal').textContent = base.toLocaleString() + '원';
+      document.getElementById('rsCartTotal').textContent = base.toLocaleString() + '원';
+    }
+
+    function rsOpenCartModal() {
+      var token = localStorage.getItem('lookbook_token') || '';
+      if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); return; }
+      _rsEnsureCartModal();
+      rsCartRenderBundleToggle();
+      rsCartRecalc();
+      openModal('rsCartModal');
+    }
+
+    function rsCartProceed() {
+      closeModal('rsCartModal');
+      rsOpenOrderModal();
+    }
+
     function _rsEnsureOrderModal() {
       if (document.getElementById('rsOrderModal')) return;
       var modal = document.createElement('div');
       modal.id = 'rsOrderModal';
       modal.className = 'modal-overlay';
       modal.innerHTML =
-        '<div class="modal-box" style="max-width:440px;max-height:88vh;overflow-y:auto;">' +
+        '<div class="modal-box" style="max-width:460px;max-height:88vh;overflow-y:auto;">' +
           '<button class="modal-close" onclick="closeModal(' + "'rsOrderModal'" + ')" aria-label="닫기"><i class="fas fa-times"></i></button>' +
+          '<button type="button" onclick="rsOrderBackToCart()" style="background:none;border:none;color:#8B95A1;font-size:12.5px;cursor:pointer;padding:0;margin-bottom:10px;">‹ 장바구니로</button>' +
           '<div class="modal-title" style="margin-bottom:16px;">주문서</div>' +
 
-          '<div style="font-size:13px;font-weight:700;color:#8B95A1;margin-bottom:6px;">상품 정보</div>' +
-          '<div style="display:flex;justify-content:space-between;align-items:flex-start;padding:10px 0;border-bottom:1px solid #E5E8EB;margin-bottom:10px;">' +
-            '<div>' +
-              '<div style="font-weight:700;font-size:14px;color:#191F28;" id="rsOrderItemName"></div>' +
-              '<div style="font-size:12px;color:#8B95A1;margin-top:2px;">수량 1개</div>' +
+          '<div style="font-size:13px;font-weight:700;color:#8B95A1;margin-bottom:6px;">주문 상품 정보</div>' +
+          '<div style="border:1px solid #E5E8EB;border-radius:14px;padding:14px 16px;margin-bottom:16px;">' +
+            '<div style="display:flex;justify-content:space-between;align-items:flex-start;">' +
+              '<div>' +
+                '<div style="font-weight:700;font-size:14px;color:#191F28;" id="rsOrderItemName"></div>' +
+                '<div style="font-size:12px;color:#8B95A1;margin-top:2px;">수량 1개</div>' +
+              '</div>' +
+              '<div style="font-weight:700;font-size:14px;white-space:nowrap;" id="rsOrderItemPrice"></div>' +
             '</div>' +
-            '<div style="font-weight:700;font-size:14px;white-space:nowrap;" id="rsOrderItemPrice"></div>' +
+            '<div style="background:#F9FAFB;border-radius:10px;padding:8px 12px;margin-top:10px;font-size:12px;color:#8B95A1;">온라인 즉시 제공 · 배송비 0원</div>' +
           '</div>' +
-          '<div id="rsOrderOptionsWrap" style="margin-bottom:16px;"></div>' +
 
           '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">' +
             '<div style="font-size:13px;font-weight:700;color:#8B95A1;">주문자 정보</div>' +
@@ -9599,14 +9679,26 @@ ${JSON.stringify(f)}
 
           '<div style="font-size:13px;font-weight:700;color:#8B95A1;margin-bottom:6px;">주문 요약</div>' +
           '<div style="background:#F9FAFB;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:13px;color:#333D4B;">' +
-            '<div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>상품금액</span><span id="rsOrderSubtotal"></span></div>' +
+            '<div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>상품가격</span><span id="rsOrderSubtotal"></span></div>' +
+            '<div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>배송비</span><span>+0원</span></div>' +
+            '<div id="rsOrderCreditWrap" style="margin:8px 0;"></div>' +
             '<div style="display:flex;justify-content:space-between;margin-bottom:4px;color:#8B95A1;font-size:12px;" id="rsOrderCreditRow"></div>' +
-            '<div style="display:flex;justify-content:space-between;font-weight:800;font-size:14.5px;border-top:1px solid #E5E8EB;margin-top:6px;padding-top:6px;"><span>총 결제금액</span><span id="rsOrderTotal" style="color:#3182F6;"></span></div>' +
+            '<div style="display:flex;justify-content:space-between;font-weight:800;font-size:14.5px;border-top:1px solid #E5E8EB;margin-top:6px;padding-top:6px;"><span>총 주문금액</span><span id="rsOrderTotal" style="color:#3182F6;"></span></div>' +
           '</div>' +
 
-          '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#4E5968;margin-bottom:14px;cursor:pointer;">' +
+          '<div style="font-size:13px;font-weight:700;color:#8B95A1;margin-bottom:6px;">결제수단</div>' +
+          '<div style="border:2px solid #3182F6;border-radius:14px;padding:12px 16px;margin-bottom:16px;display:flex;align-items:center;gap:8px;">' +
+            '<input type="radio" checked disabled />' +
+            '<span style="font-size:13px;font-weight:600;color:#191F28;">신용·체크카드</span>' +
+          '</div>' +
+
+          '<label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#191F28;margin-bottom:8px;cursor:pointer;">' +
+            '<input type="checkbox" id="rsOrderAgreeAll" onchange="rsOrderToggleAgreeAll(this.checked)"/>' +
+            '전체 동의' +
+          '</label>' +
+          '<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#4E5968;margin-bottom:14px;cursor:pointer;padding-left:4px;">' +
             '<input type="checkbox" id="rsOrderAgree" onchange="rsOrderRecalc()"/>' +
-            '주문 내용을 확인했으며 결제에 동의해요' +
+            '(필수) 구매조건 확인 및 결제진행에 동의' +
           '</label>' +
 
           '<button type="button" class="btn btn-primary btn-full btn-lg" id="rsOrderPayBtn" onclick="rsOrderCheckout()" disabled>결제하기</button>' +
@@ -9614,23 +9706,10 @@ ${JSON.stringify(f)}
       document.body.appendChild(modal);
     }
 
-    function rsOrderRenderOptions() {
-      var passStatus = window.RS_UNLOCK_PASS_STATUS || {};
-      var credits = window.RS_USER_CREDITS || 0;
-      var html = '';
-      if (passStatus.showOffer) {
-        html += '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#4E5968;margin-bottom:8px;cursor:pointer;">' +
-          '<input type="checkbox" id="rsOrderBundle" onchange="rsOrderRecalc()"/>' +
-          '세트로 담기 (+ 작성 팁 동영상 강의, ' + passStatus.discountRatePercent + '%↓)' +
-        '</label>';
-      }
-      if (credits > 0) {
-        html += '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#4E5968;cursor:pointer;">' +
-          '<input type="checkbox" id="rsOrderUseCredits" onchange="rsOrderRecalc()"/>' +
-          '보유 크레딧 ' + credits.toLocaleString() + '개 사용' +
-        '</label>';
-      }
-      document.getElementById('rsOrderOptionsWrap').innerHTML = html;
+    function rsOrderToggleAgreeAll(checked) {
+      var agreeEl = document.getElementById('rsOrderAgree');
+      if (agreeEl) agreeEl.checked = checked;
+      rsOrderRecalc();
     }
 
     function rsOrderRenderBuyer() {
@@ -9678,13 +9757,23 @@ ${JSON.stringify(f)}
       }
     }
 
+    function rsOrderRenderCreditOption() {
+      var credits = window.RS_USER_CREDITS || 0;
+      var wrap = document.getElementById('rsOrderCreditWrap');
+      wrap.innerHTML = credits > 0
+        ? '<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#4E5968;cursor:pointer;">' +
+            '<input type="checkbox" id="rsOrderUseCredits" onchange="rsOrderRecalc()"/>' +
+            '보유 크레딧 ' + credits.toLocaleString() + '개 사용' +
+          '</label>'
+        : '';
+    }
+
     function rsOrderRecalc() {
       var price = window.RS_UNLOCK_PRICE || { amount: 0 };
       var passStatus = window.RS_UNLOCK_PASS_STATUS || {};
       var credits = window.RS_USER_CREDITS || 0;
-      var bundleEl = document.getElementById('rsOrderBundle');
+      var isBundle = !!window.RS_CART_BUNDLE;
       var useCreditsEl = document.getElementById('rsOrderUseCredits');
-      var isBundle = bundleEl && bundleEl.checked;
       var base = isBundle ? Number(passStatus.price || 0) : Number(price.amount || 0);
       var applied = (useCreditsEl && useCreditsEl.checked) ? Math.min(credits, base) : 0;
       var remaining = Math.max(0, base - applied);
@@ -9706,10 +9795,15 @@ ${JSON.stringify(f)}
       var token = localStorage.getItem('lookbook_token') || '';
       if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); return; }
       _rsEnsureOrderModal();
-      rsOrderRenderOptions();
+      rsOrderRenderCreditOption();
       rsOrderRenderBuyer();
       rsOrderRecalc();
       openModal('rsOrderModal');
+    }
+
+    function rsOrderBackToCart() {
+      closeModal('rsOrderModal');
+      rsOpenCartModal();
     }
 
     async function rsOrderCheckout() {
@@ -9717,9 +9811,8 @@ ${JSON.stringify(f)}
       if (!token) { showToast('로그인 후 이용할 수 있어요.', 'error'); return; }
       var agreeEl = document.getElementById('rsOrderAgree');
       if (!agreeEl || !agreeEl.checked) { showToast('주문 내용 확인 및 결제 동의가 필요해요.', 'error'); return; }
-      var bundleEl = document.getElementById('rsOrderBundle');
+      var isBundle = !!window.RS_CART_BUNDLE;
       var useCreditsEl = document.getElementById('rsOrderUseCredits');
-      var isBundle = bundleEl && bundleEl.checked;
       var credits = window.RS_USER_CREDITS || 0;
       var creditsToApply = (useCreditsEl && useCreditsEl.checked) ? credits : 0;
       var endpoint = isBundle ? '/api/unlock-pass/prepare' : ('/api/gov-support/projects/' + RS_PROJECT_ID + '/unlock/prepare');
