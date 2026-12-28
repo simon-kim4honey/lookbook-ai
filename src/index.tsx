@@ -35,6 +35,9 @@ const BUILD_VERSION: string = (typeof __BUILD_VERSION__ !== 'undefined') ? __BUI
 type Bindings = {
   LOOKBOOK_KV: KVNamespace   // BYOK(studiob) — Cloudflare KV
   LOOKBOOK_DB: D1Database    // Genspark Hosted — Cloudflare D1
+  // 사업계획서 생성을 화면 폴링 없이 끝까지 진행시키는 Worker(workers/ezlook-jobs).
+  // 미설정이면 기존처럼 화면 폴링이 생성을 진행시킨다.
+  GS_JOBS?: { startGeneration(params: { projectId: string; origin: string; token: string }): Promise<string> }
   VIDEO_COURSES_R2: R2Bucket // 작성팁 동영상강의 원본 파일 저장(대용량이라 KV/D1 대신 R2)
   // OAuth Secrets (wrangler secret put 으로 설정)
   KAKAO_CLIENT_ID: string
@@ -7650,7 +7653,7 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
     }
 
     async function wzPollGenerationStatus(pollCount) {
-      if (pollCount > 100) {
+      if (pollCount > 400) {
         showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
@@ -8167,7 +8170,7 @@ function gsSosiginWizardHtml(c: any, projectId: string): string {
     }
 
     async function wzPollGenerationStatus(pollCount) {
-      if (pollCount > 100) {
+      if (pollCount > 400) {
         showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
@@ -9135,7 +9138,7 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
     }
 
     async function wzPollGenerationStatus(pollCount) {
-      if (pollCount > 100) {
+      if (pollCount > 400) {
         showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
@@ -10013,7 +10016,7 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
     }
 
     async function wzPollGenerationStatus(pollCount) {
-      if (pollCount > 100) {
+      if (pollCount > 400) {
         showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
@@ -10966,7 +10969,7 @@ app.get('/gov-support/wizard/:id', async (c) => {
     }
 
     async function wzPollGenerationStatus(pollCount) {
-      if (pollCount > 100) {
+      if (pollCount > 400) {
         showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
@@ -12412,6 +12415,7 @@ const GS_GEN_STEP_LOCK_MS = 95000
 // 같은 단계를 이 횟수만큼 재시도해도 안 되면 폴백으로 대체하고 다음 단계로 넘어간다
 // — 외부 API가 계속 안 되더라도 전체가 영원히 안 멈추게 하는 안전장치.
 const GS_GEN_STEP_MAX_ATTEMPTS = 3
+const GS_JOBS_STALL_SEC = 30
 
 function gsGenIntro(programName: string): string {
   return `당신은 한국 정부지원사업(${programName}) 심사 경험이 10년 이상인 패션 제조 전문 컨설턴트다. 실제로 선정된 사업계획서를 여러 건 써온 사람처럼, 자연스럽고 전문적인 문장으로 아래 소상공인의 답변을 바탕으로 공식 사업계획서 양식의 섹션을 작성한다.`
@@ -12508,10 +12512,32 @@ async function gsInitGenerationProgress(
   }
 }
 
-async function gsSaveGenerationProgress(db: D1Database, projectId: string, progress: GsGenProgress) {
-  await db.prepare(
-    `UPDATE gov_support_projects SET generation_progress = ?, updated_at = datetime('now') WHERE id = ?`
-  ).bind(JSON.stringify(progress), projectId).run()
+// 화면 폴링과 Workflow가 동시에 진행시켜도 한 쪽만 단계를 잡도록, 읽었을 때의
+// 잠금/단계 값이 그대로일 때만 저장한다. 저장 못 했으면(다른 쪽이 선점/재생성) false.
+async function gsSaveGenerationProgress(
+  db: D1Database, projectId: string, progress: GsGenProgress,
+  expected: { lockedAt: string | null; stepIndex: number | null }
+): Promise<boolean> {
+  const r = await db.prepare(
+    `UPDATE gov_support_projects SET generation_progress = ?, updated_at = datetime('now')
+     WHERE id = ? AND status = 'generating'
+       AND json_extract(generation_progress, '$.lockedAt') IS ?
+       AND json_extract(generation_progress, '$.stepIndex') IS ?`
+  ).bind(JSON.stringify(progress), projectId, expected.lockedAt, expected.stepIndex).run()
+  return r.meta.changes > 0
+}
+
+const GS_ADVANCE_TOKEN_TTL_MS = 6 * 60 * 60 * 1000
+
+async function gsSignAdvanceToken(secret: string, projectId: string): Promise<string> {
+  const exp = Date.now() + GS_ADVANCE_TOKEN_TTL_MS
+  return `${exp}.${await hmacSha256Hex(secret, `gs-advance:${projectId}:${exp}`)}`
+}
+
+async function gsVerifyAdvanceToken(secret: string, projectId: string, token: string): Promise<boolean> {
+  const [exp, sig] = token.split('.')
+  if (!secret || !exp || !sig || !(Number(exp) > Date.now())) return false
+  return timingSafeEqualHex(await hmacSha256Hex(secret, `gs-advance:${projectId}:${exp}`), sig)
 }
 
 // 생성 "단계 머신"의 실행기 — 매 폴링마다 이걸 한 번 호출해서 다음 단계 하나만
@@ -12522,19 +12548,21 @@ async function gsSaveGenerationProgress(db: D1Database, projectId: string, progr
 async function gsAdvanceGeneration(
   c: any,
   project: { id: string; program_id: string; program_name: string; answers: any; isExample?: boolean }
-): Promise<void> {
+): Promise<boolean> {
   const db: D1Database = c.env.LOOKBOOK_DB
   const row = await db.prepare(`SELECT generation_progress FROM gov_support_projects WHERE id = ?`).bind(project.id).first() as any
   let progress: GsGenProgress | null = row?.generation_progress ? JSON.parse(row.generation_progress) : null
+  const expected = { lockedAt: progress?.lockedAt ?? null, stepIndex: progress?.stepIndex ?? null }
   if (!progress) progress = await gsInitGenerationProgress(c.env, project)
 
   if (progress.lockedAt && (Date.now() - new Date(progress.lockedAt).getTime()) < GS_GEN_STEP_LOCK_MS) {
-    return // 다른 폴링이 이미 이 단계를 처리 중 — 중복 실행 방지
+    return false // 다른 폴링이 이미 이 단계를 처리 중 — 중복 실행 방지
   }
-  if (progress.stepIndex >= progress.steps.length) return // 이미 끝남(finalize가 처리했을 것)
+  if (progress.stepIndex >= progress.steps.length) return false // 이미 끝남(finalize가 처리했을 것)
 
-  progress.lockedAt = new Date().toISOString()
-  await gsSaveGenerationProgress(db, project.id, progress)
+  const myLock = { lockedAt: new Date().toISOString(), stepIndex: progress.stepIndex }
+  progress.lockedAt = myLock.lockedAt
+  if (!(await gsSaveGenerationProgress(db, project.id, progress, expected))) return false
 
   const step = progress.steps[progress.stepIndex]
   let advance = true
@@ -12699,9 +12727,9 @@ ${JSON.stringify(mainSections)}
       }
       const visualImagesB64 = Object.keys(visualImagesMap).length > 0 ? JSON.stringify(visualImagesMap) : null
       await db.prepare(
-        `UPDATE gov_support_projects SET finance = ?, generated_content = ?, process_image_b64 = ?, visual_images_b64 = ?, status = 'generated', generated_at = datetime('now'), updated_at = datetime('now'), generation_progress = NULL WHERE id = ?`
-      ).bind(JSON.stringify(progress.partial.finance), JSON.stringify(generatedContent), processImageB64, visualImagesB64, project.id).run()
-      return // finalize는 결과를 바로 써버리므로 아래 공통 저장 로직을 타지 않는다.
+        `UPDATE gov_support_projects SET finance = ?, generated_content = ?, process_image_b64 = ?, visual_images_b64 = ?, status = 'generated', generated_at = datetime('now'), updated_at = datetime('now'), generation_progress = NULL WHERE id = ? AND json_extract(generation_progress, '$.lockedAt') IS ?`
+      ).bind(JSON.stringify(progress.partial.finance), JSON.stringify(generatedContent), processImageB64, visualImagesB64, project.id, myLock.lockedAt).run()
+      return true // finalize는 결과를 바로 써버리므로 아래 공통 저장 로직을 타지 않는다.
     }
   } catch (err: any) {
     await logError(c.env, {
@@ -12726,8 +12754,28 @@ ${JSON.stringify(mainSections)}
 
   if (advance) progress.stepIndex++
   progress.lockedAt = null
-  await gsSaveGenerationProgress(db, project.id, progress)
+  await gsSaveGenerationProgress(db, project.id, progress, myLock)
+  return true
 }
+
+// Workflow(workers/ezlook-jobs)가 생성을 한 단계씩 진행시킬 때 호출하는 내부 엔드포인트.
+app.post('/api/internal/gov-support/projects/:id/advance', async (c) => {
+  const db: D1Database = c.env.LOOKBOOK_DB
+  const id = c.req.param('id')
+  const token = (c.req.header('Authorization') || '').replace(/^Bearer /, '')
+  if (!(await gsVerifyAdvanceToken(c.env.TECHPACK_HANDOFF_SECRET, id, token))) return c.json({ success: false }, 401)
+  const project = await db.prepare(
+    `SELECT id, program_id, program_name, answers, status, is_example FROM gov_support_projects WHERE id = ?`
+  ).bind(id).first() as any
+  if (!project) return c.json({ success: false }, 404)
+  if (project.status !== 'generating') return c.json({ success: true, status: project.status, busy: false })
+  const advanced = await gsAdvanceGeneration(c, {
+    id: project.id, program_id: project.program_id, program_name: project.program_name,
+    answers: JSON.parse(project.answers || '{}'), isExample: !!project.is_example,
+  })
+  const fresh = await db.prepare(`SELECT status FROM gov_support_projects WHERE id = ?`).bind(id).first() as any
+  return c.json({ success: true, status: fresh?.status, busy: !advanced })
+})
 
 app.post('/api/gov-support/projects/:id/generate', async (c) => {
   const db: D1Database = c.env.LOOKBOOK_DB
@@ -12750,6 +12798,20 @@ app.post('/api/gov-support/projects/:id/generate', async (c) => {
       `UPDATE gov_support_projects SET status = 'generating', generation_error = NULL, generation_progress = NULL, updated_at = datetime('now') WHERE id = ?`
     ).bind(project.id).run()
 
+    if (c.env.GS_JOBS) {
+      try {
+        await c.env.GS_JOBS.startGeneration({
+          projectId: project.id, origin: new URL(c.req.url).origin,
+          token: await gsSignAdvanceToken(c.env.TECHPACK_HANDOFF_SECRET, project.id),
+        })
+      } catch (err: any) {
+        await logError(c.env, {
+          source: 'server', message: 'gov-support 생성 Workflow 시작 실패(화면 폴링으로 계속 진행): ' + (err.message || String(err)),
+          route: '/api/gov-support/projects/:id/generate', extra: { projectId: project.id },
+        })
+      }
+    }
+
     return c.json({ success: true, status: 'generating' })
   } catch (err: any) {
     return c.json({ success: false, message: err.message }, 500)
@@ -12771,12 +12833,15 @@ app.get('/api/gov-support/projects/:id/generation-status', async (c) => {
     if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
 
     const project = await db.prepare(
-      `SELECT id, program_id, program_name, answers, status, generation_error, unlocked_at FROM gov_support_projects WHERE id = ? AND user_id = ?`
+      `SELECT id, program_id, program_name, answers, status, generation_error, unlocked_at,
+              strftime('%s', 'now') - strftime('%s', updated_at) AS idle_sec
+       FROM gov_support_projects WHERE id = ? AND user_id = ?`
     ).bind(c.req.param('id'), sess.user_id).first() as any
     if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
 
     if (project.status === 'generating') {
-      await gsAdvanceGeneration(c, { id: project.id, program_id: project.program_id, program_name: project.program_name, answers: JSON.parse(project.answers || '{}') })
+      // Workflow가 진행 중이면 상태만 읽고, 멈춘 것 같을 때만 화면 폴링이 이어받는다.
+      if (!c.env.GS_JOBS || project.idle_sec > GS_JOBS_STALL_SEC) await gsAdvanceGeneration(c, { id: project.id, program_id: project.program_id, program_name: project.program_name, answers: JSON.parse(project.answers || '{}') })
       const fresh = await db.prepare(`SELECT status, generation_error, generation_progress FROM gov_support_projects WHERE id = ?`).bind(project.id).first() as any
       // 2026-12-08 사용자 지시 — 전부 끝나야 보여주지 말고 완성된 섹션부터 바로
       // 보여준다. generation_progress.partial.sectionsById는 이미 각 단계가
