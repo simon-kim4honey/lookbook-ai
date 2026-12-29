@@ -7243,6 +7243,10 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
     .wz-highlight-box .wz-highlight-desc { font-size: 12.5px; color: #8A6D1D; line-height: 1.5; }
     .wz-dynrow { background: #F9FAFB; border: 1px solid #E5E8EB; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
     .wz-dynrow-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 700; color: #4E5968; margin-bottom: 8px; }
+    .wz-dynrow-remove { color: #F04452; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .wz-dynrow-add { width: 100%; padding: 10px; border: 1px dashed #B0B8C1; border-radius: 10px; background: #fff; color: #4E5968; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; }
+    .wz-export-year { margin-top: 14px; }
+    .wz-export-year-title { font-size: 14px; font-weight: 700; color: #191F28; margin-bottom: 8px; }
     .wz-dynrow-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .wz-dynrow-cell label { display: block; font-size: 11px; color: #8B95A1; font-weight: 600; margin-bottom: 3px; }
     .wz-nav-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-top: 1px solid #E5E8EB; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 20; display: flex; gap: 8px; max-width: 480px; margin: 0 auto; }
@@ -7392,6 +7396,7 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
               <div class="wz-chip-row" data-field="exportYears" data-multi="1">
                 ${yearOptions.map((v) => `<div class="wz-chip" data-value="${v}">${v}</div>`).join('')}
               </div>
+              <div id="wzExportRecords"></div>
             </div>
           </div>
           <div class="wz-field">
@@ -7518,7 +7523,57 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
           chip.classList.toggle('on', selected.indexOf(chip.getAttribute('data-value')) !== -1);
         });
       });
+      wzExportRecords = JSON.parse(JSON.stringify(wzAnswers.exportRecords || {}));
+      wzRenderExportRecords();
       wzUpdateExportYearsVisibility();
+    }
+
+    // { '2025년': [{ country, amount }] } — 연도 선택을 해제해도 다시 고르면 복원되도록
+    // 화면용 상태는 따로 두고, 저장할 때는 선택된 연도만 담는다.
+    var wzExportRecords = {};
+
+    function wzSelectedExportYears() {
+      return Array.prototype.slice.call(document.querySelectorAll('.wz-chip-row[data-field="exportYears"] .wz-chip.on'))
+        .map(function (ch) { return ch.getAttribute('data-value'); });
+    }
+
+    function wzRenderExportRecords() {
+      var box = document.getElementById('wzExportRecords');
+      box.innerHTML = '';
+      wzSelectedExportYears().forEach(function (year) {
+        if (!wzExportRecords[year] || !wzExportRecords[year].length) wzExportRecords[year] = [{ country: '', amount: '' }];
+        var rows = wzExportRecords[year];
+        var section = document.createElement('div');
+        section.className = 'wz-export-year';
+        section.innerHTML = '<div class="wz-export-year-title">' + year + ' 수출 실적 <span class="wz-required">*</span></div>';
+        rows.forEach(function (row, i) {
+          var el = document.createElement('div');
+          el.className = 'wz-dynrow';
+          el.innerHTML =
+            '<div class="wz-dynrow-head"><span>수출국가 ' + (i + 1) + '</span>' + (rows.length > 1 ? '<span class="wz-dynrow-remove">삭제</span>' : '') + '</div>' +
+            '<div class="wz-dynrow-grid">' +
+            '<div class="wz-dynrow-cell"><label>수출국가</label><input type="text" class="wz-input" data-export-key="country" maxlength="30" placeholder="예: 베트남" /></div>' +
+            '<div class="wz-dynrow-cell"><label>수출액 (단위 포함)</label><input type="text" class="wz-input" data-export-key="amount" maxlength="30" placeholder="예: 12,000달러" /></div>' +
+            '</div>';
+          el.querySelectorAll('input').forEach(function (input) {
+            var key = input.getAttribute('data-export-key');
+            input.value = row[key] || '';
+            input.addEventListener('input', function () { row[key] = input.value; input.classList.remove('wz-invalid'); });
+          });
+          var remove = el.querySelector('.wz-dynrow-remove');
+          if (remove) remove.onclick = function () { rows.splice(i, 1); wzRenderExportRecords(); };
+          section.appendChild(el);
+        });
+        if (rows.length < 10) {
+          var add = document.createElement('button');
+          add.type = 'button';
+          add.className = 'wz-dynrow-add';
+          add.textContent = '+ 수출국가 추가';
+          add.onclick = function () { rows.push({ country: '', amount: '' }); wzRenderExportRecords(); };
+          section.appendChild(add);
+        }
+        box.appendChild(section);
+      });
     }
 
     function wzUpdateExportYearsVisibility() {
@@ -7547,6 +7602,7 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
         chip.classList.add('on');
       }
       if (row.getAttribute('data-field') === 'exportHistory') wzUpdateExportYearsVisibility();
+      if (row.getAttribute('data-field') === 'exportYears') wzRenderExportRecords();
     });
 
     function wzCollectStep(stepNum) {
@@ -7562,6 +7618,11 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
         var onChips = Array.prototype.slice.call(row.querySelectorAll('.wz-chip.on')).map(function (ch) { return ch.getAttribute('data-value'); });
         patch[field] = multi ? onChips : (onChips[0] || '');
       });
+      if (stepEl.querySelector('#wzExportRecords')) {
+        if (patch.exportHistory !== '수출 경험 있음') patch.exportYears = [];
+        patch.exportRecords = {};
+        patch.exportYears.forEach(function (year) { patch.exportRecords[year] = wzExportRecords[year] || []; });
+      }
       Object.assign(wzAnswers, patch);
       return patch;
     }
@@ -7603,6 +7664,17 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
         el.classList.toggle('wz-invalid', !ok);
         if (!ok && !firstInvalid) firstInvalid = el;
       });
+      if (stepEl.querySelector('#wzExportRecords') && wzAnswers.exportHistory === '수출 경험 있음') {
+        var yearRow = stepEl.querySelector('.wz-chip-row[data-field="exportYears"]');
+        var yearOk = wzAnswers.exportYears.length > 0;
+        yearRow.classList.toggle('wz-invalid', !yearOk);
+        if (!yearOk && !firstInvalid) firstInvalid = yearRow;
+        stepEl.querySelectorAll('#wzExportRecords input').forEach(function (input) {
+          var filled = !!input.value.trim();
+          input.classList.toggle('wz-invalid', !filled);
+          if (!filled && !firstInvalid) firstInvalid = input;
+        });
+      }
       if (firstInvalid) {
         firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
         showToast('필수 항목(*)을 채워주세요.', 'error');
@@ -12009,7 +12081,12 @@ function gsEvStaffTable(answers: any): any {
 function gsEvExportHistoryText(answers: any): any {
   if (answers?.exportHistory === '수출 경험 있음') {
     const years: string[] = Array.isArray(answers.exportYears) ? answers.exportYears : []
-    return { text: years.length ? years.join(', ') : '수출 경험 있음' }
+    const text = years.map((year) => {
+      const records: any[] = Array.isArray(answers.exportRecords?.[year]) ? answers.exportRecords[year] : []
+      const detail = records.filter((r) => r?.country).map((r) => [r.country, r.amount].filter(Boolean).join(' ')).join(', ')
+      return detail ? `${year}: ${detail}` : year
+    })
+    return { text: text.length ? text.join(' / ') : '수출 경험 있음' }
   }
   return { text: '(준비중)' }
 }
