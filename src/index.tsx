@@ -12416,6 +12416,8 @@ const GS_GEN_STEP_LOCK_MS = 95000
 // — 외부 API가 계속 안 되더라도 전체가 영원히 안 멈추게 하는 안전장치.
 const GS_GEN_STEP_MAX_ATTEMPTS = 3
 const GS_JOBS_STALL_SEC = 30
+// 단계 잠금(GS_GEN_STEP_LOCK_MS)이 풀리고도 진행이 없으면 Workflow가 죽은 것으로 본다.
+const GS_JOBS_RESTART_SEC = 120
 
 function gsGenIntro(programName: string): string {
   return `당신은 한국 정부지원사업(${programName}) 심사 경험이 10년 이상인 패션 제조 전문 컨설턴트다. 실제로 선정된 사업계획서를 여러 건 써온 사람처럼, 자연스럽고 전문적인 문장으로 아래 소상공인의 답변을 바탕으로 공식 사업계획서 양식의 섹션을 작성한다.`
@@ -12787,18 +12789,20 @@ app.post('/api/gov-support/projects/:id/generate', async (c) => {
     if (!sess) return c.json({ success: false, message: '로그인이 필요합니다.' }, 401)
 
     const project = await db.prepare(
-      `SELECT id, program_id, program_name, answers FROM gov_support_projects WHERE id = ? AND user_id = ?`
+      `SELECT id, program_id, strftime('%s', 'now') - strftime('%s', updated_at) AS idle_sec
+       FROM gov_support_projects WHERE id = ? AND user_id = ?`
     ).bind(c.req.param('id'), sess.user_id).first() as any
     if (!project) return c.json({ success: false, message: '프로젝트를 찾을 수 없습니다.' }, 404)
     if (!(await gsIsGenerationReady(db, project.program_id))) {
       return c.json({ success: false, message: '이 사업은 초안 생성을 아직 지원하지 않습니다.' }, 400)
     }
 
-    await db.prepare(
-      `UPDATE gov_support_projects SET status = 'generating', generation_error = NULL, generation_progress = NULL, updated_at = datetime('now') WHERE id = ?`
+    // 이미 생성 중이면 진행 상태를 지우지 않고 그대로 이어간다(AI 비용 중복 방지).
+    const started = await db.prepare(
+      `UPDATE gov_support_projects SET status = 'generating', generation_error = NULL, generation_progress = NULL, updated_at = datetime('now') WHERE id = ? AND status IS NOT 'generating'`
     ).bind(project.id).run()
 
-    if (c.env.GS_JOBS) {
+    if (c.env.GS_JOBS && (started.meta.changes > 0 || project.idle_sec > GS_JOBS_RESTART_SEC)) {
       try {
         await c.env.GS_JOBS.startGeneration({
           projectId: project.id, origin: new URL(c.req.url).origin,
