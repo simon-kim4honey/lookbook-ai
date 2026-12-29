@@ -7653,7 +7653,7 @@ function gsExportVoucherWizardHtml(c: any, projectId: string): string {
     }
 
     async function wzPollGenerationStatus(pollCount) {
-      if (pollCount > 400) {
+      if (pollCount > 100) {
         showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
@@ -8170,7 +8170,7 @@ function gsSosiginWizardHtml(c: any, projectId: string): string {
     }
 
     async function wzPollGenerationStatus(pollCount) {
-      if (pollCount > 400) {
+      if (pollCount > 100) {
         showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
@@ -9138,7 +9138,7 @@ function gsChoiWizardHtml(c: any, projectId: string): string {
     }
 
     async function wzPollGenerationStatus(pollCount) {
-      if (pollCount > 400) {
+      if (pollCount > 100) {
         showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
@@ -10016,7 +10016,7 @@ function gsHopeReturnWizardHtml(c: any, projectId: string): string {
     }
 
     async function wzPollGenerationStatus(pollCount) {
-      if (pollCount > 400) {
+      if (pollCount > 100) {
         showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
@@ -10969,7 +10969,7 @@ app.get('/gov-support/wizard/:id', async (c) => {
     }
 
     async function wzPollGenerationStatus(pollCount) {
-      if (pollCount > 400) {
+      if (pollCount > 100) {
         showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';

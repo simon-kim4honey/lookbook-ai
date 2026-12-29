@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,Ty=[`yebi`,`choi`,`standard`],Ey=`my7h7xlw`;function Dy(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Oy=e=>e?`
+`,Ty=[`yebi`,`choi`,`standard`],Ey=`my80axck`;function Dy(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Oy=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -4510,7 +4510,7 @@ ${JSON.stringify(f)}
     }
 
     async function wzPollGenerationStatus(pollCount) {
-      if (pollCount > 400) {
+      if (pollCount > 100) {
         showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
@@ -5013,7 +5013,7 @@ ${JSON.stringify(f)}
     }
 
     async function wzPollGenerationStatus(pollCount) {
-      if (pollCount > 400) {
+      if (pollCount > 100) {
         showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
@@ -5960,7 +5960,7 @@ ${JSON.stringify(f)}
     }
 
     async function wzPollGenerationStatus(pollCount) {
-      if (pollCount > 400) {
+      if (pollCount > 100) {
         showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
@@ -6828,7 +6828,7 @@ ${JSON.stringify(f)}
     }
 
     async function wzPollGenerationStatus(pollCount) {
-      if (pollCount > 400) {
+      if (pollCount > 100) {
         showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
@@ -7734,7 +7734,7 @@ ${JSON.stringify(f)}
     }
 
     async function wzPollGenerationStatus(pollCount) {
-      if (pollCount > 400) {
+      if (pollCount > 100) {
         showToast('생성이 평소보다 오래 걸리고 있어요. 잠시 후 "내 사업계획서"에서 다시 확인해주세요.', 'error');
         document.getElementById('wzDoneBoxLoading').style.display = 'none';
         document.getElementById('wzDoneBoxIdle').style.display = 'block';
