@@ -1,0 +1,27 @@
+{
+  // Pages는 Workflows 바인딩을 지원하지 않아 분리한 Worker. Pages 배포와 별개로 직접 배포해야 한다:
+  //   npx wrangler deploy --config workers/ezlook-jobs/wrangler.jsonc --env staging
+  //   npx wrangler deploy --config workers/ezlook-jobs/wrangler.jsonc --env production
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "ezlook-jobs",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-07-10",
+  "workers_dev": false,
+  "preview_urls": false,
+  "env": {
+    "production": {
+      "name": "ezlook-jobs",
+      "observability": { "enabled": true },
+      "workflows": [
+        { "binding": "GS_GENERATION", "name": "gs-generation", "class_name": "GsGenerationWorkflow" }
+      ]
+    },
+    "staging": {
+      "name": "ezlook-jobs-staging",
+      "observability": { "enabled": true },
+      "workflows": [
+        { "binding": "GS_GENERATION", "name": "gs-generation-staging", "class_name": "GsGenerationWorkflow" }
+      ]
+    }
+  }
+}
