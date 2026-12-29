@@ -37,6 +37,13 @@
       "bucket_name": "ezlook-video-courses"
     }
   ],
+  // 사업계획서 생성을 백그라운드로 진행시키는 운영용 Worker(workers/ezlook-jobs, --env production).
+  "services": [
+    {
+      "binding": "GS_JOBS",
+      "service": "ezlook-jobs"
+    }
+  ],
   "vars": {
     "GA4_MEASUREMENT_ID": "G-R2WKD5NZBX"
   }
