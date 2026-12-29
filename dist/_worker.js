@@ -1376,7 +1376,7 @@ document.getElementById('resetBtn').onclick = async ()=>{
 <\/script>
 </body>
 </html>
-`,Ty=[`yebi`,`choi`,`standard`],Ey=`my80x5xu`;function Dy(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Oy=e=>e?`
+`,Ty=[`yebi`,`choi`,`standard`],Ey=`my82fm0b`;function Dy(e){return e.env.TECHPACK_MENU_VISIBLE===`true`}var Oy=e=>e?`
   <script async src="https://www.googletagmanager.com/gtag/js?id=${e}"><\/script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -4100,6 +4100,10 @@ ${JSON.stringify(f)}
     .wz-highlight-box .wz-highlight-desc { font-size: 12.5px; color: #8A6D1D; line-height: 1.5; }
     .wz-dynrow { background: #F9FAFB; border: 1px solid #E5E8EB; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
     .wz-dynrow-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 700; color: #4E5968; margin-bottom: 8px; }
+    .wz-dynrow-remove { color: #F04452; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .wz-dynrow-add { width: 100%; padding: 10px; border: 1px dashed #B0B8C1; border-radius: 10px; background: #fff; color: #4E5968; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; }
+    .wz-export-year { margin-top: 14px; }
+    .wz-export-year-title { font-size: 14px; font-weight: 700; color: #191F28; margin-bottom: 8px; }
     .wz-dynrow-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .wz-dynrow-cell label { display: block; font-size: 11px; color: #8B95A1; font-weight: 600; margin-bottom: 3px; }
     .wz-nav-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-top: 1px solid #E5E8EB; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); z-index: 20; display: flex; gap: 8px; max-width: 480px; margin: 0 auto; }
@@ -4249,6 +4253,7 @@ ${JSON.stringify(f)}
               <div class="wz-chip-row" data-field="exportYears" data-multi="1">
                 ${i.map(e=>`<div class="wz-chip" data-value="${e}">${e}</div>`).join(``)}
               </div>
+              <div id="wzExportRecords"></div>
             </div>
           </div>
           <div class="wz-field">
@@ -4375,7 +4380,57 @@ ${JSON.stringify(f)}
           chip.classList.toggle('on', selected.indexOf(chip.getAttribute('data-value')) !== -1);
         });
       });
+      wzExportRecords = JSON.parse(JSON.stringify(wzAnswers.exportRecords || {}));
+      wzRenderExportRecords();
       wzUpdateExportYearsVisibility();
+    }
+
+    // { '2025년': [{ country, amount }] } — 연도 선택을 해제해도 다시 고르면 복원되도록
+    // 화면용 상태는 따로 두고, 저장할 때는 선택된 연도만 담는다.
+    var wzExportRecords = {};
+
+    function wzSelectedExportYears() {
+      return Array.prototype.slice.call(document.querySelectorAll('.wz-chip-row[data-field="exportYears"] .wz-chip.on'))
+        .map(function (ch) { return ch.getAttribute('data-value'); });
+    }
+
+    function wzRenderExportRecords() {
+      var box = document.getElementById('wzExportRecords');
+      box.innerHTML = '';
+      wzSelectedExportYears().forEach(function (year) {
+        if (!wzExportRecords[year] || !wzExportRecords[year].length) wzExportRecords[year] = [{ country: '', amount: '' }];
+        var rows = wzExportRecords[year];
+        var section = document.createElement('div');
+        section.className = 'wz-export-year';
+        section.innerHTML = '<div class="wz-export-year-title">' + year + ' 수출 실적 <span class="wz-required">*</span></div>';
+        rows.forEach(function (row, i) {
+          var el = document.createElement('div');
+          el.className = 'wz-dynrow';
+          el.innerHTML =
+            '<div class="wz-dynrow-head"><span>수출국가 ' + (i + 1) + '</span>' + (rows.length > 1 ? '<span class="wz-dynrow-remove">삭제</span>' : '') + '</div>' +
+            '<div class="wz-dynrow-grid">' +
+            '<div class="wz-dynrow-cell"><label>수출국가</label><input type="text" class="wz-input" data-export-key="country" maxlength="30" placeholder="예: 베트남" /></div>' +
+            '<div class="wz-dynrow-cell"><label>수출액 (단위 포함)</label><input type="text" class="wz-input" data-export-key="amount" maxlength="30" placeholder="예: 12,000달러" /></div>' +
+            '</div>';
+          el.querySelectorAll('input').forEach(function (input) {
+            var key = input.getAttribute('data-export-key');
+            input.value = row[key] || '';
+            input.addEventListener('input', function () { row[key] = input.value; input.classList.remove('wz-invalid'); });
+          });
+          var remove = el.querySelector('.wz-dynrow-remove');
+          if (remove) remove.onclick = function () { rows.splice(i, 1); wzRenderExportRecords(); };
+          section.appendChild(el);
+        });
+        if (rows.length < 10) {
+          var add = document.createElement('button');
+          add.type = 'button';
+          add.className = 'wz-dynrow-add';
+          add.textContent = '+ 수출국가 추가';
+          add.onclick = function () { rows.push({ country: '', amount: '' }); wzRenderExportRecords(); };
+          section.appendChild(add);
+        }
+        box.appendChild(section);
+      });
     }
 
     function wzUpdateExportYearsVisibility() {
@@ -4404,6 +4459,7 @@ ${JSON.stringify(f)}
         chip.classList.add('on');
       }
       if (row.getAttribute('data-field') === 'exportHistory') wzUpdateExportYearsVisibility();
+      if (row.getAttribute('data-field') === 'exportYears') wzRenderExportRecords();
     });
 
     function wzCollectStep(stepNum) {
@@ -4419,6 +4475,11 @@ ${JSON.stringify(f)}
         var onChips = Array.prototype.slice.call(row.querySelectorAll('.wz-chip.on')).map(function (ch) { return ch.getAttribute('data-value'); });
         patch[field] = multi ? onChips : (onChips[0] || '');
       });
+      if (stepEl.querySelector('#wzExportRecords')) {
+        if (patch.exportHistory !== '수출 경험 있음') patch.exportYears = [];
+        patch.exportRecords = {};
+        patch.exportYears.forEach(function (year) { patch.exportRecords[year] = wzExportRecords[year] || []; });
+      }
       Object.assign(wzAnswers, patch);
       return patch;
     }
@@ -4460,6 +4521,17 @@ ${JSON.stringify(f)}
         el.classList.toggle('wz-invalid', !ok);
         if (!ok && !firstInvalid) firstInvalid = el;
       });
+      if (stepEl.querySelector('#wzExportRecords') && wzAnswers.exportHistory === '수출 경험 있음') {
+        var yearRow = stepEl.querySelector('.wz-chip-row[data-field="exportYears"]');
+        var yearOk = wzAnswers.exportYears.length > 0;
+        yearRow.classList.toggle('wz-invalid', !yearOk);
+        if (!yearOk && !firstInvalid) firstInvalid = yearRow;
+        stepEl.querySelectorAll('#wzExportRecords input').forEach(function (input) {
+          var filled = !!input.value.trim();
+          input.classList.toggle('wz-invalid', !filled);
+          if (!filled && !firstInvalid) firstInvalid = input;
+        });
+      }
       if (firstInvalid) {
         firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
         showToast('필수 항목(*)을 채워주세요.', 'error');
@@ -7912,7 +7984,7 @@ ${e.map(e=>`[${e}] ${i[e]||``}`).join(`
 
 `)}
 
-응답 형식은 JSON 스키마로 강제되므로 형식 걱정 없이 내용에 집중할 것. 입력 데이터가 부족하더라도 그 사실을 설명하는 문장이나 되묻는 문장을 쓰지 말 것 — 대신 원칙 3에 따라 "[[AI]]" 토큰과 함께 내용을 채워서라도 ${e.join(`, `)} 섹션 전부(이 순서로) 완전하게 작성한다.`}async function jS(e,t){if((await e.prepare(`SELECT structure_status FROM gov_support_config WHERE program_id = ?`).bind(t).first())?.structure_status!==`published`)return null;let{nodes:n}=await pn(e,t);return!n.length||en(n).some(e=>e.level===`error`)?null:bn(n)}function MS(e,t){return{sectionId:e.node.id,headline:e.node.title,lead:``,blocks:[{type:`evidenceGap`,need:`AI 초안 생성`,how:t}]}}async function NS(e,t,n,r,i,a,o,s){return await OS(e,t,n,r,i,a,o,s)||(console.error(`gov-support(nodes) ${s} 1차 실패 — 재시도`),await new Promise(e=>setTimeout(e,2e3)),OS(e,t,n,r,i,a,o,`${s}(재시도)`))}function PS(e){let t=[1,2,3].map(t=>[e[`staff${t}_name`],e[`staff${t}_role`],e[`staff${t}_career`]]).filter(([e])=>e).map(([e,t,n])=>[e,t||`-`,n||`-`]);return{headers:[`이름/직책`,`담당 역할`,`관련 경력`],rows:t.length?t:[[`전담인력 미정`,`-`,`-`]]}}function FS(e){if(e?.exportHistory===`수출 경험 있음`){let t=Array.isArray(e.exportYears)?e.exportYears:[];return{text:t.length?t.join(`, `):`수출 경험 있음`}}return{text:`(준비중)`}}function IS(e){let t=(Array.isArray(e?.teamMembers)?e.teamMembers:[]).filter(e=>e&&e.position).map((e,t)=>[t===0?`대표자`:`팀원${t+1}`,e.position||`-`,e.task||`-`,e.capability||`-`,e.status||`-`]);return{headers:[`구분`,`직위`,`담당업무`,`보유역량`,`구성상태`],rows:t.length?t:[[`대표자`,`-`,`-`,`-`,`-`]]}}function LS(e){let t=(Array.isArray(e?.partners)?e.partners:[]).filter(e=>e&&e.name).map((e,t)=>[`협력기관${t+1}`,e.name||`-`,e.capability||`-`,e.plan||`-`,e.timing||`-`]);return{headers:[`구분`,`파트너명`,`보유역량`,`협업방안`,`협력시기`],rows:t.length?t:[[`협력기관1`,`협력기관 추후 발굴 예정`,`-`,`-`,`-`]]}}function RS(e){return{headers:[`항목`,`내용`],rows:[[`기업명`,e?.companyName||`-`],[`설립일`,e?.foundedDate||`-`],[`국내 전담조직`,e?.orgDomestic||`-`],[`국내 전담인력`,e?.staffDomestic||`-`],[`국내 홈페이지`,e?.homepageDomestic||`-`],[`국외 전담조직`,e?.orgForeign||`-`],[`국외 전담인력`,e?.staffForeign||`-`],[`국외 홈페이지`,e?.homepageForeign||`-`]]}}function zS(e){return{headers:[`항목`,`내용`],rows:[[`제품명`,e?.productName||`-`],[`제품가격`,e?.productPrice||`-`],[`제품기본정보`,e?.productInfo||`-`],[`제품구성`,e?.productComposition||`-`],[`주판매처`,e?.mainSalesChannel||`-`]]}}function BS(e){let t=[1,2,3].map(t=>[e?.[`cert${t}_name`],e?.[`cert${t}_org`],e?.[`cert${t}_detail`],e?.[`cert${t}_date`]]).filter(([e])=>e).map(([e,t,n,r])=>[e,t||`-`,n||`-`,r||`-`]);return{headers:[`명칭`,`발급기관`,`내용`,`취득일자`],rows:t.length?t:[[`해당사항 없음`,`-`,`-`,`-`]]}}function VS(e,t,n,r){if(!e)return null;switch(e){case`fundUse.stage1`:return t?.budgetStages?.stage1Split?{rows:t.budgetStages.stage1Split.map(e=>[e.item,String(e.amount)])}:null;case`fundUse.stage2`:return t?.budgetStages?.stage2Split?{rows:t.budgetStages.stage2Split.map(e=>[e.item,String(e.amount)])}:null;case`costBreakdown`:return{cost:t?.cost,price:t?.price,margin:t?.margin,marginRate:t?.marginRate};case`channelMargin`:return{channelMargins:t?.channelMargins};case`revenueScenario`:return t?.scenario;case`competitorTable`:return n?{rows:n.rows}:null;case`exportVoucher.companyName`:return{text:r?.companyName||``};case`exportVoucher.mainProduct`:return{text:r?.mainProduct||``};case`exportVoucher.exportItem`:return{text:r?.exportItem||``};case`exportVoucher.devStatus`:return{text:r?.devStatus||``};case`exportVoucher.targetCustomer`:return{text:r?.targetCustomer||``};case`exportVoucher.targetCategory`:return{text:Array.isArray(r?.targetCategory)?r.targetCategory.join(`, `):r?.targetCategory||``};case`exportVoucher.targetCountries`:return{text:Array.isArray(r?.targetCountries)?r.targetCountries.join(`, `):r?.targetCountries||``};case`exportVoucher.exportHistory`:return FS(r);case`exportVoucher.staff`:return PS(r||{});case`icp.itemName`:return{text:r?.itemName||``};case`icp.category`:return{text:Array.isArray(r?.category)?r.category.join(`, `):r?.category||``};case`icp.devStatus`:return{text:r?.devStatus||``};case`icp.targetCustomer`:return{text:r?.targetCustomer||``};case`icp.team`:return IS(r||{});case`icp.partners`:return LS(r||{});case`sosigin.companyProfile`:return RS(r||{});case`sosigin.productInfo`:return zS(r||{});case`sosigin.certTable`:return BS(r||{});default:return null}}var HS=`반드시 아래 형식의 JSON "객체" 하나만 응답할 것 — 설명 문장, 코드펜스(\`\`\`), 그 어떤 다른 텍스트도 앞뒤에 붙이지 않는다:
+응답 형식은 JSON 스키마로 강제되므로 형식 걱정 없이 내용에 집중할 것. 입력 데이터가 부족하더라도 그 사실을 설명하는 문장이나 되묻는 문장을 쓰지 말 것 — 대신 원칙 3에 따라 "[[AI]]" 토큰과 함께 내용을 채워서라도 ${e.join(`, `)} 섹션 전부(이 순서로) 완전하게 작성한다.`}async function jS(e,t){if((await e.prepare(`SELECT structure_status FROM gov_support_config WHERE program_id = ?`).bind(t).first())?.structure_status!==`published`)return null;let{nodes:n}=await pn(e,t);return!n.length||en(n).some(e=>e.level===`error`)?null:bn(n)}function MS(e,t){return{sectionId:e.node.id,headline:e.node.title,lead:``,blocks:[{type:`evidenceGap`,need:`AI 초안 생성`,how:t}]}}async function NS(e,t,n,r,i,a,o,s){return await OS(e,t,n,r,i,a,o,s)||(console.error(`gov-support(nodes) ${s} 1차 실패 — 재시도`),await new Promise(e=>setTimeout(e,2e3)),OS(e,t,n,r,i,a,o,`${s}(재시도)`))}function PS(e){let t=[1,2,3].map(t=>[e[`staff${t}_name`],e[`staff${t}_role`],e[`staff${t}_career`]]).filter(([e])=>e).map(([e,t,n])=>[e,t||`-`,n||`-`]);return{headers:[`이름/직책`,`담당 역할`,`관련 경력`],rows:t.length?t:[[`전담인력 미정`,`-`,`-`]]}}function FS(e){if(e?.exportHistory===`수출 경험 있음`){let t=(Array.isArray(e.exportYears)?e.exportYears:[]).map(t=>{let n=(Array.isArray(e.exportRecords?.[t])?e.exportRecords[t]:[]).filter(e=>e?.country).map(e=>[e.country,e.amount].filter(Boolean).join(` `)).join(`, `);return n?`${t}: ${n}`:t});return{text:t.length?t.join(` / `):`수출 경험 있음`}}return{text:`(준비중)`}}function IS(e){let t=(Array.isArray(e?.teamMembers)?e.teamMembers:[]).filter(e=>e&&e.position).map((e,t)=>[t===0?`대표자`:`팀원${t+1}`,e.position||`-`,e.task||`-`,e.capability||`-`,e.status||`-`]);return{headers:[`구분`,`직위`,`담당업무`,`보유역량`,`구성상태`],rows:t.length?t:[[`대표자`,`-`,`-`,`-`,`-`]]}}function LS(e){let t=(Array.isArray(e?.partners)?e.partners:[]).filter(e=>e&&e.name).map((e,t)=>[`협력기관${t+1}`,e.name||`-`,e.capability||`-`,e.plan||`-`,e.timing||`-`]);return{headers:[`구분`,`파트너명`,`보유역량`,`협업방안`,`협력시기`],rows:t.length?t:[[`협력기관1`,`협력기관 추후 발굴 예정`,`-`,`-`,`-`]]}}function RS(e){return{headers:[`항목`,`내용`],rows:[[`기업명`,e?.companyName||`-`],[`설립일`,e?.foundedDate||`-`],[`국내 전담조직`,e?.orgDomestic||`-`],[`국내 전담인력`,e?.staffDomestic||`-`],[`국내 홈페이지`,e?.homepageDomestic||`-`],[`국외 전담조직`,e?.orgForeign||`-`],[`국외 전담인력`,e?.staffForeign||`-`],[`국외 홈페이지`,e?.homepageForeign||`-`]]}}function zS(e){return{headers:[`항목`,`내용`],rows:[[`제품명`,e?.productName||`-`],[`제품가격`,e?.productPrice||`-`],[`제품기본정보`,e?.productInfo||`-`],[`제품구성`,e?.productComposition||`-`],[`주판매처`,e?.mainSalesChannel||`-`]]}}function BS(e){let t=[1,2,3].map(t=>[e?.[`cert${t}_name`],e?.[`cert${t}_org`],e?.[`cert${t}_detail`],e?.[`cert${t}_date`]]).filter(([e])=>e).map(([e,t,n,r])=>[e,t||`-`,n||`-`,r||`-`]);return{headers:[`명칭`,`발급기관`,`내용`,`취득일자`],rows:t.length?t:[[`해당사항 없음`,`-`,`-`,`-`]]}}function VS(e,t,n,r){if(!e)return null;switch(e){case`fundUse.stage1`:return t?.budgetStages?.stage1Split?{rows:t.budgetStages.stage1Split.map(e=>[e.item,String(e.amount)])}:null;case`fundUse.stage2`:return t?.budgetStages?.stage2Split?{rows:t.budgetStages.stage2Split.map(e=>[e.item,String(e.amount)])}:null;case`costBreakdown`:return{cost:t?.cost,price:t?.price,margin:t?.margin,marginRate:t?.marginRate};case`channelMargin`:return{channelMargins:t?.channelMargins};case`revenueScenario`:return t?.scenario;case`competitorTable`:return n?{rows:n.rows}:null;case`exportVoucher.companyName`:return{text:r?.companyName||``};case`exportVoucher.mainProduct`:return{text:r?.mainProduct||``};case`exportVoucher.exportItem`:return{text:r?.exportItem||``};case`exportVoucher.devStatus`:return{text:r?.devStatus||``};case`exportVoucher.targetCustomer`:return{text:r?.targetCustomer||``};case`exportVoucher.targetCategory`:return{text:Array.isArray(r?.targetCategory)?r.targetCategory.join(`, `):r?.targetCategory||``};case`exportVoucher.targetCountries`:return{text:Array.isArray(r?.targetCountries)?r.targetCountries.join(`, `):r?.targetCountries||``};case`exportVoucher.exportHistory`:return FS(r);case`exportVoucher.staff`:return PS(r||{});case`icp.itemName`:return{text:r?.itemName||``};case`icp.category`:return{text:Array.isArray(r?.category)?r.category.join(`, `):r?.category||``};case`icp.devStatus`:return{text:r?.devStatus||``};case`icp.targetCustomer`:return{text:r?.targetCustomer||``};case`icp.team`:return IS(r||{});case`icp.partners`:return LS(r||{});case`sosigin.companyProfile`:return RS(r||{});case`sosigin.productInfo`:return zS(r||{});case`sosigin.certTable`:return BS(r||{});default:return null}}var HS=`반드시 아래 형식의 JSON "객체" 하나만 응답할 것 — 설명 문장, 코드펜스(\`\`\`), 그 어떤 다른 텍스트도 앞뒤에 붙이지 않는다:
 {"sections":[{"categoryId":"<대분류 id>","blocks":[{"moduleId":"<위 구조에 지정된 moduleId>", ...그 타입의 필드}]}]}
 blocks의 각 원소는 moduleId와 함께, 그 모듈의 표현방법(타입)에 맞는 필드만 포함한다:
 - headlineBox/subhead/subhead2/paragraph: {moduleId, text}
